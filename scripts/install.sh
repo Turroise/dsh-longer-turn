@@ -1,0 +1,440 @@
+#!/usr/bin/env bash
+# Turn-resident package installer.
+#
+# Stages the packaged kernel overlay, Host plugins (core + watcher + sentinel
+# compat), built WebUI ui-chat package, and composes an isolated DSH profile
+# patch. Never writes the installed DSH package. Isolated targets are the
+# default; installing into the real ~/.dsh requires --allow-real-profile.
+#
+# Usage:
+#   install.sh --dsh-home <dsh-home> --profile <web|headless> [options]
+#
+# Options:
+#   --shadow <dir>             create a disposable shadow runtime there with the
+#                              patched ui-chat package (required for UI folding
+#                              unless the caller replaces ui-chat another way)
+#   --fresh-profile            reset the isolated profile bundle list (and patch)
+#                              to base + target profile (+ optional bundles)
+#   --with-theme               mount real dsh-claude-style 0.23.2 read-only
+#   --with-genui               mount real @changfenhuang/dsh-genui read-only
+#   --with-workspace-changes   mount official @deepseek-ai/dsh-workspace-changes
+#   --deterministic            scripted-model oriented isolated profile: disable
+#                              title/instruction LLM plugins, uncompressed session
+#                              log, agent-default-model = scripted/scripted-model
+#   --scripted-adapter <path>  insert a scripted LLM adapter Host plugin
+#   --extra-insert <id>=<path> insert an extra Host plugin (repeatable)
+#   --dsh-install <dir>        DSH 0.3.0-rc.2 install (default env DSH_INSTALL_DIR)
+#   --real-profile-modules <d> read-only source of real profile plugins
+#   --theme-dir <dir>          override path of dsh-claude-style
+#   --genui-dir <dir>          override path of @changfenhuang/dsh-genui
+#   --allow-real-profile       explicitly allow installing into the real ~/.dsh
+#                              (web profile only, no --fresh-profile/--shadow)
+set -euo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+PKG_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
+DSH_INSTALL_DIR=${DSH_INSTALL_DIR:-}
+REAL_DSH=$(python3 - <<'PY'
+import os
+print(os.path.realpath(os.path.expanduser('~/.dsh')))
+PY
+)
+REAL_PROFILE_MODULES=${REAL_PROFILE_MODULES:-$REAL_DSH/profiles/web/node_modules}
+
+DSH_HOME_ARG=""
+PROFILE=web
+SHADOW=""
+FRESH=0
+DETERMINISTIC=0
+WITH_THEME=0
+WITH_GENUI=0
+WITH_WS=0
+SCRIPTED_ADAPTER=""
+THEME_DIR=""
+GENUI_DIR=""
+EXTRA_INSERTS=()
+ALLOW_REAL=0
+
+usage() { awk 'NR>1 && /^set -euo pipefail$/{exit} NR>1{print}' "$0"; exit 2; }
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dsh-home) DSH_HOME_ARG=${2:?}; shift 2 ;;
+    --profile) PROFILE=${2:?}; shift 2 ;;
+    --shadow) SHADOW=${2:?}; shift 2 ;;
+    --fresh-profile) FRESH=1; shift ;;
+    --deterministic) DETERMINISTIC=1; shift ;;
+    --with-theme) WITH_THEME=1; shift ;;
+    --with-genui) WITH_GENUI=1; shift ;;
+    --with-workspace-changes) WITH_WS=1; shift ;;
+    --scripted-adapter) SCRIPTED_ADAPTER=${2:?}; shift 2 ;;
+    --extra-insert) EXTRA_INSERTS+=("${2:?}"); shift 2 ;;
+    --dsh-install) DSH_INSTALL_DIR=${2:?}; shift 2 ;;
+    --real-profile-modules) REAL_PROFILE_MODULES=${2:?}; shift 2 ;;
+    --theme-dir) THEME_DIR=${2:?}; shift 2 ;;
+    --genui-dir) GENUI_DIR=${2:?}; shift 2 ;;
+    --allow-real-profile) ALLOW_REAL=1; shift ;;
+    -h|--help) usage ;;
+    *) echo "unknown option: $1" >&2; usage ;;
+  esac
+done
+
+[ -n "$DSH_HOME_ARG" ] || { echo "--dsh-home is required" >&2; exit 2; }
+case "$PROFILE" in web|headless) ;; *) echo "unsupported profile: $PROFILE (web|headless)" >&2; exit 2 ;; esac
+
+if [ -z "$DSH_INSTALL_DIR" ]; then
+  NPM_ROOT=$(npm root -g 2>/dev/null || true)
+  if [ -n "$NPM_ROOT" ] && [ -f "$NPM_ROOT/@deepseek-ai/dsh/package.json" ]; then
+    DSH_INSTALL_DIR="$NPM_ROOT/@deepseek-ai/dsh"
+  elif command -v dsh >/dev/null 2>&1; then
+    DSH_BIN_REAL=$(python3 - "$(command -v dsh)" <<'PY'
+import os, sys
+print(os.path.realpath(sys.argv[1]))
+PY
+)
+    DSH_INSTALL_DIR=$(cd "$(dirname "$DSH_BIN_REAL")/.." 2>/dev/null && pwd || true)
+  fi
+fi
+[ -n "$DSH_INSTALL_DIR" ] || { echo "DSH installation not found; pass --dsh-install <dir> or set DSH_INSTALL_DIR" >&2; exit 2; }
+
+abs_of() {
+  python3 - "$1" <<'PY'
+import os, sys
+print(os.path.realpath(os.path.abspath(os.path.expanduser(sys.argv[1]))))
+PY
+}
+
+DSH_HOME=$(abs_of "$DSH_HOME_ARG")
+DSH_INSTALL=$(abs_of "$DSH_INSTALL_DIR")
+case "$DSH_HOME" in
+  "$REAL_DSH"|"$REAL_DSH"/*)
+    if [ "$ALLOW_REAL" != 1 ]; then
+      echo "refusing to target real ~/.dsh: $DSH_HOME (pass --allow-real-profile for an approved live install)" >&2; exit 3
+    fi
+    if [ "$DSH_HOME" != "$REAL_DSH" ] || [ "$PROFILE" != web ] || [ "$FRESH" = 1 ] || [ "$DETERMINISTIC" = 1 ] || [ -n "$SHADOW" ]; then
+      echo "--allow-real-profile requires the real ~/.dsh root, profile web, and no --fresh-profile/--deterministic/--shadow" >&2; exit 3
+    fi
+    ;;
+  "$DSH_INSTALL"|"$DSH_INSTALL"/*) echo "refusing to target installed DSH tree: $DSH_HOME" >&2; exit 3 ;;
+esac
+[ "$DSH_HOME" != "/" ] || { echo "refusing / as DSH_HOME" >&2; exit 3; }
+if [ -n "$SHADOW" ]; then
+  SHADOW=$(abs_of "$SHADOW")
+  case "$SHADOW" in
+    "$REAL_DSH"|"$REAL_DSH"/*) echo "refusing shadow inside real ~/.dsh: $SHADOW" >&2; exit 3 ;;
+    "$DSH_INSTALL"|"$DSH_INSTALL"/*) echo "refusing shadow inside installed DSH tree: $SHADOW" >&2; exit 3 ;;
+  esac
+  if [ -d "$SHADOW" ] && [ -n "$(ls -A "$SHADOW" 2>/dev/null || true)" ] && [ ! -f "$SHADOW/.turn-resident-shadow" ]; then
+    echo "refusing to overwrite non-package directory with --shadow: $SHADOW" >&2; exit 3
+  fi
+fi
+
+INSTALL_ROOT="$DSH_HOME/turn-resident"
+if [ -f "$INSTALL_ROOT/install-state.json" ]; then
+  echo "already installed at $DSH_HOME; run rollback.sh first (or use a fresh isolated DSH_HOME)" >&2
+  exit 5
+fi
+
+# ---- version pins & manifest verification ---------------------------------
+python3 - "$PKG_ROOT" "$DSH_INSTALL" "$WITH_THEME" "$THEME_DIR" "$GENUI_DIR" <<'PY'
+import hashlib, json, os, sys
+pkg, dsh, with_theme, theme_dir, genui_dir = sys.argv[1:6]
+manifest = json.load(open(os.path.join(pkg, 'manifest.json')))
+pins = manifest['pins']
+def ver(p):
+    return json.load(open(os.path.join(p, 'package.json')))['version']
+actual = ver(dsh)
+if actual != pins['dsh']:
+    raise SystemExit(f"DSH version mismatch: required {pins['dsh']}, found {actual}")
+for entry in manifest['files']:
+    path = os.path.join(pkg, entry['path'])
+    if not os.path.isfile(path):
+        raise SystemExit(f"manifest file missing: {entry['path']}")
+    digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    if digest != entry['sha256']:
+        raise SystemExit(f"manifest hash mismatch: {entry['path']}")
+if manifest.get('upstream', {}).get('agentLoopSha256'):
+    src = os.path.join(dsh, 'node_modules', '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
+    digest = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    if digest != manifest['upstream']['agentLoopSha256']:
+        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.3.0-rc.2 baseline')
+print(f"pins ok: dsh={actual}; manifest files={len(manifest['files'])}")
+PY
+
+# Verify the packaged patched kernel reproduces from installed original + patch.
+TMPK=$(mktemp)
+trap 'rm -f "$TMPK"' EXIT
+DSH_INSTALL_DIR="$DSH_INSTALL" bash "$PKG_ROOT/payload/kernel/apply.sh" "$TMPK" >/dev/null
+if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js"; then
+  echo "kernel overlay does not match installed original + packaged patch" >&2; exit 6
+fi
+
+# ---- shadow runtime --------------------------------------------------------
+if [ -n "$SHADOW" ]; then
+  node "$PKG_ROOT/scripts/make-shadow.mjs" --out "$SHADOW" --dsh-install "$DSH_INSTALL" --ui-chat "$PKG_ROOT/payload/ui/ui-chat"
+fi
+
+# ---- stage runtime under isolated DSH_HOME ---------------------------------
+RT="$INSTALL_ROOT/runtime"
+mkdir -p "$RT/kernel" "$RT/plugin" "$RT/watcher/plugin" "$RT/watcher/sentinel" "$INSTALL_ROOT/watcher-state" "$INSTALL_ROOT/backups"
+printf '{"name":"turn-resident-runtime","private":true,"type":"module"}\n' > "$RT/package.json"
+if [ -n "$SHADOW" ]; then
+  LINK_NM="$SHADOW/node_modules"
+else
+  LINK_NM="$DSH_INSTALL/node_modules"
+fi
+ln -sfn "$LINK_NM" "$RT/node_modules"
+cp "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js" "$RT/kernel/agent-loop-index.js"
+cp "$PKG_ROOT/payload/host/turn-resident/index.js" "$RT/plugin/index.js"
+cp "$PKG_ROOT/payload/host/turn-watcher/plugin/index.js" "$RT/watcher/plugin/index.js"
+cp "$PKG_ROOT/payload/host/turn-watcher/plugin/watchers.js" "$RT/watcher/plugin/watchers.js"
+cp "$PKG_ROOT/payload/host/turn-watcher/sentinel/compat.js" "$RT/watcher/sentinel/compat.js"
+mkdir -p "$RT/ui-chat"
+cp -a "$PKG_ROOT/payload/ui/ui-chat/." "$RT/ui-chat/"
+
+# ---- profile init ----------------------------------------------------------
+BIN="$DSH_INSTALL/lib/bin.js"
+[ -n "$SHADOW" ] && BIN="$SHADOW/lib/bin.js"
+PROFILE_DIR="$DSH_HOME/profiles/$PROFILE"
+if [ ! -f "$PROFILE_DIR/package.json" ]; then
+  DSH_HOME="$DSH_HOME" node "$BIN" --profile "$PROFILE" --help >/dev/null 2>&1 || {
+    echo "profile init failed (profile=$PROFILE, dshHome=$DSH_HOME)" >&2; exit 7
+  }
+fi
+[ -f "$PROFILE_DIR/package.json" ] || { echo "profile not initialized: $PROFILE_DIR" >&2; exit 7; }
+
+TS=$(date -u +%Y%m%dT%H%M%SZ)
+if [ "$ALLOW_REAL" = 1 ]; then
+  BK="$PROFILE_DIR/backups-turn-resident/$TS"
+else
+  BK="$INSTALL_ROOT/backups/$TS"
+fi
+mkdir -p "$BK"
+HAD_PKG=0; HAD_PATCH=0
+if [ -f "$PROFILE_DIR/package.json" ]; then cp -a "$PROFILE_DIR/package.json" "$BK/package.json"; HAD_PKG=1; fi
+if [ -f "$PROFILE_DIR/cordis.patch.yml" ]; then cp -a "$PROFILE_DIR/cordis.patch.yml" "$BK/cordis.patch.yml"; HAD_PATCH=1; fi
+
+# Resolve optional read-only plugin packages before writing anything.
+THEME_SRC=""; GENUI_SRC=""; WS_SRC=""
+if [ "$WITH_THEME" = 1 ]; then
+  THEME_SRC=$(abs_of "${THEME_DIR:-$REAL_PROFILE_MODULES/dsh-claude-style}")
+  [ -f "$THEME_SRC/package.json" ] || { echo "theme package not found: $THEME_SRC" >&2; exit 8; }
+  TV=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$THEME_SRC/package.json")
+  [ "$TV" = "0.23.2" ] || { echo "theme version mismatch: required 0.23.2, found $TV" >&2; exit 8; }
+fi
+if [ "$WITH_GENUI" = 1 ]; then
+  GENUI_SRC=$(abs_of "${GENUI_DIR:-$REAL_PROFILE_MODULES/@changfenhuang/dsh-genui}")
+  [ -f "$GENUI_SRC/package.json" ] || { echo "genui package not found: $GENUI_SRC" >&2; exit 8; }
+fi
+if [ "$WITH_WS" = 1 ]; then
+  WS_SRC="$DSH_INSTALL/node_modules/@deepseek-ai/dsh-workspace-changes"
+  [ -f "$WS_SRC/package.json" ] || { echo "workspace-changes package not found: $WS_SRC" >&2; exit 8; }
+fi
+if [ -n "$SCRIPTED_ADAPTER" ]; then
+  SCRIPTED_ADAPTER=$(abs_of "$SCRIPTED_ADAPTER")
+  [ -f "$SCRIPTED_ADAPTER" ] || { echo "scripted adapter not found: $SCRIPTED_ADAPTER" >&2; exit 8; }
+fi
+PARSED_EXTRA=()
+for item in "${EXTRA_INSERTS[@]:-}"; do
+  [ -n "$item" ] || continue
+  id=${item%%=*}; path=${item#*=}
+  [ "$id" != "$path" ] && [ -n "$id" ] && [ -n "$path" ] || { echo "bad --extra-insert: $item" >&2; exit 2; }
+  path=$(abs_of "$path")
+  [ -f "$path" ] || { echo "extra insert not found: $path" >&2; exit 8; }
+  PARSED_EXTRA+=("$id=$path")
+done
+
+# Link optional packages into the isolated profile node_modules (read-only targets).
+LINKED_JSON="[]"
+link_pkg() {
+  local name="$1" src="$2"
+  local dest="$PROFILE_DIR/node_modules/$name"
+  mkdir -p "$(dirname "$dest")"
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+    ln -s "$src" "$dest"
+    LINKED_JSON=$(python3 -c 'import json,sys; a=json.loads(sys.argv[1]); a.append(sys.argv[2]); print(json.dumps(a))' "$LINKED_JSON" "$dest")
+  fi
+}
+[ -n "$THEME_SRC" ] && link_pkg dsh-claude-style "$THEME_SRC"
+[ -n "$GENUI_SRC" ] && link_pkg @changfenhuang/dsh-genui "$GENUI_SRC"
+[ -n "$WS_SRC" ] && link_pkg @deepseek-ai/dsh-workspace-changes "$WS_SRC"
+
+# Update isolated profile package.json (bundles/dependencies only).
+python3 - "$PROFILE_DIR/package.json" "$PROFILE" "$FRESH" "$DETERMINISTIC" \
+  "$THEME_SRC" "$GENUI_SRC" "$WS_SRC" <<'PY'
+import json, sys
+path, profile, fresh, det, theme, genui, ws = sys.argv[1:8]
+pkg = json.load(open(path))
+pkg.setdefault('dsh', {}).setdefault('profile', {})
+base = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless' if profile == 'headless' else '@deepseek-ai/dsh-web-app']
+optional = []
+if theme: optional.append('dsh-claude-style')
+if genui: optional.append('@changfenhuang/dsh-genui')
+if fresh == '1':
+    bundles = base + optional
+else:
+    cur = list(pkg['dsh']['profile'].get('bundles') or base)
+    bundles = cur + [b for b in optional if b not in cur]
+pkg['dsh']['profile']['bundles'] = bundles
+deps = pkg.setdefault('dependencies', {})
+if theme: deps['dsh-claude-style'] = '0.23.2'
+if genui: deps['@changfenhuang/dsh-genui'] = '0.0.0-readonly-link'
+if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.3.0-rc.2'
+json.dump(pkg, open(path, 'w'), indent=2)
+open(path, 'a').write('\n')
+PY
+
+# Compose cordis.patch.yml block.
+PATCH_FILE="$PROFILE_DIR/cordis.patch.yml"
+BLOCK=$(mktemp)
+UI_CONFIG_LINES=""
+if [ "$FRESH" != 1 ] && [ "$PROFILE" = web ] && [ -z "$SHADOW" ] && [ -f "$PATCH_FILE" ]; then
+  UI_CONFIG_LINES=$(python3 - "$PATCH_FILE" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+allowed = {'transcriptView', 'collapseTiming', 'foldedReplies', 'performanceUsage', 'linkOpening', 'residentProcess'}
+found = []
+for i, line in enumerate(lines):
+    if line.strip() != '- id: ui-chat':
+        continue
+    j = i + 1
+    while j < len(lines) and not lines[j].startswith('- '):
+        j += 1
+    block = lines[i:j]
+    for k, row in enumerate(block):
+        if row.strip() == 'config:':
+            for sub in block[k + 1:]:
+                if not sub.strip() or sub.lstrip().startswith('#'):
+                    continue
+                indent = len(sub) - len(sub.lstrip(' '))
+                if indent <= 2:
+                    break
+                key = sub.strip().split(':', 1)[0]
+                if key in allowed:
+                    found = [r for r in block[k + 1:] if (len(r) - len(r.lstrip(' '))) > 2 and r.strip()]
+                    break
+            break
+print('\n'.join(r.strip() for r in found))
+PY
+)
+fi
+trap 'rm -f "$TMPK" "$BLOCK"' EXIT
+{
+  if [ "$FRESH" = 1 ]; then
+    echo "# Generated by turn-resident package install.sh (profile=$PROFILE, fresh isolated profile)"
+  else
+    echo "# ---- turn-resident package block (appended by install.sh) ----"
+  fi
+  if [ "$DETERMINISTIC" = 1 ]; then
+    cat <<'YAML'
+- id: session-title-llm
+  disabled: true
+- id: session-title
+  disabled: true
+- id: agent-instructions
+  disabled: true
+- id: agent-default-model
+  config:
+    provider: scripted
+    model: scripted-model
+- id: session-persistence-jsonl
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+YAML
+  fi
+  cat <<'YAML'
+- id: agent-loop
+  disabled: true
+YAML
+  if [ "$PROFILE" = web ] && [ -z "$SHADOW" ]; then
+    echo "- id: ui-chat"
+    echo "  disabled: true"
+  fi
+  cat <<'YAML'
+- insert:
+YAML
+  echo "    - id: turn-resident-agent-loop"
+  echo "      name: \"$RT/kernel/agent-loop-index.js\""
+  echo "    - id: turn-resident"
+  echo "      name: \"$RT/plugin/index.js\""
+  echo "    - id: turn-watcher"
+  echo "      name: \"$RT/watcher/plugin/index.js\""
+  echo "      config:"
+  echo "        stateDir: \"$INSTALL_ROOT/watcher-state\""
+  echo "        sentinelSidecar: \"$DSH_HOME/sentinel.jsonl\""
+  echo "        tickMs: 50"
+  echo "        sentinelPollMs: 50"
+  echo "        sentinelMode: compat"
+  if [ "$WITH_WS" = 1 ]; then
+    echo "    - id: workspace-changes"
+    echo "      name: \"@deepseek-ai/dsh-workspace-changes\""
+  fi
+  if [ -n "$SCRIPTED_ADAPTER" ]; then
+    echo "    - id: smoke-scripted-model"
+    echo "      name: \"$SCRIPTED_ADAPTER\""
+  fi
+  for item in "${PARSED_EXTRA[@]:-}"; do
+    [ -n "$item" ] || continue
+    id=${item%%=*}; path=${item#*=}
+    echo "    - id: $id"
+    echo "      name: \"$path\""
+  done
+  if [ "$PROFILE" = web ] && [ -z "$SHADOW" ]; then
+    echo "    - id: turn-resident-ui-chat"
+    echo "      name: \"$RT/ui-chat/lib/index.js\""
+    if [ -n "$UI_CONFIG_LINES" ]; then
+      echo "      config:"
+      printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/        /'
+    fi
+  fi
+} > "$BLOCK"
+
+if [ "$FRESH" = 1 ] || [ ! -f "$PATCH_FILE" ]; then
+  cp "$BLOCK" "$PATCH_FILE"
+else
+  # Append a new patch-op block after the existing isolated profile patch.
+  printf '\n' >> "$PATCH_FILE"
+  cat "$BLOCK" >> "$PATCH_FILE"
+fi
+
+# ---- install state for rollback --------------------------------------------
+python3 - "$INSTALL_ROOT/install-state.json" "$DSH_HOME" "$PROFILE" "$PROFILE_DIR" "$SHADOW" "$DSH_INSTALL" "$BK" "$HAD_PKG" "$HAD_PATCH" "$LINKED_JSON" "$RT" "$WITH_THEME" "$WITH_GENUI" "$WITH_WS" "$DETERMINISTIC" <<'PY'
+import json, sys, time
+out, dsh_home, profile, profile_dir, shadow, dsh_install, bk, had_pkg, had_patch, links, rt, theme, genui, ws, det = sys.argv[1:16]
+state = {
+  'version': 1,
+  'tool': 'turn-resident-package',
+  'installedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+  'dshHome': dsh_home,
+  'profile': profile,
+  'profileDir': profile_dir,
+  'shadow': shadow or None,
+  'dshInstall': dsh_install,
+  'backupDir': bk,
+  'hadPackageJson': had_pkg == '1',
+  'hadCordisPatch': had_patch == '1',
+  'createdLinks': json.loads(links),
+  'runtimeDir': rt,
+  'options': {'theme': theme == '1', 'genui': genui == '1', 'workspaceChanges': ws == '1', 'deterministic': det == '1'},
+}
+json.dump(state, open(out, 'w'), indent=2)
+open(out, 'a').write('\n')
+PY
+if [ "$WITH_THEME" = 1 ]; then
+  python3 - "$INSTALL_ROOT/install-state.json" "$THEME_SRC" <<'PY'
+import json, sys
+p, src = sys.argv[1:3]
+s = json.load(open(p)); s['themeSource'] = src; json.dump(s, open(p, 'w'), indent=2); open(p, 'a').write('\n')
+PY
+fi
+
+echo "installed turn-resident package into $DSH_HOME (profile=$PROFILE${SHADOW:+, shadow=$SHADOW})"
+echo "  runtime: $RT"
+echo "  backup:  $BK"
+echo "  patch:   $PATCH_FILE"
+echo "  state:   $INSTALL_ROOT/install-state.json"

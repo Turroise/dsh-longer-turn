@@ -1,0 +1,199 @@
+diff --git a/src/index.ts b/src/index.ts
+index 89a40e9..5ccee05 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -188,6 +188,10 @@ interface AgentLike {
+   readonly id: string
+   readonly status: string
+   followup(message: unknown): void
++  /** Present on hosts with turn-resident parking; sentinel delivers via steer. */
++  steer?(message: unknown): void
++  /** Optional turn-resident view of the agent (duck-typed host extension). */
++  getTurnResidency?(): { enabled?: boolean; parked?: boolean } | undefined
+   readonly ctx: ContextLike
+   /** Optional because root classification reads it: DSH 0.2.2-rc.2 dropped
+    * `agents.roots()` and the replacement probes the session header origin. */
+@@ -363,6 +367,8 @@ interface FireRecord extends FireMessage {
+ interface PendingWakeup {
+   readonly watchId: string
+   readonly text: string
++  /** Stable identity of the fired row (watch id + fired-at) for batch dedupe. */
++  readonly fireId?: string
+ }
+ 
+ /** All sentinel state for one session; lives as long as the server, not the agent. */
+@@ -568,10 +574,12 @@ class SentinelRuntime {
+   private requeueUndelivered(watch: SessionWatch): void {
+     const pending = watch.folded.undeliveredFires
+     if (pending.length === 0) return
+-    const capped = pending.slice(-this.config.maxPendingWakeups)
++    const resident = this.isResidentSession(watch.sessionId)
++    const capped = resident ? pending : pending.slice(-this.config.maxPendingWakeups)
+     watch.pendingWakeups.push(...capped.map(entry => ({
+       watchId: entry.sub.id,
+       text: renderWakeup(entry.sub, entry.fact, this.config.locale ?? 'en'),
++      fireId: `${entry.sub.id}:${entry.at}`,
+     })))
+     const dropped = pending.length - capped.length
+     if (dropped > 0) {
+@@ -1103,7 +1111,22 @@ class SentinelRuntime {
+     // Only the duty owner queues in-memory wakeups; on a passive instance the
+     // queue would never drain — the owner requeues this fire from the log.
+     if (!this.duty) return
+-    watch.pendingWakeups.push({ watchId: sub.id, text: renderWakeup(sub, fact, this.config.locale ?? 'en') })
++    watch.pendingWakeups.push({
++      watchId: sub.id,
++      text: renderWakeup(sub, fact, this.config.locale ?? 'en'),
++      fireId: `${sub.id}:${at}`,
++    })
++    if (this.isResidentSession(watch.sessionId)) {
++      // A resident turn stays running/parked across events, so its wakeups can
++      // enter the open turn immediately. Never evict queued fires under the
++      // queue cap here: that cap exists for an idle-edge deadlock, not for a
++      // session that can accept input now.
++      if (watch.pendingWakeups.length > this.config.maxPendingWakeups) {
++        this.warn(`resident session "${watch.sessionId}" has ${String(watch.pendingWakeups.length)} queued wakeups; retaining all for in-turn delivery`)
++      }
++      void this.deliver(watch)
++      return
++    }
+     if (watch.pendingWakeups.length > this.config.maxPendingWakeups) {
+       const dropped = watch.pendingWakeups.length - this.config.maxPendingWakeups
+       watch.pendingWakeups.splice(0, dropped)
+@@ -1228,10 +1251,59 @@ class SentinelRuntime {
+     }
+   }
+ 
++  /**
++   * Optional host integration published as `ctx.turnResident` by a
++   * turn-resident plugin (duck-typed; absent on plain hosts).
++   */
++  private residentService(): {
++    status?(sessionId: string): { mode?: string } | undefined
++    deliverEvent?(sessionId: string, event: {
++      id: string
++      dedupeKey?: string
++      source: { kind: 'sentinel'; watchIds: readonly string[] }
++      text: string
++      content?: Array<{ type: 'text'; text: string }>
++      target?: 'steer'
++    }): { delivered?: boolean; duplicate?: boolean; reason?: string } | Promise<{ delivered?: boolean; duplicate?: boolean; reason?: string }>
++  } | undefined {
++    const holder = this.ctx as ContextLike & { get?: (name: string) => unknown }
++    if (typeof holder.get !== 'function') return undefined
++    try {
++      const service = holder.get('turnResident')
++      if (service !== undefined && service !== null
++        && typeof (service as { deliverEvent?: unknown }).deliverEvent === 'function') {
++        return service as never
++      }
++    } catch {
++      // Optional host extension; never turn a lookup failure into a fire failure.
++    }
++    return undefined
++  }
++
++  /** Whether the target session is currently in a turn-resident flow. */
++  private isResidentSession(sessionId: string): boolean {
++    const service = this.residentService()
++    if (service?.status !== undefined) {
++      try {
++        return service.status(sessionId)?.mode === 'resident'
++      } catch {
++        return false
++      }
++    }
++    const agent = this.ctx.agents.get(sessionId) as (AgentLike & { getTurnResidency?: () => { enabled?: boolean } }) | undefined
++    try {
++      return agent?.getTurnResidency?.().enabled === true
++    } catch {
++      return false
++    }
++  }
++
+   /**
+    * Deliver queued wakeups. A live idle agent gets them immediately; a
+    * dormant session is resumed first — that resurrection is the plugin's
+-   * whole reason to exist.
++   * whole reason to exist. A turn-resident session (running or parked) is
++   * delivered through `ctx.turnResident.deliverEvent` so the batch enters the
++   * open turn; without that service, a running resident agent gets `steer`.
+    */
+   private async deliver(watch: SessionWatch): Promise<void> {
+     if (!this.duty || watch.pendingWakeups.length === 0) return
+@@ -1242,21 +1314,65 @@ class SentinelRuntime {
+       this.warn(`could not resume session "${watch.sessionId}" for wakeup (will retry): ${describe(error)}`)
+       return
+     }
+-    if (agent.status !== 'idle' || watch.pendingWakeups.length === 0) return
++    if (watch.pendingWakeups.length === 0) return
++    const resident = this.isResidentSession(watch.sessionId)
++    if (!resident && agent.status !== 'idle') return
+     const batch = watch.pendingWakeups.splice(0, watch.pendingWakeups.length)
+     // One message is the delivery unit, so its source names the whole batch:
+     // Set insertion order preserves first-occurrence (queue) order, and a watch
+     // that fired twice into the same batch appears once.
+     const watchIds: readonly string[] = [...new Set(batch.map(entry => entry.watchId))]
+-    try {
+-      agent.followup(createUserMessage({
+-        content: [{ type: 'text', text: batch.map(entry => entry.text).join('\n\n---\n\n') }],
+-        source: { kind: 'sentinel', watchIds },
+-      }))
+-    } catch (error: unknown) {
+-      this.warn(`wakeup delivery failed for session "${watch.sessionId}": ${describe(error)}`)
+-      watch.pendingWakeups.unshift(...batch)
+-      return
++    const messageText = batch.map(entry => entry.text).join('\n\n---\n\n')
++    const source = { kind: 'sentinel' as const, watchIds }
++    if (resident) {
++      const service = this.residentService()
++      if (service?.deliverEvent !== undefined) {
++        const batchId = `sentinel:${watch.sessionId}:${batch[0]?.fireId ?? batch[0]?.watchId ?? 'batch'}:${String(batch.length)}`
++        let ok = false
++        try {
++          const result = await service.deliverEvent(watch.sessionId, {
++            id: batchId,
++            dedupeKey: batchId,
++            source,
++            text: messageText,
++            content: [{ type: 'text', text: messageText }],
++            target: 'steer',
++          })
++          ok = result?.delivered === true || result?.duplicate === true
++          if (!ok) this.warn(`resident wakeup deferred for "${watch.sessionId}": ${String(result?.reason ?? 'not delivered')}`)
++        } catch (error: unknown) {
++          this.warn(`resident wakeup delivery failed for "${watch.sessionId}": ${describe(error)}`)
++        }
++        if (!ok) {
++          watch.pendingWakeups.unshift(...batch)
++          return
++        }
++      } else {
++        try {
++          const message = createUserMessage({ content: [{ type: 'text', text: messageText }], source })
++          if (agent.status === 'idle') agent.followup(message)
++          else if (typeof agent.steer === 'function') agent.steer(message)
++          else {
++            watch.pendingWakeups.unshift(...batch)
++            return
++          }
++        } catch (error: unknown) {
++          this.warn(`wakeup delivery failed for session "${watch.sessionId}": ${describe(error)}`)
++          watch.pendingWakeups.unshift(...batch)
++          return
++        }
++      }
++    } else {
++      try {
++        agent.followup(createUserMessage({
++          content: [{ type: 'text', text: messageText }],
++          source,
++        }))
++      } catch (error: unknown) {
++        this.warn(`wakeup delivery failed for session "${watch.sessionId}": ${describe(error)}`)
++        watch.pendingWakeups.unshift(...batch)
++        return
++      }
+     }
+     // Delivery watermark (at-least-once): if this write fails, the next boot
+     // requeues the same batch once — a duplicate beats a lost wakeup.

@@ -1,0 +1,139 @@
+--- a/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js
+@@ -585,6 +585,76 @@
+ 			lastTurn
+ 		};
+ 		this.runtimeContext = new RuntimeContextProjection(this.ctx, session);
++		// turn-resident kernel extension: explicit parked phase state (process-local).
++		this.residency = {
++			enabled: false,
++			reason: null,
++			parked: false,
++			turn: null
++		};
++		this.parkWaiter = null;
++		this.parkInboxOff = this.ctx.on("agent/inbox/inserted", (payload) => {
++			if (payload && payload.agent === this && this.residency.parked) this.resolvePark("event");
++		});
++		this.turnConcludedByTool = false;
++		this.turnSealed = false;
++	}
++	sealTurn(reason = "sealed") {
++		this.turnSealed = true;
++		this.residency.sealedReason = reason;
++		if (this.residency.parked) this.resolvePark("disabled");
++	}
++	enableTurnResidency(options = {}) {
++		this.residency.enabled = true;
++		if (typeof (options && options.reason) === "string") this.residency.reason = options.reason;
++	}
++	disableTurnResidency(reason = "disabled") {
++		this.residency.enabled = false;
++		this.residency.reason = reason;
++		if (this.residency.parked) this.resolvePark("disabled");
++	}
++	getTurnResidency() {
++		return {
++			enabled: this.residency.enabled,
++			parked: this.residency.parked,
++			turn: this.residency.turn,
++			reason: this.residency.reason
++		};
++	}
++	resolvePark(outcome) {
++		const waiter = this.parkWaiter;
++		if (waiter === null) return;
++		this.parkWaiter = null;
++		waiter.resolve(outcome);
++	}
++	async parkTurn(turn, signal) {
++		if (this.inbox.nextStep.length > 0 || this.inbox.nextTurn.length > 0) return "event";
++		if (signal.aborted) return "aborted";
++		const waiter = Promise.withResolvers();
++		this.parkWaiter = waiter;
++		this.residency.parked = true;
++		this.residency.turn = turn;
++		const onAbort = () => this.resolvePark("aborted");
++		signal.addEventListener("abort", onAbort, { once: true });
++		this.dispatch.emit("agent/parked", {
++			sessionId: this.session.id,
++			turn,
++			reason: this.residency.reason
++		});
++		let outcome = "disabled";
++		try {
++			outcome = await waiter.promise;
++		} finally {
++			signal.removeEventListener("abort", onAbort);
++			if (this.parkWaiter === waiter) this.parkWaiter = null;
++			this.residency.parked = false;
++			this.dispatch.emit("agent/unparked", {
++				sessionId: this.session.id,
++				turn,
++				reason: outcome
++			});
++		}
++		return outcome;
+ 	}
+ 	get status() {
+ 		return this.phase.kind === "idle" || this.phase.kind === "maintenance" ? "idle" : "running";
+@@ -745,6 +815,8 @@
+ 		const { signal } = phase.abort;
+ 		signal.throwIfAborted();
+ 		const turn = phase.turn + 1;
++		this.turnSealed = false;
++		this.turnConcludedByTool = false;
+ 		try {
+ 			this.session.append("turn/start", { turn });
+ 		} catch (error) {
+@@ -780,8 +852,12 @@
+ 				const stopRecovery = this.ctx.on("session/event", (session, event) => {
+ 					if (session === this.session) toolRecovery.observe(event);
+ 				});
++				let concludedByTool = false;
+ 				try {
++					this.turnConcludedByTool = false;
+ 					const stepEnd = await this.step(decision);
++					concludedByTool = this.turnConcludedByTool === true;
++					this.turnConcludedByTool = false;
+ 					if (turnEnds === null || turnEnds.kind !== "max-tokens") turnEnds = stepEnd;
+ 				} catch (error) {
+ 					try {
+@@ -801,15 +877,26 @@
+ 					});
+ 				}
+ 				signal.throwIfAborted();
+-				if (turnEnds && this.inbox.nextStep.length === 0) {
++				if (turnEnds && (this.inbox.nextStep.length === 0 || concludedByTool)) {
+ 					await this.dispatch.serial("agent/turn-stopping", {
+ 						turn,
+ 						signal
+ 					});
+ 					signal.throwIfAborted();
+ 				}
+-				if (turnEnds && this.inbox.nextStep.length === 0) break;
+-				target = "next-step";
++				if (turnEnds && this.turnSealed) break;
++				let residentTarget = null;
++				if (turnEnds && this.inbox.nextStep.length === 0 && this.residency.enabled) {
++					if (this.inbox.nextTurn.length > 0) residentTarget = "next-turn";
++					else {
++						const outcome = await this.parkTurn(turn, signal);
++						if (outcome === "aborted") signal.throwIfAborted();
++						if (this.inbox.nextStep.length > 0) residentTarget = "next-step";
++						else if (this.inbox.nextTurn.length > 0) residentTarget = "next-turn";
++					}
++				}
++				if (turnEnds && this.inbox.nextStep.length === 0 && residentTarget !== "next-turn") break;
++				target = residentTarget ?? "next-step";
+ 			}
+ 		} catch (error) {
+ 			const cause = abortedCancelCause(signal);
+@@ -981,6 +1068,7 @@
+ 						toolStep: decision.toolStep
+ 					});
+ 					for (const context of result.additionalContexts) this.inbox.splice("next-step", this.inbox.nextStep.length, 0, [context]);
++					this.turnConcludedByTool = result.concluded === true;
+ 					return result.concluded ? { kind: "completed" } : null;
+ 				} catch (error) {
+ 					if (!(error instanceof ToolBatchExecutionError)) throw error;

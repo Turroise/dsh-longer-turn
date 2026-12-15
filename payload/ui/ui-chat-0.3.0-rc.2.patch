@@ -1,0 +1,2129 @@
+diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
+--- a/src/chat-settings.ts	2026-12-14 21:24:01.275352182 +0800
++++ b/src/chat-settings.ts	2026-12-15 21:12:22.232211681 +0800
+@@ -55,6 +55,18 @@
+ /** Default work details for non-Desktop Web clients. */
+ export const DEFAULT_TRANSCRIPT_VIEW_MODE: TranscriptViewMode = 'detailed'
+ 
++/** Field carrying the two-level resident process presentation scope. */
++export const RESIDENT_PROCESS_FIELD = 'residentProcess'
++
++/** Resident presentation applies only to explicitly resident turns, or extends to eligible ordinary turns. */
++export const RESIDENT_PROCESS_MODES = ['resident', 'extended'] as const
++
++/** Which turns receive the two-level resident process presentation. */
++export type ResidentProcessMode = typeof RESIDENT_PROCESS_MODES[number]
++
++/** Default scope: only turns explicitly marked turn-resident in the session log. */
++export const DEFAULT_RESIDENT_PROCESS: ResidentProcessMode = 'resident'
++
+ /** Performance and usage detail levels accepted by user settings. */
+ export const PERFORMANCE_USAGE_MODES = ['compact', 'detailed'] as const
+ 
+@@ -78,6 +90,8 @@
+   collapseTiming?: CollapseTiming
+   /** Replies kept visible in a folded Turn; absence keeps every reply. */
+   foldedReplies?: FoldedReplies
++  /** Two-level process presentation scope; absence applies to resident turns only. */
++  residentProcess?: ResidentProcessMode
+   /** Detail level for composer statistics and completed-Turn usage. */
+   performanceUsage: PerformanceUsageMode
+   /** Default destination for Chat HTTP(S) links. */
+@@ -88,6 +102,7 @@
+ export const ChatSettingsFields = {
+   [COLLAPSE_TIMING_FIELD]: z.union([...COLLAPSE_TIMINGS]).default(DEFAULT_COLLAPSE_TIMING),
+   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
++  [RESIDENT_PROCESS_FIELD]: z.union([...RESIDENT_PROCESS_MODES]).default(DEFAULT_RESIDENT_PROCESS),
+   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
+   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
+   // Missing and unrecognized modes defer to the client's default.
+diff -ruN a/src/client/apply.ts b/src/client/apply.ts
+--- a/src/client/apply.ts	2026-12-14 21:24:01.241351340 +0800
++++ b/src/client/apply.ts	2026-12-15 21:15:21.198695498 +0800
+@@ -189,7 +189,7 @@
+     }, LinkOpeningRow))
+   })
+   const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
+-  const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies)
++  const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies, transcriptView.residentProcess)
+   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
+   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
+   const performanceUsage = performancePolicy.mode
+@@ -220,10 +220,12 @@
+         transcriptView: transcriptView.mode,
+         collapseTiming: transcriptView.collapseTiming,
+         foldedReplies: transcriptView.foldedReplies,
++        residentProcess: transcriptView.residentProcess,
+       },
+       setTranscriptView: (mode) => { transcriptView.setMode(mode) },
+       setCollapseTiming: (timing) => { transcriptView.setCollapseTiming(timing) },
+       setFoldedReplies: (replies) => { transcriptView.setFoldedReplies(replies) },
++      setResidentProcess: (mode) => { transcriptView.setResidentProcess(mode) },
+     }),
+   }, TranscriptViewRow))
+ 
+diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
+--- a/src/client/chat/ChatGroupSeat.tsx	2026-12-14 21:24:01.677362141 +0800
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-15 22:43:54.752705550 +0800
+@@ -10,7 +10,8 @@
+ import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
+ import type { ChatStoreState } from '../contract/store.ts'
+ import type { ChatFlowSlotProps } from '../contract/slots.ts'
+-import { turnProcessOpen } from '../stores.ts'
++import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
++import { residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
+ import { ChatNodeSeat } from './ChatNodeSeat.tsx'
+ import { hiddenOrCollapsing } from './flow-motion.ts'
+ import { chatRenderKey } from './render-entry.ts'
+@@ -144,13 +145,34 @@
+   const bottom = props.useChatNodeBottom(firstKey)
+   const deferCollapse = bottom === true && props.deferCollapse
+   const presentation = props.useChatNodeProcess(firstKey)
++  const residentMode = props.usePresentation(policy => policy.residentProcess)
++  const residentData = presentation?.resident
++  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
++  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
++  const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
++  const residentOuterStored = props.useStore(state => residentActive && turn !== undefined && outerKey !== 0
++    ? residentOuterOpen(state, turn, outerKey, false) : false)
++  const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
++  const residentOuterCollapsed = residentActive && outerEligible && outerKey !== 0 && !residentOuterOpenValue
++  const groupStep = props.useChatNode(firstKey, (node) => {
++    const location = node?.location
++    return location?.kind === 'step' ? location.step.step : undefined
++  })
++  const groupEntry = residentActive && residentData !== undefined && groupStep !== undefined
++    ? residentData.entries.find(entry => entry.step === groupStep && !entry.isFinalReport)
++    : undefined
++  const groupEntryDefaultOpen = groupEntry === undefined ? true : !groupEntry.settled
++  const groupEntryOpen = props.useStore(state => residentActive && turn !== undefined && groupEntry !== undefined
++    ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true)
++  const groupEntryHidden = residentActive && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen
+   const turnLocation = props.useChatNode(firstKey, (node) => {
+     const location = node?.location
+     return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
+   })
+   // Detailed keeps the latest completed Turn flat, like a running one, until the next input.
+-  const grouped = props.usePresentation(policy =>
++  const groupedMode = props.usePresentation(policy =>
+     stepRunsGrouped(policy.stepGrouping, turnLocation?.status === 'open', deferCollapse))
++  const grouped = !residentActive && groupedMode
+   const reason = turnLocation?.end?.data.reason.kind
+   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
+     || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
+@@ -158,11 +180,21 @@
+   const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
+     && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
+   const storedOpen = props.useStore(selectOpen)
+-  const outerHidden = foldCompleted && presentation?.turnClosed === true && spec !== undefined
+-    && !alwaysOpen && !storedOpen
++  const outerHidden = residentActive
++    ? (residentOuterCollapsed || groupEntryHidden)
++    : foldCompleted && presentation?.turnClosed === true && spec !== undefined && !alwaysOpen && !storedOpen
+   const revealOuter = useCallback(() => {
++    if (residentActive) {
++      if (residentOuterCollapsed && turn !== undefined && outerKey !== 0) {
++        props.actions.setResidentOuterOpen(turn, outerKey, true)
++      }
++      if (groupEntry !== undefined && groupEntry.settled && !groupEntryOpen && turn !== undefined) {
++        props.actions.setResidentEntryOpen(turn, groupEntry.step, true)
++      }
++      return
++    }
+     if (spec !== undefined && !alwaysOpen) props.actions.setTurnProcessOpen(spec.turn, spec.answerStep ?? 0, true)
+-  }, [props.actions, spec, alwaysOpen])
++  }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, turn, outerKey, groupEntry, groupEntryOpen])
+   const rootRef = props.useGroupAction(outerHidden, revealOuter)
+   // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
+   // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
+@@ -195,7 +227,10 @@
+     <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
+       data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
+       data-chat-paging-anchor={grouped && !open || undefined}
+-      data-step-process data-group-expanded-mode={!grouped || undefined}>
++      data-step-process data-group-expanded-mode={!grouped || undefined}
++      data-resident-active={residentActive || undefined}
++      data-resident-group-hidden={(residentOuterCollapsed || groupEntryHidden) || undefined}
++      data-resident-entry-hidden={groupEntryHidden || undefined}>
+       <div ref={headerRef}>
+         <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
+           usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
+diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
+--- a/src/client/chat/ChatNodeSeat.tsx	2026-12-14 21:24:01.679362191 +0800
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-15 23:07:37.841263894 +0800
+@@ -8,10 +8,12 @@
+ import type { ChatNodeStore } from '../contract/snapshot.ts'
+ import { isAtOrOutside } from '../contract/group-tree.ts'
+ import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
+-import { turnProcessOpen } from '../stores.ts'
++import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
++import { isResidentDegradedSource, residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
+ import { hiddenOrCollapsing } from './flow-motion.ts'
+ import { stepRunsGrouped } from './step-process.ts'
+ import css from './ChatView.module.css'
++import residentCss from './Resident.module.css'
+ 
+ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
+   readonly nodeKey: string
+@@ -38,6 +40,10 @@
+   return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.data : undefined
+ }
+ 
++function routedKindIsReply(node: ChatNode | undefined, groupPart: string | undefined): boolean {
++  return node?.kind === 'assistant-step' && groupPart !== 'reasoning'
++}
++
+ function turnOf(node: ChatNode | undefined): number | undefined {
+   const location = node?.location
+   return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
+@@ -49,7 +55,7 @@
+  * only seats whose visibility actually changes.
+  */
+ export const ChatNodeSeat = memo(function ChatNodeSeat({
+-  nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
++  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation,
+   cwd, openFile, inspectCall, inspectRequest, forkAt,
+   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
+ }: ChatNodeSeatProps) {
+@@ -59,12 +65,41 @@
+   const turn = turnOf(routedNode)
+   const processPresentation = useChatNodeProcess(nodeKey)
+   const processSpec = processPresentation?.spec
++  const residentMode = usePresentation(policy => policy.residentProcess)
++  const residentData = processPresentation?.resident
++  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
++  const residentQualified = residentData?.report !== null && residentData?.report !== undefined
++  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
++  const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
++  const outerStoredOpen = useStore(state => residentActive && turn !== undefined && outerKey !== 0
++    ? residentOuterOpen(state, turn, outerKey, false) : false)
++  const outerOpen = outerKey === 0 ? true : outerStoredOpen
++  const outerCollapsed = residentActive && outerEligible && outerKey !== 0 && !outerOpen
++  const routedLocation = routedNode?.location
++  const candidateStep = routedNode?.kind === 'resident-entry'
++    ? (routedNode.data as { step?: number }).step
++    : routedNode?.kind === 'resident-process' ? undefined
++      : routedLocation?.kind === 'step' ? routedLocation.step.step : undefined
++  const residentEntry = residentActive && residentData !== undefined && candidateStep !== undefined
++    ? residentData.entries.find(entry => entry.step === candidateStep && !entry.isFinalReport)
++    : undefined
++  const entryDefaultOpen = residentEntry === undefined ? true : !residentEntry.settled
++  const entryStoredOpen = useStore(state => residentActive && turn !== undefined && residentEntry !== undefined
++    ? residentEntryOpen(state, turn, residentEntry.step, entryDefaultOpen) : true)
++  const entryOpen = residentEntry === undefined ? true : entryStoredOpen
++  const entryCollapsed = residentActive && residentEntry !== undefined && residentEntry.settled && !entryOpen
+   const storedOpen = useStore(state => processSpec !== undefined
+     && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
+-  const liveProcess = processPresentation !== undefined && !processPresentation.turnClosed
+-  const interleavedInput = processPresentation?.hasInterleavedInput === true
+-  const alwaysOpen = liveProcess || interleavedInput || turnProcessAlwaysOpen(routedNode)
++  const liveProcess = !residentActive && processPresentation !== undefined && !processPresentation.turnClosed
++  const interleavedInput = !residentActive && processPresentation?.hasInterleavedInput === true
++  const alwaysOpen = !residentActive && (liveProcess || interleavedInput || turnProcessAlwaysOpen(routedNode))
+   const processOpen = alwaysOpen || storedOpen
++  const setResidentOuter = useCallback((open: boolean) => {
++    if (turn !== undefined && outerKey !== 0) actions.setResidentOuterOpen(turn, outerKey, open)
++  }, [actions, turn, outerKey])
++  const setResidentEntry = useCallback((step: number, open: boolean) => {
++    if (turn !== undefined) actions.setResidentEntryOpen(turn, step, open)
++  }, [actions, turn])
+   const setOpen = useCallback((open: boolean) => {
+     if (processSpec !== undefined && !alwaysOpen) {
+       actions.setTurnProcessOpen(processSpec.turn, processSpec.answerStep ?? 0, open)
+@@ -83,21 +118,21 @@
+     && routedNode?.kind === 'assistant-step'
+     && groupPart !== 'reasoning'
+     && hasAssistantReplyContent(routedNode.data.blocks)
+-  const processMember = routedNode !== undefined
++  const processMember = !residentActive && routedNode !== undefined
+     && processWindowReady
+     && !replyRow
+     && !isAtOrOutside(routedNode, 'turn')
+     && routedNode.anchorSeq >= processSpec.processStartSeq
+     && (liveProcess || processSpec.answerAnchorSeq === null || routedNode.anchorSeq < processSpec.answerAnchorSeq
+       || (groupPart === 'reasoning' && routedNode.kind === 'assistant-step' && routedNode.data.step === processSpec.answerStep))
+-  const processAnswer = routedNode !== undefined
++  const processAnswer = !residentActive && routedNode !== undefined
+     && processWindowReady
+     && !liveProcess
+     && groupPart !== 'reasoning'
+     && routedNode.kind === 'assistant-step'
+     && routedNode.data.step === processSpec.answerStep
+   const ownsDisclosure = routedNode?.kind === 'turn-process' || processAnswer || replyRow
+-  const foldable = processWindowReady
++  const foldable = !residentActive && processWindowReady
+     && (liveProcess || processMember || ownsDisclosure)
+   const turnProcess = useMemo(() => processSpec === undefined
+     ? undefined
+@@ -113,14 +148,55 @@
+     foldable, interleavedInput, keepReplies, processOpen, processSpec,
+     processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
+   ])
+-  const controllerInactive = routedNode?.kind === 'turn-process'
+-    && foldCompleted && !foldable
++  const controllerInactive = residentActive
++    ? routedNode?.kind === 'turn-process'
++    : routedNode?.kind === 'turn-process' && foldCompleted && !foldable
+   const processHidden = controllerInactive || (foldable && processMember && !processOpen)
+-  const revealProcess = useCallback(() => {
+-    if (processMember) setOpen(true)
+-  }, [processMember, setOpen])
++  const residentKind = routedNode?.kind
++  const humanVisible = residentKind === 'user' || residentKind === 'steering'
++  const errorVisible = residentKind === 'turn-error' || residentKind === 'turn-max-tokens' || residentKind === 'turn-tail'
++  const degradedVisible = isResidentDegradedSource((routedNode?.data as { source?: unknown } | undefined)?.source)
++  const finalStep = residentData?.finalStep ?? null
++  const inFinalStep = residentActive && candidateStep !== undefined && finalStep === candidateStep
++  const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart)
++  let residentHidden = false
++  if (residentActive) {
++    if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
++      if (residentKind === 'resident-entry') {
++        residentHidden = outerCollapsed || inFinalStep
++      } else {
++        residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
++      }
++    } else if (humanVisible || errorVisible || degradedVisible) {
++      residentHidden = false
++    } else if (finalReplyVisible) {
++      residentHidden = false
++    } else if (inFinalStep) {
++      residentHidden = outerCollapsed
++    } else if (residentEntry !== undefined) {
++      residentHidden = outerCollapsed || entryCollapsed
++    } else if (residentKind === 'turn-process') {
++      residentHidden = true
++    } else {
++      residentHidden = outerCollapsed
++    }
++  } else if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
++    residentHidden = true
++  }
++  // Browser find (beforematch) on a nested hidden wrapper must reveal every
++  // enclosing resident level, not just one of them. Opening both is a no-op
++  // for the level already open and keeps the matched node in the DOM.
++  const revealResident = useCallback(() => {
++    if (outerCollapsed) setResidentOuter(true)
++    if (residentEntry !== undefined && residentEntry.settled && entryCollapsed) {
++      setResidentEntry(residentEntry.step, true)
++    }
++    if (!residentActive && processMember) setOpen(true)
++  }, [outerCollapsed, setResidentOuter, setOpen, residentEntry, setResidentEntry, entryCollapsed, residentActive, processMember])
++  const revealProcess = revealResident
+   const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
+-  const wrapperRef = useGroupAction(processHidden, revealProcess)
++  const residentHiddenFinal = processHidden || residentHidden
++  const wrapperRef = useGroupAction(residentHiddenFinal, revealProcess)
+   const [disclosureReset] = useState(() => createSnapshotStore(0))
+   const turnData = turnDataOf(routedNode)
+   const hookContext = useMemo<ChatNodeHookContext>(
+@@ -137,6 +213,43 @@
+     : false
+   const stepRunsGroupedHere = usePresentation(policy =>
+     stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
++  const stepSource = useMemo(() => {
++    if (!residentActive || candidateStep === undefined || routedLocation?.kind !== 'step') return undefined
++    const targetTurn = routedLocation.turn.turn
++    const candidates: { seq: number; kind: string; summary?: string; time: number }[] = []
++    for (const candidate of nodeStore.values()) {
++      const loc = candidate.location
++      if (loc.kind !== 'step' || loc.turn.turn !== targetTurn || loc.step.step !== candidateStep) continue
++      if (candidate.kind !== 'user' && candidate.kind !== 'steering' && candidate.kind !== 'context' && candidate.kind !== 'turn-trigger') continue
++      const data = candidate.data as { source?: { kind?: string; watchName?: string; summary?: string; name?: string; trigger?: { detail?: string } }; seq?: number; time?: number } | undefined
++      const source = data?.source
++      const kind = typeof source?.kind === 'string' ? source.kind : undefined
++      if (kind === undefined || kind === 'runtime-context' || kind === 'system' || kind === 'unknown') continue
++      let summary: string | undefined
++      for (const key of ['watchName', 'summary', 'name'] as const) {
++        const value = source?.[key]
++        if (typeof value === 'string' && value !== '') { summary = value.slice(0, 80); break }
++      }
++      if (summary === undefined && typeof source?.trigger?.detail === 'string' && source.trigger.detail !== '') {
++        summary = source.trigger.detail.slice(0, 80)
++      }
++      candidates.push({ seq: typeof data?.seq === 'number' ? data.seq : candidate.anchorSeq, kind, ...(summary !== undefined ? { summary } : {}), time: typeof data?.time === 'number' ? data.time : 0 })
++    }
++    candidates.sort((a, b) => a.seq - b.seq)
++    const chosen = candidates[0]
++    return chosen === undefined ? undefined : { kind: chosen.kind, ...(chosen.summary !== undefined ? { summary: chosen.summary } : {}), time: chosen.time }
++  }, [residentActive, candidateStep, routedLocation, nodeStore])
++  const displayEntries = useMemo(() => {
++    if (residentData === undefined) return []
++    if (stepSource === undefined || candidateStep === undefined) return residentData.entries
++    return residentData.entries.map(entry => entry.step === candidateStep && entry.sourceKind === 'unknown'
++      ? {
++        ...entry,
++        sourceKind: stepSource.kind,
++        ...(stepSource.summary !== undefined ? { sourceSummary: stepSource.summary } : {}),
++      }
++      : entry)
++  }, [residentData, stepSource, candidateStep])
+   const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
+     ? null
+     : {
+@@ -149,9 +262,29 @@
+       loadImage,
+       turnProcess,
+       stepRunsGrouped: stepRunsGroupedHere,
++      ...(residentActive && residentData !== undefined ? {
++        resident: {
++          active: true,
++          mode: residentMode,
++          turn: residentData.turn,
++          qualified: residentQualified,
++          outerEligible,
++          reportKey: outerKey,
++          outerOpen,
++          outerFoldable: outerEligible && residentData.entries.some(entry => !entry.isFinalReport),
++          outerCollapsed,
++          entries: displayEntries,
++          finalStep,
++          turnData: residentData,
++          entryOpen: (_step: number) => entryOpen,
++          setOuterOpen: setResidentOuter,
++          setEntryOpen: setResidentEntry,
++        },
++      } : {}),
+     }, [
+     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
+-    loadImage, turnProcess, stepRunsGroupedHere,
++    loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
++    outerEligible, outerKey, displayEntries, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
+   ])
+   if (routedNode === undefined || owner === null) return null
+   // Runtime dispatch owns the correlation: every Node's discriminant is the
+@@ -162,7 +295,7 @@
+   return (
+     <div
+       ref={wrapperRef}
+-      className={css.flowItem}
++      className={residentActive && residentEntry !== undefined && !degradedVisible ? `${css.flowItem} ${residentCss.member}` : css.flowItem}
+       data-chat-anchor-key={flowKey}
+       data-chat-flow-key={flowKey}
+       data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
+@@ -172,6 +305,10 @@
+       data-chat-turn={turn}
+       data-turn-process-member={processMember || undefined}
+       data-turn-process-hidden={processHidden || undefined}
++      data-resident-active={residentActive || undefined}
++      data-resident-hidden={residentHiddenFinal || undefined}
++      data-resident-member={residentActive && residentEntry !== undefined ? `${residentData.turn}:${residentEntry.step}` : undefined}
++      data-resident-final-step={inFinalStep || undefined}
+     >
+       {renderSlot('conversation.chat.node', routedOwner, {
+         entryKey: routedNode.kind,
+diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
+--- a/src/client/chat/MessageItem.tsx	2026-12-14 21:24:01.701362736 +0800
++++ b/src/client/chat/MessageItem.tsx	2026-12-15 23:07:37.840263868 +0800
+@@ -14,6 +14,8 @@
+ import { CommandStatusRow } from './CommandStatusRow.tsx'
+ import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
+ import { ContextInjectionRow } from './ContextInjectionRow.tsx'
++import { ResidentDegradedNotice } from './ResidentViews.tsx'
++import { isResidentDegradedSource } from '../resident/resident-turn.ts'
+ import { MessageIconActions } from './MessageIconActions.tsx'
+ import a11yCss from './accessibility.module.css'
+ import css from './MessageItem.module.css'
+@@ -403,6 +405,9 @@
+ /** Injected-context keyed Chat renderer. */
+ export const ContextMessageNodeView = memo(function ContextMessageNodeView({ node, t }: ChatNodeViewProps<'context'>) {
+   const data = node.data
++  if (isResidentDegradedSource(data.source)) {
++    return <ResidentDegradedNotice node={node} t={t} />
++  }
+   return (
+     <ContextInjectionRow
+       content={data.content}
+diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.module.css
+--- a/src/client/chat/Resident.module.css	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/Resident.module.css	2026-12-15 23:58:48.319864487 +0800
+@@ -0,0 +1,239 @@
++.member {
++  box-sizing: border-box;
++  padding-left: 16px;
++  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  margin-left: 4px;
++}
++
++.entry,
++.process {
++  --resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
++  --resident-ink: var(--dsw-alias-label-primary, inherit);
++  --resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));
++  --resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));
++  --resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  --resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
++  --resident-step: var(--dsh-claude-duration-step, 160ms);
++  --resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
++  font: inherit;
++  font-size: var(--dsh-content-font-size-secondary, 13px);
++  line-height: 20px;
++  text-align: left;
++  color: var(--resident-mute);
++}
++
++.entry {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  width: auto;
++  min-width: 0;
++  margin: 0 -8px;
++  padding: 4px 8px;
++  border: 0;
++  border-radius: 7px;
++  background: none;
++  cursor: pointer;
++  transition:
++    background-color var(--resident-step) var(--resident-ease),
++    color var(--resident-step) var(--resident-ease);
++}
++
++.entry:disabled {
++  cursor: default;
++}
++
++.entry:hover:not(:disabled),
++.process:hover:not(:disabled) {
++  background: var(--resident-chip);
++  color: var(--resident-ink);
++}
++
++.entry:focus-visible,
++.process:focus-visible {
++  outline: 2px solid var(--resident-accent);
++  outline-offset: 1px;
++}
++
++.chevron {
++  flex: none;
++  display: inline-flex;
++  align-items: center;
++  width: 14px;
++  height: 14px;
++  color: inherit;
++  opacity: 0.72;
++  transition:
++    transform var(--resident-step) var(--resident-ease),
++    opacity var(--resident-step) var(--resident-ease);
++}
++
++.entry:hover .chevron,
++.process:hover .chevron {
++  opacity: 1;
++}
++
++.entry[data-resident-entry-open="true"] .chevron,
++.process[data-resident-process-open="true"] .chevron {
++  transform: rotate(180deg);
++}
++
++.source {
++  flex: none;
++  font-weight: 500;
++  color: var(--resident-ink);
++}
++
++.summary,
++.preview {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: var(--resident-faint);
++}
++
++.preview {
++  flex: 1 1 auto;
++}
++
++.time,
++.status {
++  flex: none;
++  color: var(--resident-faint);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  font-variant-numeric: tabular-nums;
++}
++
++.status[data-status="running"] {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  color: var(--resident-mute);
++}
++
++.status[data-status="running"]::before {
++  content: "";
++  width: 5px;
++  height: 5px;
++  border-radius: 50%;
++  background: currentColor;
++  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
++}
++
++.status[data-status="interrupted"] {
++  color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit));
++}
++
++.process {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  width: auto;
++  min-width: 0;
++  margin: 0 -8px;
++  padding: 6px 8px;
++  border: 0;
++  border-bottom: 0.5px solid var(--resident-rule);
++  border-radius: 7px 7px 0 0;
++  background: none;
++  color: var(--resident-faint);
++  cursor: pointer;
++  transition:
++    background-color var(--resident-step) var(--resident-ease),
++    color var(--resident-step) var(--resident-ease);
++}
++
++.process:disabled {
++  cursor: default;
++}
++
++.processLabel {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  font-weight: 500;
++  color: var(--resident-mute);
++}
++
++.count {
++  flex: none;
++  color: var(--resident-faint);
++  font-size: var(--dsh-content-font-size-secondary, 13px);
++}
++
++@keyframes resident-breathe {
++  0%,
++  100% {
++    opacity: 0.32;
++    transform: scale(0.84);
++  }
++
++  50% {
++    opacity: 0.88;
++    transform: scale(1);
++  }
++}
++
++@media (max-width: 767px) {
++  .member {
++    padding-left: 10px;
++    margin-left: 2px;
++  }
++
++  .preview {
++    display: none;
++  }
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .chevron,
++:global(body[data-dsh-claude-motion="reduced"]) .entry,
++:global(body[data-dsh-claude-motion="reduced"]) .process,
++:global(body[data-dsh-claude-motion="reduced"]) .status[data-status="running"]::before {
++  transition: none !important;
++  animation: none !important;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .chevron,
++  .entry,
++  .process,
++  .status[data-status="running"]::before {
++    transition: none !important;
++    animation: none !important;
++  }
++}
++
++
++.degraded {
++  box-sizing: border-box;
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  padding: 8px 10px;
++  margin: 4px 0;
++  border-left: 2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));
++  border-radius: var(--dsw-radius-sm, 4px);
++  background: var(--dsw-alias-bg-layer-2, transparent);
++  color: var(--dsw-alias-label-primary, inherit);
++  font-size: var(--dsh-content-font-size-secondary, 13px);
++}
++
++.degradedTitle {
++  font-weight: 600;
++  color: var(--dsw-alias-label-primary, inherit);
++}
++
++.degradedBody {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-width: 0;
++}
++
++.degradedText {
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++  color: var(--dsw-alias-label-secondary, inherit);
++}
+diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
+--- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentViews.tsx	2026-12-15 23:58:36.042558871 +0800
+@@ -0,0 +1,156 @@
++/** Renderers for the turn-resident outer process control and per-entry headers. */
++import { memo } from 'react'
++import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
++import { isResidentDegradedSource, type ResidentEntryData } from '../resident/resident-turn.ts'
++import css from './Resident.module.css'
++
++const SOURCE_KEYS: Record<string, string> = {
++  user: 'resident.source.user',
++  'runtime-context': 'resident.source.system',
++  'subagent-settled': 'resident.source.subagent',
++  'agent-message': 'resident.source.agent',
++  'tool-jobs': 'resident.source.job',
++  watcher: 'resident.source.watcher',
++  'turn-resident-watcher': 'resident.source.watcher',
++  sentinel: 'resident.source.sentinel',
++  schedule: 'resident.source.schedule',
++  'turn-resident-final-report': 'resident.source.finalReport',
++  'turn-resident-report-revision': 'resident.source.revision',
++  'turn-resident-degraded': 'resident.source.degraded',
++}
++
++const STATUS_KEYS: Record<string, string> = {
++  running: 'resident.status.running',
++  settled: 'resident.status.settled',
++  interrupted: 'resident.status.interrupted',
++}
++
++function formatClock(time: number): string {
++  if (!Number.isFinite(time) || time <= 0) return ''
++  const date = new Date(time)
++  const hh = String(date.getHours()).padStart(2, '0')
++  const mm = String(date.getMinutes()).padStart(2, '0')
++  return `${hh}:${mm}`
++}
++
++function sourceLabel(t: any, kind: string): string {
++  const key = SOURCE_KEYS[kind]
++  return key === undefined ? t('resident.source.other') : t(key)
++}
++
++function entryPreview(entry: ResidentEntryData): string {
++  if (entry.textPreview !== '') return entry.textPreview
++  if (entry.sourceSummary !== undefined) return entry.sourceSummary
++  if (entry.toolCallCount > 0) return ''
++  return ''
++}
++
++/** Outer whole-turn process disclosure; collapsed only after a qualified final report. */
++export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
++  const { node, resident, t } = props
++  if (resident === undefined || resident.active !== true) return null
++  const open = resident.outerOpen
++  const count = resident.entries.filter((entry: ResidentEntryData) => !entry.isFinalReport).length
++  const label = resident.outerCollapsed
++    ? t('resident.process.collapsed')
++    : t('resident.process.expanded')
++  return (
++    <button
++      type="button"
++      className={css.process}
++      data-resident-process="true"
++      data-resident-process-turn={resident.turn}
++      data-resident-process-open={open ? 'true' : 'false'}
++      data-resident-qualified={resident.qualified ? 'true' : 'false'}
++      data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
++      data-resident-final-step={resident.finalStep ?? undefined}
++      aria-expanded={resident.outerFoldable ? open : true}
++      disabled={!resident.outerFoldable}
++      onClick={(event) => {
++        event.currentTarget.focus()
++        resident.setOuterOpen(!open)
++      }}
++    >
++      <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
++      <span className={css.processLabel}>{label}</span>
++      <span className={css.count}>
++        {count === 1 ? t('resident.process.countOne') : t('resident.process.count', { count })}
++      </span>
++    </button>
++  )
++})
++
++/** One response entry header: source, time, status, preview, and manual disclosure. */
++export const ResidentEntryNodeView = memo(function ResidentEntryNodeView(props: any) {
++  const { node, resident, t } = props
++  if (resident === undefined || resident.active !== true) return null
++  const data = node.data as { turn: number; step: number }
++  const entry = resident.entries.find((candidate: ResidentEntryData) => candidate.step === data.step)
++  if (entry === undefined || entry.isFinalReport) return null
++  const foldable = entry.settled
++  const open = foldable ? resident.entries.length > 0 && !entryCollapsed(entry, resident, props) : true
++  const statusKey = STATUS_KEYS[entry.status] ?? 'resident.status.settled'
++  const preview = entryPreview(entry)
++  return (
++    <button
++      type="button"
++      className={css.entry}
++      data-resident-entry="true"
++      data-resident-entry-turn={data.turn}
++      data-resident-entry-step={data.step}
++      data-resident-entry-open={open ? 'true' : 'false'}
++      data-resident-entry-status={entry.status}
++      data-resident-source={entry.sourceKind}
++      aria-expanded={open}
++      disabled={!foldable}
++      onClick={(event) => {
++        event.currentTarget.focus()
++        resident.setEntryOpen(data.step, !open)
++      }}
++    >
++      <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
++      <span className={css.source}>{sourceLabel(t, entry.sourceKind)}</span>
++      {entry.sourceSummary !== undefined && entry.sourceKind === 'unknown' && (
++        <span className={css.summary}>{entry.sourceSummary}</span>
++      )}
++      <span className={css.preview}>{preview}</span>
++      <span className={css.time}>{formatClock(entry.time)}</span>
++      <span className={css.status} data-status={entry.status}>{t(statusKey)}</span>
++    </button>
++  )
++})
++
++function entryCollapsed(entry: ResidentEntryData, resident: any, props: any): boolean {
++  // The seat computes the authoritative open state and passes it through
++  // resident.entryOpen(step); keep a safe fallback when absent.
++  if (typeof resident.entryOpen === 'function') return !resident.entryOpen(entry.step)
++  return false
++}
++
++
++/** Always-visible degraded-resume notice (source.kind = turn-resident-degraded). */
++export const ResidentDegradedNotice = memo(function ResidentDegradedNotice({ node, t }: any) {
++  const data = node?.data ?? {}
++  const content = Array.isArray(data.content) ? data.content : []
++  const texts = content
++    .filter((block: any) => block && block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '')
++    .map((block: any) => block.text)
++  return (
++    <section
++      className={css.degraded}
++      data-resident-degraded-notice="true"
++      data-turn-resident-degraded="true"
++      role="status"
++      aria-live="polite"
++    >
++      <span className={css.degradedTitle}>{t('resident.source.degraded')}</span>
++      <span className={css.degradedBody}>
++        {texts.length > 0
++          ? texts.map((text: string, index: number) => <span key={index} className={css.degradedText}>{text}</span>)
++          : <span className={css.degradedText}>{t('resident.source.degraded')}</span>}
++      </span>
++    </section>
++  )
++})
++
++export { isResidentDegradedSource }
+diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTriggerNodeView.tsx
+--- a/src/client/chat/TurnTriggerNodeView.tsx	2026-12-14 21:24:01.714363058 +0800
++++ b/src/client/chat/TurnTriggerNodeView.tsx	2026-12-15 23:07:37.840263868 +0800
+@@ -10,6 +10,8 @@
+ import { formatMessageClock } from './message-chrome.ts'
+ import { NoticeBody } from './ContextBody.tsx'
+ import { turnTriggerDetails, type TurnTriggerIcon } from './turn-trigger.ts'
++import { ResidentDegradedNotice } from './ResidentViews.tsx'
++import { isResidentDegradedSource } from '../resident/resident-turn.ts'
+ import css from './TurnTriggerNodeView.module.css'
+ 
+ const TRIGGER_ICONS: Record<TurnTriggerIcon, ComponentType<IconProps>> = {
+@@ -30,6 +32,9 @@
+ export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-trigger'>, 'node' | 't'>) {
+   const [open, setOpen] = useState(false)
+   const bodyId = useId()
++  if (isResidentDegradedSource(node.data.source)) {
++    return <ResidentDegradedNotice node={node} t={t} />
++  }
+   const details = turnTriggerDetails(node.data)
+   const TriggerIcon = TRIGGER_ICONS[details.icon]
+   if (details.compact) return (
+diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/register-node-renderers.ts
+--- a/src/client/chat/register-node-renderers.ts	2026-12-14 21:24:01.490357508 +0800
++++ b/src/client/chat/register-node-renderers.ts	2026-12-15 21:15:21.198695498 +0800
+@@ -15,6 +15,7 @@
+ import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
+ import { TurnTailNodeView } from './TurnTailNodeView.tsx'
+ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
++import { ResidentEntryNodeView, ResidentProcessNodeView } from './ResidentViews.tsx'
+ 
+ /**
+  * Register this package's business renderers behind the keyed Chat Node seat.
+@@ -97,5 +98,9 @@
+     },
+   }, TurnTailNodeView))
+   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
++    { name: 'conversation.chat.node', key: 'resident-process', locale: NS }, ResidentProcessNodeView))
++  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
++    { name: 'conversation.chat.node', key: 'resident-entry', locale: NS }, ResidentEntryNodeView))
++  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
+     { name: 'conversation.chat.node', key: 'unknown', locale: NS }, UnknownNodeView))
+ }
+diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
+--- a/src/client/contract/slots.ts	2026-12-14 21:24:01.527358425 +0800
++++ b/src/client/contract/slots.ts	2026-12-15 21:43:10.262485387 +0800
+@@ -32,6 +32,8 @@
+   ChatNodeProcessSource, ChatNodeSource, ChatSnapshot, ChatTurnProcessPresentation,
+ } from './snapshot.ts'
+ import type { TurnProcessSpec } from './turn-process.ts'
++import type { ResidentEntryData, ResidentTurnData } from '../resident/resident-turn.ts'
++import type { ResidentProcessMode } from '../../chat-settings.ts'
+ import type { PerformanceUsageMode } from '../../chat-settings.ts'
+ 
+ /** Selector hook over the current Conversation binding's Chat target. */
+@@ -257,6 +259,8 @@
+   loadImage: MessageImageLoader
+   /** Turn-process state when this Node belongs to a projected Turn. */
+   turnProcess?: TurnProcessOwnerProps | undefined
++  /** Turn-resident two-level view state when this Node belongs to an active resident turn. */
++  resident?: ResidentOwnerProps | undefined
+   /**
+    * Whether this Node's Turn shows its step runs behind group headers.
+    * Process-level rows beside them match the header type size when true and the step-row size otherwise.
+@@ -288,6 +292,25 @@
+   readonly facts: Readonly<Partial<UserTextFacts>>
+ }
+ 
++/** Shared state and controls for the two-level resident process presentation. */
++export interface ResidentOwnerProps {
++  readonly active: boolean
++  readonly mode: ResidentProcessMode
++  readonly turn: number
++  readonly qualified: boolean
++  readonly outerEligible: boolean
++  readonly reportKey: number
++  readonly outerOpen: boolean
++  readonly outerFoldable: boolean
++  readonly outerCollapsed: boolean
++  readonly entries: readonly ResidentEntryData[]
++  readonly finalStep: number | null
++  readonly turnData: ResidentTurnData
++  entryOpen?(step: number): boolean
++  setOuterOpen(open: boolean): void
++  setEntryOpen(step: number, open: boolean): void
++}
++
+ /** Shared presentation state for one Turn-process answer generation. */
+ export interface TurnProcessOwnerProps {
+   /** Process content eligible to share one Turn-level disclosure. */
+diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
+--- a/src/client/contract/snapshot.ts	2026-12-14 21:24:01.535358623 +0800
++++ b/src/client/contract/snapshot.ts	2026-12-15 21:14:00.951684993 +0800
+@@ -4,6 +4,7 @@
+ import type { ChatConversationViewNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
+ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+ import type { TurnProcessSpec } from './turn-process.ts'
++import type { ResidentTurnData } from '../resident/resident-turn.ts'
+ 
+ export type {
+   AssistantBlock, AssistantMessageNode, AssistantProviderMetadataView, AssistantRequestConfig,
+@@ -88,6 +89,8 @@
+ export interface ChatTurnProcessPresentation {
+   readonly turn: number
+   readonly spec: TurnProcessSpec
++  /** Turn-resident two-level presentation metadata (contract v1), when present. */
++  readonly resident?: ResidentTurnData
+   /** Whether the loaded window contains this Turn's `turn/start`; folding is decided per Turn on this fact. */
+   readonly turnStarted: boolean
+   readonly turnClosed: boolean
+diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
+--- a/src/client/contract/store.ts	2026-12-14 21:24:01.553359069 +0800
++++ b/src/client/contract/store.ts	2026-12-15 21:12:22.233211706 +0800
+@@ -11,7 +11,25 @@
+   readonly collapsed?: true
+ }
+ 
++/** One manual entry disclosure choice for the resident two-level presentation. */
++export interface ResidentEntryViewEntry {
++  readonly turn: number
++  readonly step: number
++  /** Explicit reader choice; absent follows the settled default. */
++  readonly open: boolean
++}
++
++/** One manual outer process disclosure choice keyed by its qualified report. */
++export interface ResidentOuterViewEntry {
++  readonly turn: number
++  /** Qualified report identity (reportSeq); a new report restores the default. */
++  readonly reportKey: number
++  readonly open: boolean
++}
++
+ /** Per-Session state shared only by the Chat view and details surface. */
+ export interface ChatStoreState {
+   turnProcesses: TurnProcessViewEntry[]
++  residentEntries: ResidentEntryViewEntry[]
++  residentOuters: ResidentOuterViewEntry[]
+ }
+diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-nodes/message.ts
+--- a/src/client/conversation-nodes/message.ts	2026-12-14 21:24:01.426355923 +0800
++++ b/src/client/conversation-nodes/message.ts	2026-12-15 23:07:37.841263894 +0800
+@@ -8,6 +8,7 @@
+ import type { ProcessEvidenceState } from './turn-process.ts'
+ import { chatNode, contextLocation } from './common.ts'
+ import { contextForm, contextProducer } from './event-projection.ts'
++import { isResidentDegradedSource } from '../resident/resident-turn.ts'
+ 
+ interface ReferencedUserMessageNode extends UserMessageNode {
+   /** Labels cited by the immediately following session-reference context. */
+@@ -148,12 +149,13 @@
+     // later steering stay in the current exchange, so they never fold earlier Turns.
+     const human = context.state.kind === 'user' || context.state.kind === 'steering'
+     const opensExchange = human && location.kind === 'step' && location.step.step === 1
++    const degraded = isResidentDegradedSource((context.state as { source?: unknown } | undefined)?.source)
+     return chatNode(
+       context,
+       waking ? 'turn-trigger' : context.state.kind,
+       context.state.seq,
+       context.state,
+-      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined },
++      { location, groupTree: degraded ? 'turn' : opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined },
+     )
+   },
+ }
+diff -ruN a/src/client/conversation-nodes/register.ts b/src/client/conversation-nodes/register.ts
+--- a/src/client/conversation-nodes/register.ts	2026-12-14 21:24:01.497357682 +0800
++++ b/src/client/conversation-nodes/register.ts	2026-12-15 21:14:00.951684993 +0800
+@@ -15,6 +15,7 @@
+ import { registerTurnProcess } from './turn-process.ts'
+ import { registerTurnTailConversationNode } from './turn-tail.ts'
+ import { processGroupDefinition } from './process-groups.ts'
++import { registerResidentTurnNodes } from '../resident/resident-turn.ts'
+ 
+ /**
+  * Register the Chat business Definitions and target builder contributed by this package.
+@@ -36,5 +37,6 @@
+   registerTurnTailConversationNode(ctx)
+   registerUnknownConversationFallback(ctx)
+   registerChatConversationView(ctx)
++  registerResidentTurnNodes(ctx)
+   ctx.uiConversation.groups.register(processGroupDefinition)
+ }
+diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/client/conversation-nodes/turn-process-presentation.ts
+--- a/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-14 21:24:01.601360258 +0800
++++ b/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-15 21:14:00.951684993 +0800
+@@ -21,7 +21,8 @@
+     && left.turnClosed === right.turnClosed
+     && left.hasExternalProcess === right.hasExternalProcess
+     && left.hasNonReplyProcess === right.hasNonReplyProcess
+-    && left.hasInterleavedInput === right.hasInterleavedInput)
++    && left.hasInterleavedInput === right.hasInterleavedInput
++    && left.resident === right.resident)
+ }
+ 
+ function derivePresentation(
+@@ -69,9 +70,11 @@
+       }
+     }
+   }
++  const resident = location.turn.data.get('resident-turn' as never) as import('../resident/resident-turn.ts').ResidentTurnData | undefined
+   return {
+     turn,
+     spec,
++    ...(resident !== undefined ? { resident } : {}),
+     turnStarted: location.turn.start !== undefined,
+     turnClosed: location.turn.status === 'closed',
+     hasExternalProcess,
+diff -ruN a/src/client/locale.ts b/src/client/locale.ts
+--- a/src/client/locale.ts	2026-12-14 21:24:01.402355328 +0800
++++ b/src/client/locale.ts	2026-12-15 23:58:36.033558647 +0800
+@@ -5,6 +5,29 @@
+ 
+ /** Simplified Chinese dictionary and key-set source of truth. */
+ export const zh = {
++  'resident.source.user': '用户',
++  'resident.source.system': '系统',
++  'resident.source.subagent': '子代理',
++  'resident.source.agent': '代理消息',
++  'resident.source.job': '后台任务',
++  'resident.source.watcher': '监听任务',
++  'resident.source.sentinel': '哨兵',
++  'resident.source.schedule': '定时任务',
++  'resident.source.finalReport': '最终报告指令',
++  'resident.source.revision': '报告修订',
++  'resident.source.degraded': '降级恢复',
++  'resident.source.other': '其他来源',
++  'resident.status.running': '进行中',
++  'resident.status.settled': '已完成',
++  'resident.status.interrupted': '已中断',
++  'resident.process.expanded': '过程',
++  'resident.process.collapsed': '过程已收起',
++  'resident.process.count': '{count} 条记录',
++  'resident.process.countOne': '1 条记录',
++  'settings.residentProcess.title': '常驻轮次的条目收纳',
++  'settings.residentProcess.description': '为常驻轮次启用两级缩进收纳：条目输出完成后收起，取得合格最终报告后收起外层过程；不改变普通轮次。',
++  'settings.residentProcess.resident': '仅常驻轮次（默认）',
++  'settings.residentProcess.extended': '同时适用于符合条件的普通轮次',
+   'message.stepProcess.thinking': '正在分析请求',
+   'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
+   'message.stepProcess.read': '正在读取文件',
+@@ -234,6 +257,29 @@
+ 
+ /** English dictionary, checked against the Chinese key set. */
+ export const en = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'resident.process.countOne': '1 entry',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Analyzing the request',
+   'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
+   'message.stepProcess.read': 'Reading files',
+@@ -460,6 +506,28 @@
+ 
+ /** Japanese copy, checked against the English keys. */
+ export const ja = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'リクエストを分析中',
+   'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
+   'message.stepProcess.read': 'ファイルを読み取り中',
+@@ -686,6 +754,28 @@
+ 
+ /** Spanish dictionary, checked against the English keys. */
+ export const es = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Analizando la solicitud',
+   'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
+   'message.stepProcess.read': 'Leyendo archivos',
+@@ -912,6 +1002,28 @@
+ 
+ /** French dictionary, checked against the English keys. */
+ export const fr = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Analyser la demande',
+   'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
+   'message.stepProcess.read': 'Lecture de fichiers',
+@@ -1138,6 +1250,28 @@
+ 
+ /** German dictionary, checked against the English keys. */
+ export const de = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Analyse der Anfrage',
+   'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
+   'message.stepProcess.read': 'Dateien lesen',
+@@ -1364,6 +1498,28 @@
+ 
+ /** Russian dictionary, checked against the English keys. */
+ export const ru = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Анализ запроса',
+   'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
+   'message.stepProcess.read': 'Чтение файлов',
+@@ -1590,6 +1746,28 @@
+ 
+ /** Portuguese dictionary, checked against the English keys. */
+ export const pt = {
++  'resident.source.user': 'User',
++  'resident.source.system': 'System',
++  'resident.source.subagent': 'Subagent',
++  'resident.source.agent': 'Agent message',
++  'resident.source.job': 'Background job',
++  'resident.source.watcher': 'Watcher',
++  'resident.source.sentinel': 'Sentinel',
++  'resident.source.schedule': 'Schedule',
++  'resident.source.finalReport': 'Final report',
++  'resident.source.revision': 'Report revision',
++  'resident.source.degraded': 'Degraded resume',
++  'resident.source.other': 'Source',
++  'resident.status.running': 'Running',
++  'resident.status.settled': 'Done',
++  'resident.status.interrupted': 'Interrupted',
++  'resident.process.expanded': 'Process',
++  'resident.process.collapsed': 'Process collapsed',
++  'resident.process.count': '{count} entries',
++  'settings.residentProcess.title': 'Resident turn entry folding',
++  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
++  'settings.residentProcess.resident': 'Resident turns only (default)',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns',
+   'message.stepProcess.thinking': 'Analisando a solicitação',
+   'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
+   'message.stepProcess.read': 'Lendo arquivos',
+diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.ts
+--- a/src/client/presentation-policy.ts	2026-12-14 21:24:01.448356468 +0800
++++ b/src/client/presentation-policy.ts	2026-12-15 21:12:22.232211681 +0800
+@@ -1,8 +1,8 @@
+ /** Chat presentation derived from Host-backed detail, collapse timing, and folded replies. */
+ 
+ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+-import { DEFAULT_FOLDED_REPLIES, type CollapseTiming, type FoldedReplies, type TranscriptViewMode } from '../chat-settings.ts'
+-export { COLLAPSE_TIMINGS, FOLDED_REPLIES, type CollapseTiming, type FoldedReplies } from '../chat-settings.ts'
++import { DEFAULT_FOLDED_REPLIES, DEFAULT_RESIDENT_PROCESS, type CollapseTiming, type FoldedReplies, type ResidentProcessMode, type TranscriptViewMode } from '../chat-settings.ts'
++export { COLLAPSE_TIMINGS, FOLDED_REPLIES, RESIDENT_PROCESS_MODES, type CollapseTiming, type FoldedReplies, type ResidentProcessMode } from '../chat-settings.ts'
+ 
+ /** Presentation capabilities that one work-details mode enables. */
+ export interface ChatPresentationPolicy {
+@@ -12,6 +12,8 @@
+   readonly collapseTiming: CollapseTiming
+   /** Assistant replies that stay visible while a completed Turn folds: every reply, or only the final answer. */
+   readonly foldedReplies: FoldedReplies
++  /** Two-level process presentation scope for resident and eligible ordinary turns. */
++  readonly residentProcess: ResidentProcessMode
+   /** Whether a normally completed Turn folds its process rows behind the whole-Turn control. */
+   readonly foldCompletedTurns: boolean
+   /** Collapsible group headers for all Turns, historical Turns only, or no Turns. */
+@@ -24,7 +26,7 @@
+   readonly programCallsOpen: boolean
+ }
+ 
+-const POLICIES: Readonly<Record<TranscriptViewMode, Omit<ChatPresentationPolicy, 'collapseTiming' | 'foldedReplies'>>> = {
++const POLICIES: Readonly<Record<TranscriptViewMode, Omit<ChatPresentationPolicy, 'collapseTiming' | 'foldedReplies' | 'residentProcess'>>> = {
+   compact: {
+     mode: 'compact',
+     foldCompletedTurns: true,
+@@ -62,12 +64,13 @@
+ function withTiming(
+   collapseTiming: CollapseTiming,
+   foldedReplies: FoldedReplies,
++  residentProcess: ResidentProcessMode = DEFAULT_RESIDENT_PROCESS,
+ ): Readonly<Record<TranscriptViewMode, ChatPresentationPolicy>> {
+   return {
+-    compact: { ...POLICIES.compact, collapseTiming, foldedReplies },
+-    standard: { ...POLICIES.standard, collapseTiming, foldedReplies },
+-    detailed: { ...POLICIES.detailed, collapseTiming, foldedReplies },
+-    verbose: { ...POLICIES.verbose, collapseTiming, foldedReplies },
++    compact: { ...POLICIES.compact, collapseTiming, foldedReplies, residentProcess },
++    standard: { ...POLICIES.standard, collapseTiming, foldedReplies, residentProcess },
++    detailed: { ...POLICIES.detailed, collapseTiming, foldedReplies, residentProcess },
++    verbose: { ...POLICIES.verbose, collapseTiming, foldedReplies, residentProcess },
+   }
+ }
+ 
+@@ -87,8 +90,10 @@
+   mode: TranscriptViewMode,
+   collapseTiming: CollapseTiming = 'completion',
+   foldedReplies: FoldedReplies = DEFAULT_FOLDED_REPLIES,
++  residentProcess: ResidentProcessMode = DEFAULT_RESIDENT_PROCESS,
+ ): ChatPresentationPolicy {
+-  return TIMING_POLICIES[collapseTiming][foldedReplies][mode]
++  const base = TIMING_POLICIES[collapseTiming][foldedReplies][mode]
++  return base.residentProcess === residentProcess ? base : { ...base, residentProcess }
+ }
+ 
+ /**
+@@ -102,14 +107,16 @@
+   mode: ObservableSnapshot<TranscriptViewMode>,
+   collapseTiming: ObservableSnapshot<CollapseTiming>,
+   foldedReplies: ObservableSnapshot<FoldedReplies>,
++  residentProcess?: ObservableSnapshot<ResidentProcessMode>,
+ ): ObservableSnapshot<ChatPresentationPolicy> {
+   return {
+-    getSnapshot: () => presentationPolicyFor(mode.getSnapshot(), collapseTiming.getSnapshot(), foldedReplies.getSnapshot()),
++    getSnapshot: () => presentationPolicyFor(mode.getSnapshot(), collapseTiming.getSnapshot(), foldedReplies.getSnapshot(), residentProcess?.getSnapshot() ?? DEFAULT_RESIDENT_PROCESS),
+     subscribe: (listener) => {
+       const unsubscribeMode = mode.subscribe(listener)
+       const unsubscribeTiming = collapseTiming.subscribe(listener)
+       const unsubscribeReplies = foldedReplies.subscribe(listener)
+-      return () => { unsubscribeMode(); unsubscribeTiming(); unsubscribeReplies() }
++      const unsubscribeResident = residentProcess?.subscribe(listener)
++      return () => { unsubscribeMode(); unsubscribeTiming(); unsubscribeReplies(); unsubscribeResident?.() }
+     },
+   }
+ }
+diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
+--- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/resident/resident-turn.ts	2026-12-15 23:07:37.839263843 +0800
+@@ -0,0 +1,540 @@
++/**
++ * Turn-resident two-level process projection (DSH 0.3.0-rc.2 contract v1).
++ * Reads only durable session events: standard interaction events plus
++ * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
++ */
++import type { Context } from '@deepseek-ai/cordis'
++
++export type ResidentEntryStatus = 'running' | 'settled' | 'interrupted'
++
++export interface ResidentEntryData {
++  readonly step: number
++  readonly sourceKind: string
++  readonly sourceSummary?: string
++  readonly time: number
++  readonly status: ResidentEntryStatus
++  readonly settled: boolean
++  readonly isFinalReport: boolean
++  readonly hasVisibleText: boolean
++  readonly hasReasoning: boolean
++  readonly toolCallCount: number
++  readonly textPreview: string
++  readonly assistantSeq: number
++  readonly messageId?: string
++  readonly firstSeq: number
++  readonly live: boolean
++}
++
++export interface ResidentReportData {
++  readonly reportSeq: number
++  readonly reportStep: number
++  readonly reportMessageId: string | null
++  readonly attempt: number
++  readonly unresolved: readonly string[]
++  readonly time: number
++}
++
++export interface ResidentTurnData {
++  readonly turn: number
++  readonly resident: boolean
++  readonly degraded: boolean
++  readonly eligibleOrdinary: boolean
++  readonly turnClosed: boolean
++  readonly endKind?: string
++  readonly entries: readonly ResidentEntryData[]
++  readonly finalStep: number | null
++  readonly report: ResidentReportData | null
++  readonly rejected: { readonly attempt: number; readonly missingSteps: readonly number[] } | null
++}
++
++interface StepState {
++  startTime?: number
++  closed: boolean
++  liveFirstSeq?: number
++  liveFirstTime?: number
++  assistantSeq?: number
++  assistantTime?: number
++  messageId?: string
++  interrupted?: boolean
++  hasVisibleText: boolean
++  hasReasoning: boolean
++  hasToolCalls: boolean
++  toolCalls: number
++  textPreview: string
++  assistantSeen: boolean
++}
++
++interface LedgerRecord {
++  readonly step: number
++  readonly assistantSeq?: number
++  readonly assistantMessageId?: string
++  readonly time?: number
++  readonly sourceKind?: string
++  readonly sourceSummary?: string
++  readonly hasVisibleText?: boolean
++  readonly hasReasoning?: boolean
++  readonly toolCallCount?: number
++  readonly textPreview?: string
++}
++
++interface ReportState {
++  readonly status: string
++  readonly attempt: number
++  readonly reportStep: number | null
++  readonly reportSeq: number | null
++  readonly reportMessageId: string | null
++  readonly ledger: readonly LedgerRecord[]
++  readonly missingSteps: readonly number[]
++  readonly unresolved: readonly string[]
++  readonly invalidated: boolean
++  readonly reason?: string
++  readonly supersedesReportSeq: number | null
++  readonly time: number
++}
++
++interface ResidentState {
++  readonly turn: number
++  resident: boolean
++  degraded: boolean
++  readonly steps: Map<number, StepState>
++  readonly reports: ReportState[]
++  endKind?: string
++  turnClosed: boolean
++}
++
++function eventTurn(event: { type: string; data?: unknown }): number | undefined {
++  const data = event.data as { turn?: unknown; lostTurn?: unknown } | undefined
++  if (typeof data?.turn === 'number') return data.turn
++  if (typeof data?.lostTurn === 'number') return data.lostTurn
++  return undefined
++}
++
++function initialState(turn: number): ResidentState {
++  return { turn, resident: false, degraded: false, steps: new Map(), reports: [], turnClosed: false }
++}
++
++function ensureStep(state: ResidentState, step: number): StepState {
++  let entry = state.steps.get(step)
++  if (entry === undefined) {
++    entry = { closed: false, hasVisibleText: false, hasReasoning: false, hasToolCalls: false, toolCalls: 0, textPreview: '', assistantSeen: false }
++    state.steps.set(step, entry)
++  }
++  return entry
++}
++
++function firstLine(text: string): string {
++  const line = text.split('\n').map(part => part.trim()).find(part => part !== '')
++  return line === undefined ? '' : line.slice(0, 160)
++}
++
++function applyMatch(state: ResidentState, match: any): ResidentState {
++  const event = match.event
++  const type: string = event.type
++  const seq: number = typeof event.seq === 'number' ? event.seq : 0
++  const time: number = typeof event.time === 'number' ? event.time : 0
++  const data = event.data ?? {}
++  if (type === 'plugin:turn-resident/turn') {
++    if (data.resident !== false) state.resident = true
++    return state
++  }
++  if (type === 'plugin:turn-resident/degraded') {
++    state.degraded = true
++    return state
++  }
++  if (type === 'plugin:turn-resident/final-report') {
++    const ledger: LedgerRecord[] = Array.isArray(data.ledger) ? data.ledger.filter((l: any) => l && typeof l.step === 'number') : []
++    state.reports.push({
++      status: typeof data.status === 'string' ? data.status : 'rejected',
++      attempt: typeof data.attempt === 'number' ? data.attempt : state.reports.length + 1,
++      reportStep: typeof data.reportStep === 'number' ? data.reportStep : null,
++      reportSeq: typeof data.reportSeq === 'number' ? data.reportSeq : null,
++      reportMessageId: typeof data.reportMessageId === 'string' ? data.reportMessageId : null,
++      ledger,
++      missingSteps: Array.isArray(data.missingSteps) ? data.missingSteps.filter((n: any) => typeof n === 'number') : [],
++      unresolved: Array.isArray(data.unresolved) ? data.unresolved.filter((s: any) => typeof s === 'string') : [],
++      invalidated: data.invalidated === true,
++      ...(typeof data.reason === 'string' ? { reason: data.reason } : {}),
++      supersedesReportSeq: typeof data.supersedesReportSeq === 'number' ? data.supersedesReportSeq : null,
++      time: typeof data.time === 'number' ? data.time : time,
++    })
++    return state
++  }
++  if (type === 'turn/end') {
++    state.turnClosed = true
++    const reason = data.reason
++    state.endKind = typeof reason === 'object' && reason !== null && typeof reason.kind === 'string' ? reason.kind : undefined
++    return state
++  }
++  const stepNo: number | undefined = typeof data.step === 'number' ? data.step : undefined
++  if (type === 'step/start' && stepNo !== undefined) {
++    const step = ensureStep(state, stepNo)
++    if (step.startTime === undefined) step.startTime = time
++    return state
++  }
++  if (type === 'step/end' && stepNo !== undefined) {
++    ensureStep(state, stepNo).closed = true
++    return state
++  }
++  if (type === 'assistant/live-chunk' && stepNo !== undefined) {
++    const step = ensureStep(state, stepNo)
++    if (step.liveFirstSeq === undefined) {
++      step.liveFirstSeq = seq
++      step.liveFirstTime = time
++    }
++    const chunk = data.chunk
++    if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string' && chunk.text.trim() !== '') step.hasVisibleText = true
++    if (chunk && chunk.type === 'reasoning-delta' && typeof chunk.text === 'string' && chunk.text.trim() !== '') step.hasReasoning = true
++    if (chunk && chunk.type === 'block-end' && chunk.block) {
++      const block = chunk.block
++      if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '') {
++        step.hasVisibleText = true
++        if (step.textPreview === '') step.textPreview = firstLine(block.text)
++      }
++      if (block.type === 'reasoning' && typeof block.text === 'string' && block.text.trim() !== '') step.hasReasoning = true
++      if (block.type !== 'text' && block.type !== 'reasoning' && block.type !== 'tool-call') step.hasVisibleText = true
++      if (block.type === 'tool-call') step.hasToolCalls = true
++    }
++    return state
++  }
++  if (type === 'assistant/message' && stepNo !== undefined) {
++    const step = ensureStep(state, stepNo)
++    step.assistantSeen = true
++    if (typeof seq === 'number' && seq > 0) step.assistantSeq = seq
++    step.assistantTime = time
++    if (data.message && typeof data.message.id === 'string') step.messageId = data.message.id
++    step.interrupted = data.interrupted === true
++    const content = data.message && Array.isArray(data.message.content) ? data.message.content : []
++    let visible = false
++    let reasoning = false
++    let toolCalls = 0
++    let preview = ''
++    for (const block of content) {
++      if (!block || typeof block !== 'object') continue
++      if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '') {
++        visible = true
++        if (preview === '') preview = firstLine(block.text)
++      } else if (block.type === 'reasoning' && typeof block.text === 'string' && block.text.trim() !== '') {
++        reasoning = true
++      } else if (block.type === 'tool-call' || block.type === 'tool_calls') {
++        toolCalls++
++      } else if (block.type !== 'text' && block.type !== 'reasoning') {
++        visible = true
++      }
++    }
++    step.hasVisibleText = visible
++    step.hasReasoning = reasoning
++    step.hasToolCalls = toolCalls > 0
++    step.toolCalls = toolCalls
++    step.textPreview = preview
++    return state
++  }
++  if (type === 'tool/call' && stepNo !== undefined) {
++    const step = ensureStep(state, stepNo)
++    step.hasToolCalls = true
++    step.toolCalls = Math.max(step.toolCalls, 1)
++    return state
++  }
++  return state
++}
++
++function fallbackState(matches: readonly any[]): ResidentState | undefined {
++  let state: ResidentState | undefined
++  for (const match of matches) {
++    const turn = eventTurn(match.event)
++    if (state === undefined) {
++      if (turn === undefined) continue
++      state = initialState(turn)
++    }
++    state = applyMatch(state, match)
++  }
++  return state
++}
++
++function qualifiedReport(state: ResidentState): ReportState | undefined {
++  // The latest final-report record is authoritative: a later rejected record
++  // supersedes an earlier qualified one. A qualified record is accepted only
++  // when its reportSeq identifies the assistant message of its reportStep.
++  const latest = state.reports.at(-1)
++  if (latest === undefined || latest.status !== 'qualified' || latest.invalidated) return undefined
++  if (latest.reportStep === null || latest.reportSeq === null) return undefined
++  return state.steps.get(latest.reportStep)?.assistantSeq === latest.reportSeq ? latest : undefined
++}
++
++function rejectedReport(state: ResidentState): ReportState | undefined {
++  const latest = state.reports.at(-1)
++  if (latest === undefined) return undefined
++  return !latest.invalidated && latest.status === 'qualified' && qualifiedReport(state) === latest ? undefined : latest
++}
++
++function hasAnyContent(step: StepState): boolean {
++  return step.assistantSeen || step.liveFirstSeq !== undefined || step.hasVisibleText || step.hasReasoning || step.hasToolCalls
++}
++
++function deriveTurnData(state: ResidentState): ResidentTurnData {
++  const report = qualifiedReport(state)
++  const rejected = rejectedReport(state)
++  const ledgerByStep = new Map<number, LedgerRecord>()
++  for (const record of state.reports) {
++    if (record.status !== 'qualified') continue
++    for (const entry of record.ledger) ledgerByStep.set(entry.step, entry)
++  }
++  const stepNumbers = [...state.steps.keys()].sort((a, b) => a - b)
++  let ordinaryFinalStep: number | null = null
++  if (!state.resident && state.turnClosed && state.endKind === 'completed') {
++    for (const stepNo of [...stepNumbers].reverse()) {
++      const step = state.steps.get(stepNo)!
++      if (!step.assistantSeen) continue
++      if (step.hasVisibleText && !step.hasToolCalls) ordinaryFinalStep = stepNo
++      break
++    }
++  }
++  const finalStep = state.resident ? report?.reportStep ?? null : ordinaryFinalStep
++  const entries: ResidentEntryData[] = []
++  for (const stepNo of stepNumbers) {
++    const step = state.steps.get(stepNo)!
++    if (!hasAnyContent(step)) continue
++    const ledger = ledgerByStep.get(stepNo)
++    const isFinal = finalStep === stepNo
++    const settled = step.closed || state.turnClosed || (isFinal && report !== undefined)
++    const firstSeq = step.assistantSeq ?? step.liveFirstSeq ?? step.startTime ?? 0
++    entries.push({
++      step: stepNo,
++      sourceKind: ledger?.sourceKind ?? 'unknown',
++      ...(ledger?.sourceSummary !== undefined ? { sourceSummary: ledger.sourceSummary } : {}),
++      time: ledger?.time ?? step.assistantTime ?? step.liveFirstTime ?? step.startTime ?? 0,
++      status: step.interrupted === true ? 'interrupted' : settled ? 'settled' : 'running',
++      settled,
++      isFinalReport: isFinal,
++      hasVisibleText: ledger?.hasVisibleText ?? step.hasVisibleText,
++      hasReasoning: ledger?.hasReasoning ?? step.hasReasoning,
++      toolCallCount: ledger?.toolCallCount ?? step.toolCalls,
++      textPreview: ledger?.textPreview ?? step.textPreview,
++      assistantSeq: ledger?.assistantSeq ?? step.assistantSeq ?? 0,
++      ...(ledger?.assistantMessageId ?? step.messageId ? { messageId: ledger?.assistantMessageId ?? step.messageId } : {}),
++      firstSeq,
++      live: !settled,
++    })
++  }
++  return {
++    turn: state.turn,
++    resident: state.resident,
++    degraded: state.degraded,
++    eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
++    turnClosed: state.turnClosed,
++    ...(state.endKind !== undefined ? { endKind: state.endKind } : {}),
++    entries,
++    finalStep,
++    report: report === undefined || report.reportStep === null || report.reportSeq === null ? null : {
++      reportSeq: report.reportSeq,
++      reportStep: report.reportStep,
++      reportMessageId: report.reportMessageId,
++      attempt: report.attempt,
++      unresolved: report.unresolved,
++      time: report.time,
++    },
++    rejected: rejected === undefined ? null : { attempt: rejected.attempt, missingSteps: rejected.missingSteps },
++  }
++}
++
++function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData | undefined {
++  return data.entries.find(entry => entry.step === step)
++}
++
++/** Whether a durable message source marks a degraded-resume notice. */
++export function isResidentDegradedSource(source: unknown): boolean {
++  return typeof source === 'object' && source !== null
++    && (source as { kind?: unknown }).kind === 'turn-resident-degraded'
++}
++
++export interface ResidentSourceData {
++  readonly kind: string
++  readonly summary?: string
++  readonly time: number
++}
++
++function sourceSummaryOf(source: unknown): string | undefined {
++  if (typeof source !== 'object' || source === null) return undefined
++  const s = source as Record<string, unknown>
++  for (const key of ['watchName', 'summary', 'name']) {
++    if (typeof s[key] === 'string' && s[key] !== '') return String(s[key]).slice(0, 80)
++  }
++  const trigger = s.trigger
++  if (typeof trigger === 'object' && trigger !== null && typeof (trigger as Record<string, unknown>).detail === 'string') {
++    const detail = String((trigger as Record<string, unknown>).detail)
++    if (detail !== '') return detail.slice(0, 80)
++  }
++  return undefined
++}
++
++/** Read the input source recorded for one step (runtime context excluded). */
++export function readStepSource(turnOrLocation: any, step?: number): ResidentSourceData | undefined {
++  try {
++    let turn = turnOrLocation
++    let stepNo = step
++    if (turnOrLocation?.kind === 'step') {
++      turn = turnOrLocation.turn
++      stepNo = turnOrLocation.step?.step
++    }
++    const stepLocation = turn?.steps?.find?.((s: any) => s.step === stepNo)
++    const value = stepLocation?.data?.get?.('resident-source')
++    if (value === undefined || value === null) return undefined
++    if (value.kind === 'runtime-context' || value.kind === 'system') return undefined
++    return value
++  } catch { return undefined }
++}
++
++/** Turn-level metadata (location data + resident-process outer control node). */
++export const residentTurnDefinition: any = {
++  kind: 'resident-turn',
++  target: 'chat',
++  match: (event: any) => {
++    if (event.type === 'turn/start') return { id: String(event.data.turn), role: 'start' }
++    if (event.type === 'step/start' || event.type === 'step/end' || event.type === 'assistant/message'
++      || event.type === 'assistant/live-chunk' || event.type === 'tool/call' || event.type === 'tool/result'
++      || event.type === 'turn/end' || event.type === 'plugin:turn-resident/turn'
++      || event.type === 'plugin:turn-resident/final-report' || event.type === 'plugin:turn-resident/degraded') {
++      const turn = eventTurn(event)
++      return turn === undefined ? null : { id: String(turn), role: 'update' }
++    }
++    return null
++  },
++  start: (_context: any, match: any) => applyMatch(initialState(match.event.data.turn), match),
++  update: (context: any, match: any) => applyMatch(context.state ?? fallbackState(context.matches) ?? initialState(eventTurn(match.event) ?? 0), match),
++  publication: (match: any) => match.event.type === 'assistant/live-chunk' ? 'animation-frame' : 'immediate',
++  buildLocationData: (context: any, scope: string) => {
++    if (scope !== 'turn') return null
++    const state = context.state ?? fallbackState(context.matches)
++    if (state === undefined) return null
++    const value = deriveTurnData(state)
++    return { kind: 'turn', turn: value.turn, key: 'resident-turn', value }
++  },
++  buildViewNode: (context: any) => {
++    const state = context.state ?? fallbackState(context.matches)
++    if (state === undefined) return null
++    const value = deriveTurnData(state)
++    const first = value.entries[0]
++    if (first === undefined) return null
++    const location = context.start?.location ?? context.matches[0]?.location
++    return {
++      key: context.key,
++      kind: 'resident-process',
++      id: context.id,
++      target: 'chat',
++      anchorSeq: first.firstSeq - 0.25,
++      location,
++      visibility: 'visible',
++      groupTree: 'turn',
++      data: { turn: value.turn },
++    }
++  },
++}
++
++/** Per-entry header nodes: one stable synthetic row before each response entry. */
++export const residentEntryKind = 'resident-entry-step'
++
++export function registerResidentTurnNodes(ctx: Context): void {
++  const turnMatch = residentTurnDefinition.match
++  ctx.uiConversation.events.register({
++    ...residentTurnDefinition,
++    match: {
++      'turn/start': turnMatch,
++      'step/start': turnMatch,
++      'step/end': turnMatch,
++      'assistant/message': turnMatch,
++      'assistant/live-chunk': turnMatch,
++      'tool/call': turnMatch,
++      'tool/result': turnMatch,
++      'turn/end': turnMatch,
++      'plugin:turn-resident/turn': turnMatch,
++      'plugin:turn-resident/final-report': turnMatch,
++      'plugin:turn-resident/degraded': turnMatch,
++    },
++  })
++
++  const stepDefinition: any = {
++    kind: residentEntryKind,
++    target: 'chat',
++    match: (event: any) => {
++      if (event.type === 'step/start' && typeof event.data?.turn === 'number' && typeof event.data?.step === 'number') {
++        return { id: `${event.data.turn}:${event.data.step}`, role: 'start' }
++      }
++      if (event.type === 'assistant/message' || event.type === 'assistant/live-chunk' || event.type === 'tool/call' || event.type === 'step/end') {
++        if (typeof event.data?.turn === 'number' && typeof event.data?.step === 'number') {
++          return { id: `${event.data.turn}:${event.data.step}`, role: 'update' }
++        }
++      }
++      return null
++    },
++    start: (_context: any, match: any) => {
++      const e = match.event
++      const state = initialState(e.data.turn)
++      const step = ensureStep(state, e.data.step)
++      if (e.type === 'step/start') step.startTime = e.time
++      if (e.type === 'assistant/message' || e.type === 'assistant/live-chunk' || e.type === 'tool/call') {
++        state.steps.set(e.data.step, step)
++        applyMatch(state, match)
++      }
++      return state
++    },
++    update: (context: any, match: any) => applyMatch(context.state, match),
++    publication: (match: any) => match.event.type === 'assistant/live-chunk' ? 'animation-frame' : 'immediate',
++    buildViewNode: (context: any) => {
++      const start = context.start
++      if (start === undefined) return null
++      const [turnStr, stepStr] = String(context.id).split(':')
++      const turn = Number(turnStr)
++      const step = Number(stepStr)
++      const state = context.state ?? fallbackState(context.matches)
++      if (state === undefined) return null
++      const stepState = state.steps.get(step)
++      if (stepState === undefined || !hasAnyContent(stepState)) return null
++      const location = start.location
++      const anchor = (stepState.assistantSeq ?? stepState.liveFirstSeq ?? stepState.startTime ?? 0) - 0.05
++      return {
++        key: context.key,
++        kind: 'resident-entry',
++        id: context.id,
++        target: 'chat',
++        anchorSeq: anchor,
++        location,
++        visibility: 'visible',
++        groupTree: 'turn',
++        data: { turn, step },
++      }
++    },
++  }
++  ctx.uiConversation.events.register({
++    ...stepDefinition,
++    match: {
++      'assistant/message': stepDefinition.match,
++      'assistant/live-chunk': stepDefinition.match,
++      'tool/call': stepDefinition.match,
++      'step/start': stepDefinition.match,
++      'step/end': stepDefinition.match,
++    },
++  })
++
++}
++
++/** Whether the two-level resident presentation applies to a turn under the chosen scope. */
++export function residentPresentationActive(data: ResidentTurnData | undefined, mode: string): boolean {
++  if (data === undefined) return false
++  return mode === 'resident' ? data.resident : mode === 'extended' ? (data.resident || data.eligibleOrdinary) : false
++}
++
++/** Whether the outer whole-turn process may collapse: qualified report, or eligible ordinary turn (extended scope). */
++export function residentOuterEligible(data: ResidentTurnData): boolean {
++  if (!data.turnClosed || data.endKind !== 'completed') return false
++  if (data.resident) return data.report !== null
++  return data.eligibleOrdinary
++}
++
++/** Stable identity of one qualified final report / eligible ordinary final answer. */
++export function residentOuterKey(data: ResidentTurnData, eligible: boolean): number {
++  if (!eligible) return 0
++  if (data.report !== null) return data.report.reportSeq
++  const finalEntry = data.entries.find(entry => entry.isFinalReport)
++  return finalEntry?.assistantSeq || data.finalStep || 0
++}
++
++export { entryForStep }
+diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/TranscriptViewRow.tsx
+--- a/src/client/settings/TranscriptViewRow.tsx	2026-12-14 21:24:01.711362983 +0800
++++ b/src/client/settings/TranscriptViewRow.tsx	2026-12-15 21:15:21.198695498 +0800
+@@ -3,7 +3,7 @@
+ import { useCallback } from 'react'
+ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+-import { TRANSCRIPT_VIEW_MODES, type TranscriptViewMode } from '../../chat-settings.ts'
++import { TRANSCRIPT_VIEW_MODES, RESIDENT_PROCESS_MODES, type ResidentProcessMode, type TranscriptViewMode } from '../../chat-settings.ts'
+ import type { ChatKey } from '../locale.ts'
+ import { COLLAPSE_TIMINGS, FOLDED_REPLIES, type CollapseTiming, type FoldedReplies } from '../presentation-policy.ts'
+ import { PreferenceRow } from './PreferenceRow.tsx'
+@@ -17,6 +17,8 @@
+     collapseTiming: SnapshotStore<CollapseTiming>
+     /** Persisted folded-reply choice bound as useFoldedReplies. */
+     foldedReplies: SnapshotStore<FoldedReplies>
++    /** Persisted resident two-level process scope bound as useResidentProcess. */
++    residentProcess: SnapshotStore<ResidentProcessMode>
+   }
+   /** Change the work-details presentation. */
+   setTranscriptView: (mode: TranscriptViewMode) => void
+@@ -24,6 +26,8 @@
+   setCollapseTiming: (timing: CollapseTiming) => void
+   /** Persist which Assistant replies stay visible in a folded Turn. */
+   setFoldedReplies: (replies: FoldedReplies) => void
++  /** Persist the two-level resident process scope. */
++  setResidentProcess: (mode: ResidentProcessMode) => void
+ }
+ 
+ /** Full Settings-row props. */
+@@ -49,6 +53,11 @@
+   final: 'settings.foldedReplies.final',
+ } as const satisfies Record<FoldedReplies, ChatKey>
+ 
++const RESIDENT_LABELS = {
++  resident: 'settings.residentProcess.resident',
++  extended: 'settings.residentProcess.extended',
++} as const satisfies Record<ResidentProcessMode, ChatKey>
++
+ /**
+  * Render the independent, Host-backed work-details, collapse-timing, and folded-reply selectors.
+  * Verbose never folds a Turn, so it omits the folded-reply selector.
+@@ -56,11 +65,14 @@
+  * @returns the preference row.
+  */
+ export function TranscriptViewRow({
+-  useTranscriptView, setTranscriptView, useCollapseTiming, setCollapseTiming, useFoldedReplies, setFoldedReplies, t,
++  useTranscriptView, setTranscriptView, useCollapseTiming, setCollapseTiming, useFoldedReplies, setFoldedReplies,
++  useResidentProcess, setResidentProcess, t,
+ }: TranscriptViewRowProps) {
+   const mode = useTranscriptView(value => value)
+   const timing = useCollapseTiming(value => value)
+   const replies = useFoldedReplies(value => value)
++  const residentProcess = useResidentProcess(value => value)
++  const selectResident = useCallback((value: string) => { setResidentProcess(value as ResidentProcessMode) }, [setResidentProcess])
+   const selectMode = useCallback((value: string) => { setTranscriptView(value as TranscriptViewMode) },
+     [setTranscriptView])
+   const selectTiming = useCallback((value: string) => { setCollapseTiming(value as CollapseTiming) },
+@@ -95,6 +107,14 @@
+           onSelect={selectReplies}
+         />
+       )}
++      <PreferenceRow
++        title={t('settings.residentProcess.title')}
++        description={t('settings.residentProcess.description')}
++        value={residentProcess}
++        selectedLabel={t(RESIDENT_LABELS[residentProcess])}
++        options={RESIDENT_PROCESS_MODES.map(id => ({ id, label: t(RESIDENT_LABELS[id]) }))}
++        onSelect={selectResident}
++      />
+     </>
+   )
+ }
+diff -ruN a/src/client/stores.ts b/src/client/stores.ts
+--- a/src/client/stores.ts	2026-12-14 21:24:01.555359119 +0800
++++ b/src/client/stores.ts	2026-12-15 21:12:22.233211706 +0800
+@@ -1,6 +1,6 @@
+ /** Per-Session Chat view store. */
+ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+-import type { ChatStoreState, TurnProcessViewEntry } from './contract/store.ts'
++import type { ChatStoreState, ResidentEntryViewEntry, ResidentOuterViewEntry, TurnProcessViewEntry } from './contract/store.ts'
+ import type { TurnProcessSpec } from './contract/turn-process.ts'
+ 
+ type ChatActions = {
+@@ -10,6 +10,8 @@
+     answerStep: number,
+     open: boolean,
+   ) => void
++  setResidentEntryOpen: (draft: ChatStoreState, turn: number, step: number, open: boolean) => void
++  setResidentOuterOpen: (draft: ChatStoreState, turn: number, reportKey: number, open: boolean) => void
+ }
+ 
+ /**
+@@ -47,10 +49,42 @@
+  * Create the Chat view store handle.
+  * @returns a handle instantiated once per rendered Session scope.
+  */
++export function residentEntryOpen(
++  state: Readonly<ChatStoreState>,
++  turn: number,
++  step: number,
++  defaultOpen: boolean,
++): boolean {
++  const stored = state.residentEntries.find(entry => entry.turn === turn && entry.step === step)
++  return stored === undefined ? defaultOpen : stored.open
++}
++
++export function residentOuterOpen(
++  state: Readonly<ChatStoreState>,
++  turn: number,
++  reportKey: number,
++  defaultOpen: boolean,
++): boolean {
++  const stored = state.residentOuters.find(entry => entry.turn === turn && entry.reportKey === reportKey)
++  return stored === undefined ? defaultOpen : stored.open
++}
++
+ export function createChatStore(): EngineStoreHandle<ChatStoreState, ChatActions> {
+   return defineStore({
+-    init: (): ChatStoreState => ({ turnProcesses: [] }),
++    init: (): ChatStoreState => ({ turnProcesses: [], residentEntries: [], residentOuters: [] }),
+     actions: {
++      setResidentEntryOpen: (draft, turn, step, open) => {
++        const index = draft.residentEntries.findIndex(entry => entry.turn === turn && entry.step === step)
++        const next: ResidentEntryViewEntry = { turn, step, open }
++        if (index < 0) draft.residentEntries.push(next)
++        else draft.residentEntries[index] = next
++      },
++      setResidentOuterOpen: (draft, turn, reportKey, open) => {
++        const index = draft.residentOuters.findIndex(entry => entry.turn === turn && entry.reportKey === reportKey)
++        const next: ResidentOuterViewEntry = { turn, reportKey, open }
++        if (index < 0) draft.residentOuters.push(next)
++        else draft.residentOuters[index] = next
++      },
+       setTurnProcessOpen: (draft, turn, answerStep, open) => {
+         const index = draft.turnProcesses.findIndex(entry => entry.turn === turn)
+         const next = (open ? { turn, answerStep } : { turn, answerStep, collapsed: true }) satisfies TurnProcessViewEntry
+diff -ruN a/src/client/transcript-view.ts b/src/client/transcript-view.ts
+--- a/src/client/transcript-view.ts	2026-12-14 21:24:01.581359763 +0800
++++ b/src/client/transcript-view.ts	2026-12-15 21:35:08.171410335 +0800
+@@ -6,7 +6,8 @@
+ import {
+   COLLAPSE_TIMING_FIELD, DEFAULT_COLLAPSE_TIMING, DEFAULT_FOLDED_REPLIES, FOLDED_REPLIES_FIELD,
+   DEFAULT_TRANSCRIPT_VIEW_MODE, LEGACY_TRANSCRIPT_VIEW_MODE, LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE, TRANSCRIPT_VIEW_FIELD,
+-  type ChatSettings, type TranscriptViewMode,
++  DEFAULT_RESIDENT_PROCESS, RESIDENT_PROCESS_FIELD,
++  type ChatSettings, type ResidentProcessMode, type TranscriptViewMode,
+ } from '../chat-settings.ts'
+ 
+ /** Live work-details preference consumed by Chat and its Settings row. */
+@@ -18,6 +19,8 @@
+   readonly collapseTiming: SnapshotStore<CollapseTiming> = createSnapshotStore<CollapseTiming>(DEFAULT_COLLAPSE_TIMING)
+   /** Reactive folded-reply choice, keeping every reply until Host settings arrive. */
+   readonly foldedReplies: SnapshotStore<FoldedReplies> = createSnapshotStore<FoldedReplies>(DEFAULT_FOLDED_REPLIES)
++  /** Reactive resident presentation scope, defaulting to resident turns only. */
++  readonly residentProcess: SnapshotStore<ResidentProcessMode> = createSnapshotStore<ResidentProcessMode>(DEFAULT_RESIDENT_PROCESS)
+ 
+   /**
+    * @param host - durable Chat settings scope.
+@@ -65,6 +68,13 @@
+     void this.host.set(FOLDED_REPLIES_FIELD, replies)
+   }
+ 
++  /** Publish and persist the two-level resident process scope. */
++  setResidentProcess(mode: ResidentProcessMode): void {
++    if (this.residentProcess.getSnapshot() === mode) return
++    this.residentProcess.set(mode)
++    void this.host.set(RESIDENT_PROCESS_FIELD, mode)
++  }
++
+   /** Adopt the latest accepted Host section without writing it back. */
+   private adopt(): void {
+     const section = this.host.getSnapshot().value
+@@ -77,5 +87,7 @@
+     if (this.collapseTiming.getSnapshot() !== timing) this.collapseTiming.set(timing)
+     const replies = section.foldedReplies ?? DEFAULT_FOLDED_REPLIES
+     if (this.foldedReplies.getSnapshot() !== replies) this.foldedReplies.set(replies)
++    const resident = section.residentProcess ?? DEFAULT_RESIDENT_PROCESS
++    if (this.residentProcess.getSnapshot() !== resident) this.residentProcess.set(resident)
+   }
+ }
+diff -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-12-14 21:24:01.384354882 +0800
++++ b/src/index.ts	2026-12-15 21:12:22.232211681 +0800
+@@ -2,7 +2,7 @@
+ import type {} from '@deepseek-ai/dsh-settings'
+ 
+ import type { Volatile, Context } from '@deepseek-ai/cordis'
+-import type { ChatSettings, CollapseTiming, FoldedReplies, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
++import type { ChatSettings, CollapseTiming, FoldedReplies, LinkOpening, PerformanceUsageMode, ResidentProcessMode } from './chat-settings.ts'
+ import z from '@deepseek-ai/schemastery'
+ import { TRANSCRIPT_VIEW_FIELD } from './chat-settings.ts'
+ 
+@@ -11,7 +11,8 @@
+ export {
+   CHAT_SETTINGS_NAMESPACE, DEFAULT_TRANSCRIPT_VIEW_MODE, LEGACY_TRANSCRIPT_VIEW_MODE,
+   LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE, TRANSCRIPT_VIEW_FIELD,
+-  TRANSCRIPT_VIEW_MODES, type ChatSettings, type TranscriptViewMode,
++  TRANSCRIPT_VIEW_MODES, RESIDENT_PROCESS_MODES, DEFAULT_RESIDENT_PROCESS, RESIDENT_PROCESS_FIELD,
++  type ResidentProcessMode, type ChatSettings, type TranscriptViewMode,
+ } from './chat-settings.ts'
+ 
+ /** Runtime preferences projected to the browser. */
+@@ -24,6 +25,8 @@
+   foldedReplies: Volatile<FoldedReplies>
+   /** Performance and usage detail level. */
+   performanceUsage: Volatile<PerformanceUsageMode>
++  /** Two-level resident process presentation scope. */
++  residentProcess: Volatile<ResidentProcessMode>
+   /** Default destination for Chat HTTP(S) links. */
+   linkOpening: Volatile<LinkOpening>
+ }
+@@ -34,6 +37,7 @@
+   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),
+   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
+   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
++  residentProcess: ChatSettingsFields.residentProcess.volatile(),
+   linkOpening: ChatSettingsFields.linkOpening.volatile(),
+ })
+ 
