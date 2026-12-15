@@ -27,9 +27,18 @@ export interface ResidentOuterViewEntry {
   readonly open: boolean
 }
 
+/** One manual internal-round disclosure choice for the round presentation. */
+export interface ResidentRoundViewEntry {
+  readonly turn: number
+  /** 1-based internal round index within the turn. */
+  readonly round: number
+  readonly open: boolean
+}
+
 /** Per-Session state shared only by the Chat view and details surface. */
 export interface ChatStoreState {
   turnProcesses: TurnProcessViewEntry[]
   residentEntries: ResidentEntryViewEntry[]
   residentOuters: ResidentOuterViewEntry[]
+  residentRounds: ResidentRoundViewEntry[]
 }

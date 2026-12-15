@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Turn-resident package installer.
+# dsh-longer-turn package installer.
 #
-# Stages the packaged kernel overlay, Host plugins (core + watcher + sentinel
-# compat), built WebUI ui-chat package, and composes an isolated DSH profile
-# patch. Never writes the installed DSH package. Isolated targets are the
-# default; installing into the real ~/.dsh requires --allow-real-profile.
+# Installs the self-contained `dsh-longer-turn` DSH bundle package (kernel
+# overlay, Host plugins turn-resident + turn-watcher/sentinel compat, rebuilt
+# ui-chat) into a DSH profile, links it into the profile node_modules, adds it
+# to `dsh.profile.bundles` so it is listed and manageable in Plugins, and
+# writes only the extra isolated-test rows (deterministic model, scripted
+# adapter, extra inserts, preserved ui-chat settings) into the profile patch.
+# Never writes the installed DSH package. Isolated targets are the default;
+# installing into the real ~/.dsh requires --allow-real-profile.
 #
 # Usage:
-#   install.sh --dsh-home <dsh-home> --profile <web|headless> [options]
+#   install.sh --dsh-home <isolated-dir> --profile <web|headless> [options]
 #
 # Options:
 #   --shadow <dir>             create a disposable shadow runtime there with the
@@ -15,6 +19,13 @@
 #                              unless the caller replaces ui-chat another way)
 #   --fresh-profile            reset the isolated profile bundle list (and patch)
 #                              to base + target profile (+ optional bundles)
+#   --upgrade                  upgrade an existing longer-turn / legacy
+#                              turn-resident install in this DSH_HOME in place:
+#                              take a backup of the CURRENT profile, strip only
+#                              the installer-generated patch block (preserving
+#                              every other profile change), then install this
+#                              version. The legacy root stays on disk so a
+#                              rollback restores a usable previous install.
 #   --with-theme               mount real dsh-claude-style 0.23.2 read-only
 #   --with-genui               mount real @changfenhuang/dsh-genui read-only
 #   --with-workspace-changes   mount official @deepseek-ai/dsh-workspace-changes
@@ -54,6 +65,7 @@ THEME_DIR=""
 GENUI_DIR=""
 EXTRA_INSERTS=()
 ALLOW_REAL=0
+UPGRADE=0
 
 usage() { awk 'NR>1 && /^set -euo pipefail$/{exit} NR>1{print}' "$0"; exit 2; }
 
@@ -63,6 +75,7 @@ while [ "$#" -gt 0 ]; do
     --profile) PROFILE=${2:?}; shift 2 ;;
     --shadow) SHADOW=${2:?}; shift 2 ;;
     --fresh-profile) FRESH=1; shift ;;
+    --upgrade) UPGRADE=1; shift ;;
     --deterministic) DETERMINISTIC=1; shift ;;
     --with-theme) WITH_THEME=1; shift ;;
     --with-genui) WITH_GENUI=1; shift ;;
@@ -81,7 +94,6 @@ done
 
 [ -n "$DSH_HOME_ARG" ] || { echo "--dsh-home is required" >&2; exit 2; }
 case "$PROFILE" in web|headless) ;; *) echo "unsupported profile: $PROFILE (web|headless)" >&2; exit 2 ;; esac
-
 if [ -z "$DSH_INSTALL_DIR" ]; then
   NPM_ROOT=$(npm root -g 2>/dev/null || true)
   if [ -n "$NPM_ROOT" ] && [ -f "$NPM_ROOT/@deepseek-ai/dsh/package.json" ]; then
@@ -96,6 +108,7 @@ PY
   fi
 fi
 [ -n "$DSH_INSTALL_DIR" ] || { echo "DSH installation not found; pass --dsh-install <dir> or set DSH_INSTALL_DIR" >&2; exit 2; }
+
 
 abs_of() {
   python3 - "$1" <<'PY'
@@ -129,10 +142,39 @@ if [ -n "$SHADOW" ]; then
   fi
 fi
 
-INSTALL_ROOT="$DSH_HOME/turn-resident"
+BUNDLE_NAME="dsh-longer-turn"
+BUNDLE_SRC="$PKG_ROOT/plugin-package/$BUNDLE_NAME"
+INSTALL_ROOT="$DSH_HOME/longer-turn"
+LEGACY_ROOT="$DSH_HOME/turn-resident"
+STAGED_BUNDLE="$INSTALL_ROOT/plugin/$BUNDLE_NAME"
+[ -f "$BUNDLE_SRC/package.json" ] || { echo "bundle package missing: $BUNDLE_SRC" >&2; exit 8; }
+LEGACY_WATCH_BACKUP=""
+UPGRADED_FROM=""
+PATCH_STATE=""
 if [ -f "$INSTALL_ROOT/install-state.json" ]; then
-  echo "already installed at $DSH_HOME; run rollback.sh first (or use a fresh isolated DSH_HOME)" >&2
-  exit 5
+  if [ "$UPGRADE" = 1 ]; then
+    UPGRADED_FROM="longer-turn"
+    PATCH_STATE="$INSTALL_ROOT/install-state.json"
+  else
+    echo "already installed at $DSH_HOME; run rollback.sh first, pass --upgrade, or use a fresh isolated DSH_HOME" >&2
+    exit 5
+  fi
+elif [ -f "$LEGACY_ROOT/install-state.json" ]; then
+  if [ "$UPGRADE" = 1 ]; then
+    UPGRADED_FROM="legacy"
+    PATCH_STATE="$LEGACY_ROOT/install-state.json"
+    # Preserve watcher/sentinel state from the legacy layout. Do NOT restore
+    # the legacy backup wholesale: the profile may have changed since then.
+    # The legacy root is left in place so rollback.sh can restore the
+    # pre-upgrade profile and the previous install stays usable.
+    if [ -d "$LEGACY_ROOT/watcher-state" ]; then
+      LEGACY_WATCH_BACKUP=$(mktemp -d)
+      cp -a "$LEGACY_ROOT/watcher-state/." "$LEGACY_WATCH_BACKUP/"
+    fi
+  else
+    echo "already installed (legacy layout) at $DSH_HOME; run rollback.sh first, pass --upgrade, or use a fresh isolated DSH_HOME" >&2
+    exit 5
+  fi
 fi
 
 # ---- version pins & manifest verification ---------------------------------
@@ -174,23 +216,24 @@ if [ -n "$SHADOW" ]; then
   node "$PKG_ROOT/scripts/make-shadow.mjs" --out "$SHADOW" --dsh-install "$DSH_INSTALL" --ui-chat "$PKG_ROOT/payload/ui/ui-chat"
 fi
 
-# ---- stage runtime under isolated DSH_HOME ---------------------------------
-RT="$INSTALL_ROOT/runtime"
-mkdir -p "$RT/kernel" "$RT/plugin" "$RT/watcher/plugin" "$RT/watcher/sentinel" "$INSTALL_ROOT/watcher-state" "$INSTALL_ROOT/backups"
-printf '{"name":"turn-resident-runtime","private":true,"type":"module"}\n' > "$RT/package.json"
+# ---- stage the dsh-longer-turn bundle under isolated DSH_HOME --------------
+mkdir -p "$INSTALL_ROOT/plugin" "$INSTALL_ROOT/backups" "$INSTALL_ROOT/watcher-state"
+if [ -n "$LEGACY_WATCH_BACKUP" ] && [ -d "$LEGACY_WATCH_BACKUP" ]; then
+  cp -a "$LEGACY_WATCH_BACKUP/." "$INSTALL_ROOT/watcher-state/"
+  rm -rf "$LEGACY_WATCH_BACKUP"
+  LEGACY_WATCH_BACKUP=""
+fi
 if [ -n "$SHADOW" ]; then
   LINK_NM="$SHADOW/node_modules"
 else
   LINK_NM="$DSH_INSTALL/node_modules"
 fi
-ln -sfn "$LINK_NM" "$RT/node_modules"
-cp "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js" "$RT/kernel/agent-loop-index.js"
-cp "$PKG_ROOT/payload/host/turn-resident/index.js" "$RT/plugin/index.js"
-cp "$PKG_ROOT/payload/host/turn-watcher/plugin/index.js" "$RT/watcher/plugin/index.js"
-cp "$PKG_ROOT/payload/host/turn-watcher/plugin/watchers.js" "$RT/watcher/plugin/watchers.js"
-cp "$PKG_ROOT/payload/host/turn-watcher/sentinel/compat.js" "$RT/watcher/sentinel/compat.js"
-mkdir -p "$RT/ui-chat"
-cp -a "$PKG_ROOT/payload/ui/ui-chat/." "$RT/ui-chat/"
+rm -rf "$STAGED_BUNDLE"
+cp -a "$BUNDLE_SRC" "$STAGED_BUNDLE"
+# The bundle's payload imports @deepseek-ai/* from the running DSH (or the
+# shadow runtime in shadow mode). Resolve them through this staged link; the
+# package's own manifest/node_modules in the source tree are never touched.
+ln -sfn "$LINK_NM" "$STAGED_BUNDLE/node_modules"
 
 # ---- profile init ----------------------------------------------------------
 BIN="$DSH_INSTALL/lib/bin.js"
@@ -205,10 +248,18 @@ fi
 
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 if [ "$ALLOW_REAL" = 1 ]; then
-  BK="$PROFILE_DIR/backups-turn-resident/$TS"
+  BK="$PROFILE_DIR/backups-longer-turn/$TS"
 else
   BK="$INSTALL_ROOT/backups/$TS"
 fi
+# Keep backups append-only: rapid re-installs within the same second must not
+# overwrite an existing snapshot (on upgrade the state may still point at it).
+BK_BASE="$BK"
+_n=1
+while [ -e "$BK" ]; do
+  BK="$BK_BASE-$_n"
+  _n=$((_n + 1))
+done
 mkdir -p "$BK"
 HAD_PKG=0; HAD_PATCH=0
 if [ -f "$PROFILE_DIR/package.json" ]; then cp -a "$PROFILE_DIR/package.json" "$BK/package.json"; HAD_PKG=1; fi
@@ -258,12 +309,17 @@ link_pkg() {
 [ -n "$THEME_SRC" ] && link_pkg dsh-claude-style "$THEME_SRC"
 [ -n "$GENUI_SRC" ] && link_pkg @changfenhuang/dsh-genui "$GENUI_SRC"
 [ -n "$WS_SRC" ] && link_pkg @deepseek-ai/dsh-workspace-changes "$WS_SRC"
+# Recreate the bundle link on upgrade so rollback records and removes it.
+if [ -L "$PROFILE_DIR/node_modules/$BUNDLE_NAME" ]; then
+  rm -f "$PROFILE_DIR/node_modules/$BUNDLE_NAME"
+fi
+link_pkg "$BUNDLE_NAME" "$STAGED_BUNDLE"
 
 # Update isolated profile package.json (bundles/dependencies only).
 python3 - "$PROFILE_DIR/package.json" "$PROFILE" "$FRESH" "$DETERMINISTIC" \
-  "$THEME_SRC" "$GENUI_SRC" "$WS_SRC" <<'PY'
+  "$THEME_SRC" "$GENUI_SRC" "$WS_SRC" "$BUNDLE_NAME" "$STAGED_BUNDLE" <<'PY'
 import json, sys
-path, profile, fresh, det, theme, genui, ws = sys.argv[1:8]
+path, profile, fresh, det, theme, genui, ws, bundle_name, bundle_dir = sys.argv[1:10]
 pkg = json.load(open(path))
 pkg.setdefault('dsh', {}).setdefault('profile', {})
 base = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless' if profile == 'headless' else '@deepseek-ai/dsh-web-app']
@@ -275,73 +331,82 @@ if fresh == '1':
 else:
     cur = list(pkg['dsh']['profile'].get('bundles') or base)
     bundles = cur + [b for b in optional if b not in cur]
+if bundle_name not in bundles:
+    bundles.append(bundle_name)
 pkg['dsh']['profile']['bundles'] = bundles
 deps = pkg.setdefault('dependencies', {})
 if theme: deps['dsh-claude-style'] = '0.23.2'
 if genui: deps['@changfenhuang/dsh-genui'] = '0.0.0-readonly-link'
 if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.3.0-rc.2'
+deps[bundle_name] = 'link:' + bundle_dir
 json.dump(pkg, open(path, 'w'), indent=2)
 open(path, 'a').write('\n')
 PY
 
-# Compose cordis.patch.yml block.
+# Compose the profile cordis.patch.yml additions. The dsh-longer-turn bundle
+# layer itself now owns agent-loop/ui-chat replacement and the Host rows; the
+# profile patch only carries scenario-specific extras and preserved user UI
+# settings so the bundle stays independently manageable from Plugins.
 PATCH_FILE="$PROFILE_DIR/cordis.patch.yml"
 BLOCK=$(mktemp)
+MIGRATED=""
+trap 'rm -f "$TMPK" "$BLOCK" "$MIGRATED"' EXIT
 UI_CONFIG_LINES=""
-if [ "$FRESH" != 1 ] && [ "$PROFILE" = web ] && [ -z "$SHADOW" ] && [ -f "$PATCH_FILE" ]; then
+if [ "$FRESH" != 1 ] && [ "$PROFILE" = web ] && [ -f "$PATCH_FILE" ]; then
   UI_CONFIG_LINES=$(python3 - "$PATCH_FILE" <<'PY'
 import sys
 lines = open(sys.argv[1]).read().splitlines()
 allowed = {'transcriptView', 'collapseTiming', 'foldedReplies', 'performanceUsage', 'linkOpening', 'residentProcess'}
 found = []
+seen = set()
 for i, line in enumerate(lines):
-    if line.strip() != '- id: ui-chat':
+    if line.strip() not in ('- id: ui-chat', '- id: turn-resident-ui-chat'):
         continue
     j = i + 1
     while j < len(lines) and not lines[j].startswith('- '):
         j += 1
     block = lines[i:j]
-    for k, row in enumerate(block):
+    in_config = False
+    for row in block[1:]:
         if row.strip() == 'config:':
-            for sub in block[k + 1:]:
-                if not sub.strip() or sub.lstrip().startswith('#'):
-                    continue
-                indent = len(sub) - len(sub.lstrip(' '))
-                if indent <= 2:
-                    break
-                key = sub.strip().split(':', 1)[0]
-                if key in allowed:
-                    found = [r for r in block[k + 1:] if (len(r) - len(r.lstrip(' '))) > 2 and r.strip()]
-                    break
+            in_config = True
+            continue
+        if not in_config:
+            continue
+        if not row.strip() or row.lstrip().startswith('#'):
+            continue
+        indent = len(row) - len(row.lstrip(' '))
+        if indent <= 2:
             break
-print('\n'.join(r.strip() for r in found))
+        key = row.strip().split(':', 1)[0]
+        if key in allowed and key not in seen:
+            seen.add(key)
+            found.append(row.strip())
+print('\n'.join(found))
 PY
 )
 fi
-# Make the rebuilt presentation usable without extra manual configuration.
-# Preserve explicit values already present in the profile; fill only missing
-# keys. `residentProcess: extended` makes eligible ordinary completed turns use
-# the same outer fold, while real resident turns keep their round entries.
-for kv in \
-  "transcriptView: standard" \
-  "collapseTiming: completion" \
-  "performanceUsage: detailed" \
-  "residentProcess: extended"; do
-  key=${kv%%:*}
-  if ! printf '%s\n' "$UI_CONFIG_LINES" | grep -q "^${key}:"; then
-    if [ -n "$UI_CONFIG_LINES" ]; then
+# Preserve explicit profile UI settings on the bundled row; fill only missing
+# defaults. Fresh profiles keep the bundle row's own defaults.
+if [ -n "$UI_CONFIG_LINES" ]; then
+  for kv in \
+    "transcriptView: standard" \
+    "collapseTiming: completion" \
+    "performanceUsage: detailed" \
+    "residentProcess: extended"; do
+    key=${kv%%:*}
+    if ! printf '%s\n' "$UI_CONFIG_LINES" | grep -q "^${key}:"; then
       UI_CONFIG_LINES="${UI_CONFIG_LINES}"$'\n'"${kv}"
-    else
-      UI_CONFIG_LINES="${kv}"
     fi
-  fi
-done
-trap 'rm -f "$TMPK" "$BLOCK"' EXIT
+  done
+fi
+
+EXTRA_ROWS=0
 {
   if [ "$FRESH" = 1 ]; then
-    echo "# Generated by turn-resident package install.sh (profile=$PROFILE, fresh isolated profile)"
+    echo "# Generated by dsh-longer-turn package install.sh (profile=$PROFILE, fresh isolated profile)"
   else
-    echo "# ---- turn-resident package block (appended by install.sh) ----"
+    echo "# ---- dsh-longer-turn package block (appended by install.sh) ----"
   fi
   if [ "$DETERMINISTIC" = 1 ]; then
     cat <<'YAML'
@@ -364,85 +429,116 @@ trap 'rm -f "$TMPK" "$BLOCK"' EXIT
   config:
     welcomeNoticeVersion: 2026-09-28.1
 YAML
+    EXTRA_ROWS=1
   fi
-  cat <<'YAML'
-- id: agent-loop
-  disabled: true
-YAML
-  if [ "$PROFILE" = web ] && [ -z "$SHADOW" ]; then
-    echo "- id: ui-chat"
-    echo "  disabled: true"
-  fi
-  if [ "$PROFILE" = web ] && [ -n "$SHADOW" ] && [ "$FRESH" = 1 ]; then
-    echo "- id: ui-chat"
+  if [ -n "$UI_CONFIG_LINES" ]; then
+    echo "- id: turn-resident-ui-chat"
     echo "  config:"
     printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/    /'
+    EXTRA_ROWS=1
   fi
-  cat <<'YAML'
-- insert:
-YAML
-  echo "    - id: turn-resident-agent-loop"
-  echo "      name: \"$RT/kernel/agent-loop-index.js\""
-  echo "    - id: turn-resident"
-  echo "      name: \"$RT/plugin/index.js\""
-  echo "    - id: turn-watcher"
-  echo "      name: \"$RT/watcher/plugin/index.js\""
-  echo "      config:"
-  echo "        stateDir: \"$INSTALL_ROOT/watcher-state\""
-  echo "        sentinelSidecar: \"$DSH_HOME/sentinel.jsonl\""
-  echo "        tickMs: 50"
-  echo "        sentinelPollMs: 50"
-  echo "        sentinelMode: compat"
+  INSERT_ROWS=""
   if [ "$WITH_WS" = 1 ]; then
-    echo "    - id: workspace-changes"
-    echo "      name: \"@deepseek-ai/dsh-workspace-changes\""
+    INSERT_ROWS+="    - id: workspace-changes"$'\n'"      name: \"@deepseek-ai/dsh-workspace-changes\""$'\n'
   fi
   if [ -n "$SCRIPTED_ADAPTER" ]; then
-    echo "    - id: smoke-scripted-model"
-    echo "      name: \"$SCRIPTED_ADAPTER\""
+    INSERT_ROWS+="    - id: smoke-scripted-model"$'\n'"      name: \"$SCRIPTED_ADAPTER\""$'\n'
   fi
   for item in "${PARSED_EXTRA[@]:-}"; do
     [ -n "$item" ] || continue
     id=${item%%=*}; path=${item#*=}
-    echo "    - id: $id"
-    echo "      name: \"$path\""
+    INSERT_ROWS+="    - id: $id"$'\n'"      name: \"$path\""$'\n'
   done
-  if [ "$PROFILE" = web ] && [ -z "$SHADOW" ]; then
-    echo "    - id: turn-resident-ui-chat"
-    echo "      name: \"$RT/ui-chat/lib/index.js\""
-    echo "      config:"
-    printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/        /'
+  if [ -n "$INSERT_ROWS" ]; then
+    echo "- insert:"
+    printf '%s' "$INSERT_ROWS"
+    EXTRA_ROWS=1
   fi
 } > "$BLOCK"
 
+# Conservative in-place migration: strip ONLY installer-generated blocks from
+# the current profile patch (preserving any later user/system edits), then
+# append the new scenario block when needed. Never restores an old backup.
+REMAIN_ENTRIES=0
+if [ "$FRESH" != 1 ] && [ -f "$PATCH_FILE" ]; then
+  MIGRATED=$(mktemp)
+  MIG_ARGS=(--patch "$PATCH_FILE" --mode auto --output "$MIGRATED")
+  if [ -n "$PATCH_STATE" ] && [ -f "$PATCH_STATE" ]; then
+    MIG_ARGS+=(--state "$PATCH_STATE")
+  fi
+  if ! MIG_JSON=$(python3 "$SCRIPT_DIR/profile-migrate.py" "${MIG_ARGS[@]}"); then
+    echo "profile migration failed; profile patch left unchanged: $MIG_JSON" >&2
+    exit 9
+  fi
+  python3 - "$MIG_JSON" <<'PY'
+import json, sys
+try:
+    summary = json.loads(sys.argv[1])
+except Exception as exc:
+    raise SystemExit(f"invalid migration summary: {exc}")
+if not summary.get('ok'):
+    raise SystemExit(f"profile migration left turn-resident content in place: {summary.get('legacyRemaining')}")
+PY
+  REMAIN_ENTRIES=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["remainingTopLevelEntries"])' "$MIG_JSON")
+fi
+
 if [ "$FRESH" = 1 ] || [ ! -f "$PATCH_FILE" ]; then
-  cp "$BLOCK" "$PATCH_FILE"
+  if [ "$EXTRA_ROWS" = 1 ]; then
+    cp "$BLOCK" "$PATCH_FILE"
+  else
+    printf '# Generated by dsh-longer-turn package install.sh (profile=%s, fresh isolated profile)\n[]\n' "$PROFILE" > "$PATCH_FILE"
+  fi
 else
-  # Append a new patch-op block after the existing isolated profile patch.
-  printf '\n' >> "$PATCH_FILE"
-  cat "$BLOCK" >> "$PATCH_FILE"
+  if [ "$EXTRA_ROWS" = 1 ]; then
+    if [ "$REMAIN_ENTRIES" -gt 0 ]; then
+      printf '\n' >> "$MIGRATED"
+      cat "$BLOCK" >> "$MIGRATED"
+    else
+      cp "$BLOCK" "$MIGRATED"
+    fi
+  fi
+  cp "$MIGRATED" "$PATCH_FILE"
 fi
 
 # ---- install state for rollback --------------------------------------------
-python3 - "$INSTALL_ROOT/install-state.json" "$DSH_HOME" "$PROFILE" "$PROFILE_DIR" "$SHADOW" "$DSH_INSTALL" "$BK" "$HAD_PKG" "$HAD_PATCH" "$LINKED_JSON" "$RT" "$WITH_THEME" "$WITH_GENUI" "$WITH_WS" "$DETERMINISTIC" <<'PY'
-import json, sys, time
-out, dsh_home, profile, profile_dir, shadow, dsh_install, bk, had_pkg, had_patch, links, rt, theme, genui, ws, det = sys.argv[1:16]
+python3 - "$INSTALL_ROOT/install-state.json" "$DSH_HOME" "$PROFILE" "$PROFILE_DIR" "$SHADOW" "$DSH_INSTALL" "$BK" "$HAD_PKG" "$HAD_PATCH" "$LINKED_JSON" "$STAGED_BUNDLE" "$WITH_THEME" "$WITH_GENUI" "$WITH_WS" "$DETERMINISTIC" "$BUNDLE_NAME" "$UPGRADED_FROM" "$PATCH_STATE" <<'PY'
+import json, os, sys, time
+out, dsh_home, profile, profile_dir, shadow, dsh_install, bk, had_pkg, had_patch, links, bundle_dir, theme, genui, ws, det, bundle_name, upgraded_from, patch_state = sys.argv[1:19]
+backup_dir = bk
+snapshot_dir = None
+if upgraded_from == 'longer-turn' and patch_state and os.path.isfile(patch_state):
+    # Reinstalling over an existing new-layout install: rollback must keep
+    # targeting the original clean base (or the retained legacy state), not the
+    # intermediate install that already contains the bundle dependency.
+    old = json.load(open(patch_state))
+    snapshot_dir = bk
+    backup_dir = old.get('backupDir', bk)
+    had_pkg = '1' if old.get('hadPackageJson') else '0'
+    had_patch = '1' if old.get('hadCordisPatch') else '0'
+    upgraded_from = old.get('upgradedFrom') or ''
 state = {
-  'version': 1,
-  'tool': 'turn-resident-package',
+  'version': 2,
+  'tool': 'dsh-longer-turn-package',
   'installedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
   'dshHome': dsh_home,
   'profile': profile,
   'profileDir': profile_dir,
   'shadow': shadow or None,
   'dshInstall': dsh_install,
-  'backupDir': bk,
+  'backupDir': backup_dir,
   'hadPackageJson': had_pkg == '1',
   'hadCordisPatch': had_patch == '1',
   'createdLinks': json.loads(links),
-  'runtimeDir': rt,
+  'bundleName': bundle_name,
+  'bundlePackageDir': bundle_dir,
+  'runtimeDir': bundle_dir,
+  'installRoot': dsh_home + '/longer-turn',
+  'upgradedFrom': upgraded_from or None,
+  'legacyRootRetained': upgraded_from == 'legacy',
   'options': {'theme': theme == '1', 'genui': genui == '1', 'workspaceChanges': ws == '1', 'deterministic': det == '1'},
 }
+if snapshot_dir:
+    state['upgradeSnapshotDir'] = snapshot_dir
 json.dump(state, open(out, 'w'), indent=2)
 open(out, 'a').write('\n')
 PY
@@ -454,8 +550,8 @@ s = json.load(open(p)); s['themeSource'] = src; json.dump(s, open(p, 'w'), inden
 PY
 fi
 
-echo "installed turn-resident package into $DSH_HOME (profile=$PROFILE${SHADOW:+, shadow=$SHADOW})"
-echo "  runtime: $RT"
+echo "installed $BUNDLE_NAME package into $DSH_HOME (profile=$PROFILE${SHADOW:+, shadow=$SHADOW})"
+echo "  bundle:  $STAGED_BUNDLE"
 echo "  backup:  $BK"
 echo "  patch:   $PATCH_FILE"
 echo "  state:   $INSTALL_ROOT/install-state.json"

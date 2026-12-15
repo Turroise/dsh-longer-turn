@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "常驻 Watcher 与 Sentinel 兼容",
+    "description": "持久 Host watcher 与 sentinel 0.16/0.17 兼容投递。"
+  }
+}

@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Roll back an installation made by install.sh.
+# Roll back the active installation made by install.sh.
 # Restores the profile package.json / cordis.patch.yml backups, removes the
-# staged runtime, package-created profile links, and the package-owned shadow
-# runtime. Refuses the real ~/.dsh unless --allow-real-profile is given.
+# staged package/runtime, package-created profile links, and the package-owned
+# shadow runtime. Prefers the current `$DSH_HOME/longer-turn` install; when it
+# is absent, handles the legacy `$DSH_HOME/turn-resident` install layout. After
+# a legacy --upgrade the legacy root is retained, so a first rollback restores
+# the pre-upgrade profile and leaves the legacy install usable; a second
+# rollback explicitly rolls back that legacy install. Refuses the real ~/.dsh
+# unless --allow-real-profile is given.
 #
 # Usage: rollback.sh --dsh-home <dir> [--allow-real-profile]
 set -euo pipefail
@@ -13,7 +18,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --dsh-home) DSH_HOME_ARG=${2:?}; shift 2 ;;
     --allow-real-profile) ALLOW_REAL=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 2 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -37,14 +42,19 @@ case "$DSH_HOME" in
     ;;
   "/") echo "refusing /" >&2; exit 3 ;;
 esac
-INSTALL_ROOT="$DSH_HOME/turn-resident"
-STATE="$INSTALL_ROOT/install-state.json"
-if [ ! -f "$STATE" ]; then
-  echo "no turn-resident install-state.json under $DSH_HOME (nothing to roll back)"
-  exit 0
-fi
 
-python3 - "$STATE" <<'PY'
+found=0
+if [ -f "$DSH_HOME/longer-turn/install-state.json" ]; then
+  ROOTS=("$DSH_HOME/longer-turn")
+elif [ -f "$DSH_HOME/turn-resident/install-state.json" ]; then
+  ROOTS=("$DSH_HOME/turn-resident")
+else
+  ROOTS=()
+fi
+for root in "${ROOTS[@]}"; do
+  STATE="$root/install-state.json"
+  found=1
+  python3 - "$STATE" <<'PY'
 import json, os, shutil, sys
 state_path = sys.argv[1]
 state = json.load(open(state_path))
@@ -83,7 +93,11 @@ if shadow and os.path.isdir(shadow):
     else:
         raise SystemExit(f"refusing to remove shadow without package marker: {shadow}")
 
-# 4) remove staged runtime + watcher/sentinel state + backups
+# 4) remove staged package/runtime + watcher/sentinel state + backups
 remove(root)
-print(json.dumps({'ok': True, 'rolledBack': dsh_home, 'profile': state.get('profile'), 'shadowRemoved': shadow or None}))
+print(json.dumps({'ok': True, 'rolledBack': dsh_home, 'root': root, 'profile': state.get('profile'), 'shadowRemoved': shadow or None}))
 PY
+done
+if [ "$found" = 0 ]; then
+  echo "no dsh-longer-turn or legacy turn-resident install-state.json under $DSH_HOME (nothing to roll back)"
+fi

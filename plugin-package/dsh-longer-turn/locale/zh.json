@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "长任务常驻 (dsh-longer-turn)",
+    "description": "事件驱动的常驻单轮执行与可折叠过程收纳：同一轮内等待子代理、后台任务、人工输入、watcher 与 sentinel 事件，完成后外层过程收起，只保留覆盖整轮步骤的最终报告。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

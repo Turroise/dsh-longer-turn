@@ -360,7 +360,7 @@ export class SentinelCompat {
   }
 
   status() {
-    return {
+    const result = {
       sidecarPath: this.sidecarPath,
       statePath: this.statePath,
       mode: this.mode,
@@ -369,8 +369,11 @@ export class SentinelCompat {
       liveSentinelSuppression: this.disabled !== true,
       processed: this.processed.size,
       pendingBatches: this.pendingBatches.length,
-      ...this.stats,
     }
+    for (const [key, value] of Object.entries(this.stats)) {
+      if (value !== undefined) result[key] = value
+    }
+    return result
   }
 
   /**

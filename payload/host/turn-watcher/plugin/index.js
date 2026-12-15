@@ -5,7 +5,7 @@
  * - `ctx.watchers`: persistent Host watcher service (file/directory, process,
  *   port, command, HTTP, time/timeout, webhook). Probes run on the Host and
  *   never call a model; triggered events go through `ctx.turnResident.deliverEvent`
- *   (work/shared/CONTRACT.md §5).
+ *   in the same resident turn.
  * - `ctx.sentinelCompat`: dsh-sentinel 0.16/0.17 sidecar compatibility layer
  *   that routes fired batches of resident sessions into the same turn with the
  *   original `{ kind: 'sentinel', watchIds }` source.
@@ -14,7 +14,7 @@
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { WatcherService } from './watchers.js'
+import { WatcherService, toLosslessJson } from './watchers.js'
 import { SentinelCompat, installSentinelFollowupSuppression } from '../sentinel/compat.js'
 
 export const name = 'dsh-turn-watcher'
@@ -25,7 +25,7 @@ function dshHome() {
 }
 
 function renderJson(value) {
-  return [{ type: 'text', text: JSON.stringify(value) }]
+  return [{ type: 'text', text: JSON.stringify(toLosslessJson(value)) }]
 }
 
 function textBlock(text) {
@@ -175,7 +175,7 @@ export function apply(ctx, config = {}) {
           ...(args.expires_at !== undefined ? { expiresAt: args.expires_at } : {}),
         }
         const watch = await service.register(sessionId, spec)
-        return watch
+        return toLosslessJson(watch)
       },
     })))
 
@@ -200,7 +200,7 @@ export function apply(ctx, config = {}) {
       async execute(args, exec) {
         const sessionId = exec?.agent?.session?.id
         const watches = service.list(typeof sessionId === 'string' ? sessionId : undefined, { includeInactive: args?.include_inactive === true })
-        return { watches, status: service.status() }
+        return toLosslessJson({ watches, status: service.status() })
       },
     })))
 
@@ -225,7 +225,7 @@ export function apply(ctx, config = {}) {
       async execute(args, exec) {
         const sessionId = exec?.agent?.session?.id
         if (typeof sessionId !== 'string') return { cancelled: false, id: args.id }
-        return { cancelled: service.cancel(sessionId, args.id, 'agent'), id: args.id }
+        return toLosslessJson({ cancelled: service.cancel(sessionId, args.id, 'agent'), id: args.id })
       },
     })))
 
@@ -249,11 +249,11 @@ export function apply(ctx, config = {}) {
       async execute(_args, exec) {
         const sessionId = exec?.agent?.session?.id
         const id = typeof sessionId === 'string' ? sessionId : undefined
-        return {
+        return toLosslessJson({
           watcher: { ...service.status(), watches: service.list(id, { includeInactive: true }).map(w => ({ id: w.id, kind: w.kind, target: w.target, status: w.status, fireCount: w.fireCount, maxFires: w.maxFires, lastState: w.lastState, timeoutAt: w.timeoutAt })) },
           sentinelCompat: compat.status(),
           pendingEvents: service.eventsFor(id, { pendingOnly: true }),
-        }
+        })
       },
     })))
   } catch (error) {

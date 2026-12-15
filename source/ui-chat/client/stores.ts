@@ -1,6 +1,8 @@
 /** Per-Session Chat view store. */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { ChatStoreState, ResidentEntryViewEntry, ResidentOuterViewEntry, TurnProcessViewEntry } from './contract/store.ts'
+import type {
+  ChatStoreState, ResidentEntryViewEntry, ResidentOuterViewEntry, ResidentRoundViewEntry, TurnProcessViewEntry,
+} from './contract/store.ts'
 import type { TurnProcessSpec } from './contract/turn-process.ts'
 
 type ChatActions = {
@@ -12,6 +14,7 @@ type ChatActions = {
   ) => void
   setResidentEntryOpen: (draft: ChatStoreState, turn: number, step: number, open: boolean) => void
   setResidentOuterOpen: (draft: ChatStoreState, turn: number, reportKey: number, open: boolean) => void
+  setResidentRoundOpen: (draft: ChatStoreState, turn: number, round: number, open: boolean) => void
 }
 
 /**
@@ -69,9 +72,19 @@ export function residentOuterOpen(
   return stored === undefined ? defaultOpen : stored.open
 }
 
+export function residentRoundOpen(
+  state: Readonly<ChatStoreState>,
+  turn: number,
+  round: number,
+  defaultOpen: boolean,
+): boolean {
+  const stored = state.residentRounds.find(entry => entry.turn === turn && entry.round === round)
+  return stored === undefined ? defaultOpen : stored.open
+}
+
 export function createChatStore(): EngineStoreHandle<ChatStoreState, ChatActions> {
   return defineStore({
-    init: (): ChatStoreState => ({ turnProcesses: [], residentEntries: [], residentOuters: [] }),
+    init: (): ChatStoreState => ({ turnProcesses: [], residentEntries: [], residentOuters: [], residentRounds: [] }),
     actions: {
       setResidentEntryOpen: (draft, turn, step, open) => {
         const index = draft.residentEntries.findIndex(entry => entry.turn === turn && entry.step === step)
@@ -84,6 +97,12 @@ export function createChatStore(): EngineStoreHandle<ChatStoreState, ChatActions
         const next: ResidentOuterViewEntry = { turn, reportKey, open }
         if (index < 0) draft.residentOuters.push(next)
         else draft.residentOuters[index] = next
+      },
+      setResidentRoundOpen: (draft, turn, round, open) => {
+        const index = draft.residentRounds.findIndex(entry => entry.turn === turn && entry.round === round)
+        const next: ResidentRoundViewEntry = { turn, round, open }
+        if (index < 0) draft.residentRounds.push(next)
+        else draft.residentRounds[index] = next
       },
       setTurnProcessOpen: (draft, turn, answerStep, open) => {
         const index = draft.turnProcesses.findIndex(entry => entry.turn === turn)

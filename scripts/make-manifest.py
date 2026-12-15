@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Regenerate manifest.json for the dsh-turn-resident repository.
+"""Regenerate manifest.json for the dsh-longer-turn repository.
+
 Usage: python3 scripts/make-manifest.py [repo-root]
 """
 import hashlib
@@ -13,6 +14,8 @@ root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.pat
 # Upstream pins for @deepseek-ai/dsh 0.3.0-rc.2.
 DSH_VERSION = '0.3.0-rc.2'
 AGENT_LOOP_SHA256 = '0fd3fdba8bc06c1b88e364495b93ee19809f6ea55eb9d00ab52268b2dc3c14d0'
+BUNDLE_NAME = 'dsh-longer-turn'
+BUNDLE_DIR = 'plugin-package/' + BUNDLE_NAME
 
 
 def sha(path):
@@ -23,40 +26,72 @@ def sha(path):
     return h.hexdigest()
 
 
+def ver(path):
+    try:
+        return json.load(open(path))['version']
+    except Exception:
+        return None
+
+
+def source_for(rel):
+    if rel.startswith('plugin-package/'):
+        return 'plugin-package/%s (bundle package)' % BUNDLE_NAME
+    if rel.startswith('payload/ui/ui-chat/lib/') and rel.endswith('/client.js'):
+        return 'source/ui-chat (built by scripts/build-ui.mjs)'
+    if rel.startswith('payload/ui/ui-chat/lib/'):
+        return 'source/ui-chat (built by scripts/build-ui.mjs)'
+    if rel.startswith('source/'):
+        return 'source'
+    return 'payload'
+
+
 payload_files = []
 all_files = []
 for dirpath, dirnames, filenames in os.walk(root):
-    dirnames[:] = sorted(d for d in dirnames if d not in ('.git', 'node_modules', 'smoke-runs'))
+    dirnames[:] = sorted(d for d in dirnames if d not in ('.git', 'node_modules', 'smoke-runs', '__pycache__'))
     for name in sorted(filenames):
+        if name.endswith(('.pyc', '.log')):
+            continue
         full = os.path.join(dirpath, name)
         rel = os.path.relpath(full, root).replace(os.sep, '/')
         if rel == 'manifest.json':
             continue
         entry = {'path': rel, 'sha256': sha(full), 'bytes': os.path.getsize(full)}
         all_files.append(entry)
-        if rel.startswith('payload/'):
-            payload_files.append(entry)
+        if rel.startswith('payload/') or rel.startswith(BUNDLE_DIR + '/'):
+            role = 'bundle' if rel.startswith(BUNDLE_DIR + '/') else 'payload'
+            managed = {'path': rel, 'sha256': entry['sha256'], 'bytes': entry['bytes'],
+                       'source': source_for(rel), 'role': role}
+            payload_files.append(managed)
 
+bundle_pkg = os.path.join(root, BUNDLE_DIR, 'package.json')
 manifest = {
-    'package': 'dsh-turn-resident',
-    'packageVersion': '0.0.2',
+    'package': BUNDLE_NAME,
+    'packageVersion': ver(bundle_pkg) or '1.0.0',
     'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     'pins': {
         'dsh': DSH_VERSION,
+        'dsh-longer-turn': ver(bundle_pkg) or '1.0.0',
         'dsh-claude-style': '0.23.2',
         'dsh-client-ui-chat': DSH_VERSION,
         'dsh-agent-loop': DSH_VERSION,
-        'agent-loop-patch': '0.3.0-rc.2-turn-resident-v1',
-        'ui-chat-patch': '0.3.0-rc.2-resident-v2',
+        'dsh-genui': '0.18.2',
+        'agent-loop-patch': '0.3.0-rc.2-longer-turn-v1',
+        'ui-chat-patch': '0.3.0-rc.2-longer-turn-v1',
+    },
+    'bundle': {
+        'name': BUNDLE_NAME,
+        'version': ver(bundle_pkg) or '1.0.0',
+        'dir': BUNDLE_DIR,
+        'declares': 'dsh.bundle.patch -> ./cordis.patch.yml',
     },
     'upstream': {
         'agentLoopPath': 'node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js',
         'agentLoopSha256': AGENT_LOOP_SHA256,
-        'themePath': '~/.dsh/profiles/web/node_modules/dsh-claude-style',
         'themeVersion': '0.23.2',
         'uiChatUpstreamVersion': DSH_VERSION,
     },
-    'note': 'install.sh stages the pinned kernel overlay, Host plugins, and rebuilt ui-chat into a DSH profile. It refuses the real ~/.dsh unless --allow-real-profile is passed. Editing a live profile can trigger DSH hot reload; install when no long-running turn is active.',
+    'note': 'install.sh stages the pinned kernel overlay, Host plugins, rebuilt ui-chat and the dsh-longer-turn bundle into a DSH profile. It refuses the real ~/.dsh unless --allow-real-profile is passed. Editing a live profile can trigger DSH hot reload; install when no long-running turn is active.',
     'files': payload_files,
     'allPackageFiles': all_files,
 }

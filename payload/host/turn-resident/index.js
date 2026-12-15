@@ -1,11 +1,11 @@
 /**
- * dsh-turn-resident Host core (DSH 0.3.0-rc.2).
+ * dsh-longer-turn Host core (DSH 0.3.0-rc.2).
  *
- * Pairs with the minimal agent-loop park patch (work/core/kernel). Keeps one
+ * Pairs with the minimal agent-loop park patch in payload/kernel. Keeps one
  * turn open across event-driven waits, records durable plugin:turn-resident/*
  * receipts, and runs the explicit finish -> final report protocol.
  *
- * Contract: work/shared/CONTRACT.md (v1).
+ * Part of the dsh-longer-turn bundle package.
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
@@ -104,16 +104,26 @@ export function apply(ctx, config = {}) {
    */
   function jsonSafe(value) {
     if (Array.isArray(value)) {
-      return value.map(item => (item === undefined ? null : jsonSafe(item)))
+      return value.map((item) => {
+        const safe = jsonSafe(item)
+        return safe === undefined ? null : safe
+      })
     }
     if (value !== null && typeof value === 'object') {
       const out = {}
       for (const [key, item] of Object.entries(value)) {
         if (item === undefined) continue
-        out[key] = jsonSafe(item)
+        const safe = jsonSafe(item)
+        if (safe !== undefined) out[key] = safe
       }
       return out
     }
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return null
+      return Object.is(value, -0) ? 0 : value
+    }
+    if (typeof value === 'bigint') return value.toString()
+    if (typeof value === 'function' || typeof value === 'symbol') return undefined
     return value
   }
 
@@ -584,13 +594,13 @@ export function apply(ctx, config = {}) {
   function statusOf(sessionId) {
     const state = bySession.get(sessionId)
     if (!state) {
-      return {
+      return jsonSafe({
         sessionId,
         mode: 'off',
         phase: 'off',
         turn: null,
         ledger: [],
-      }
+      })
     }
     return jsonSafe({
       sessionId,
@@ -914,7 +924,7 @@ export function apply(ctx, config = {}) {
       async execute(args, exec) {
         const agent = exec?.agent
         if (!agent) return { accepted: false, reason: 'no-agent' }
-        return finishAgent(agent, args ?? {})
+        return jsonSafe(finishAgent(agent, args ?? {}))
       },
     })))
 
@@ -960,7 +970,7 @@ export function apply(ctx, config = {}) {
           // (qualify/reject + revision steer) happens before any extra model step.
           exec.concludeTurn()
         }
-        return result
+        return jsonSafe(result)
       },
     })))
     toolDisposers.push(ctx.tools.register(defineTool({
@@ -991,7 +1001,7 @@ export function apply(ctx, config = {}) {
         if (!agent) return { ok: false, sessionId: '', mode: 'off', phase: 'off' }
         if (!byAgent.has(agent)) attach(agent, 'manual')
         const ok = enableAgent(agent, { reason: typeof args?.reason === 'string' ? args.reason : 'user-enable' })
-        return { ok, ...statusOf(agent.session.id) }
+        return jsonSafe({ ok, ...statusOf(agent.session.id) })
       },
     })))
 
@@ -1022,7 +1032,7 @@ export function apply(ctx, config = {}) {
         const agent = exec?.agent
         if (!agent) return { ok: false, sessionId: '', mode: 'off', phase: 'off' }
         const ok = disableAgent(agent, typeof args?.reason === 'string' ? args.reason : 'user-disabled')
-        return { ok, ...statusOf(agent.session.id) }
+        return jsonSafe({ ok, ...statusOf(agent.session.id) })
       },
     })))
 
@@ -1049,7 +1059,7 @@ export function apply(ctx, config = {}) {
       async execute(_args, exec) {
         const agent = exec?.agent
         if (!agent) return { sessionId: '', mode: 'off', phase: 'off', ledger: [] }
-        return statusOf(agent.session.id)
+        return jsonSafe(statusOf(agent.session.id))
       },
     })))
   } catch (error) {

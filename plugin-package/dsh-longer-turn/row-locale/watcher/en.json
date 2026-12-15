@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn watcher",
+    "description": "Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery."
+  }
+}

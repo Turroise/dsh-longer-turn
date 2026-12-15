@@ -1,8 +1,8 @@
 {
-  "name": "dsh-turn-resident",
-  "version": "0.0.2",
+  "name": "dsh-longer-turn",
+  "version": "1.0.0",
   "private": true,
-  "description": "Event-driven resident single-turn execution and dsh-claude-style process folding for DeepSeek Harness",
+  "description": "Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build:ui": "node scripts/build-ui.mjs",
+    "sync:bundle": "python3 scripts/sync-plugin-package.py .",
     "manifest": "python3 scripts/make-manifest.py ."
   },
   "devDependencies": {

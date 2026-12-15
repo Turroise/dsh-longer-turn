@@ -1,0 +1,11 @@
+# dsh-longer-turn
+
+Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.3.0-rc.2).
+
+- One DSH turn across subagent messages, background jobs, human input, watchers and sentinel events; waiting makes zero model requests.
+- Explicit finish protocol: final report must cover every output-producing step of the turn.
+- Two-level WebUI folding built into a rebuilt `ui-chat`: per-response process entries collapse as they settle, and the outer process collapses after a qualified report. Collapsed nodes stay mounted so GenUI state survives.
+
+Install into a DSH profile as a bundle (`dsh-longer-turn` in `dsh.profile.bundles`) via the package installer in this repository. The Plugins page lists it under Installed plugins with its component rows and switches; turning the bundle off restores the built-in `agent-loop` and `ui-chat` rows.
+
+See [`docs/DETAIL.md`](docs/DETAIL.md) for the full description.

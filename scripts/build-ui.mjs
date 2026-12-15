@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Rebuild @deepseek-ai/dsh-client-ui-chat from source/ui-chat for DSH 0.3.0-rc.2.
+// Rebuild @deepseek-ai/dsh-client-ui-chat (client.js + host index.js) from
+// source/ui-chat for DSH 0.3.0-rc.2.
 // Requires esbuild (`npm install`) or ESBUILD_MOD pointing at an esbuild module.
 // Writes only into payload/ui/ui-chat; never modifies the installed DSH tree.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync } from 'node:fs'
@@ -15,10 +16,15 @@ const DIST_ROOT = join(REPO_ROOT, 'payload', 'ui', 'ui-chat')
 function defaultDshInstall() {
   if (process.env.DSH_INSTALL_DIR) return process.env.DSH_INSTALL_DIR
   try {
-    return join(execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim(), '@deepseek-ai', 'dsh')
-  } catch {
-    return ''
-  }
+    const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const candidate = join(root, '@deepseek-ai', 'dsh')
+    if (existsSync(join(candidate, 'package.json'))) return candidate
+  } catch { /* fall through */ }
+  try {
+    const bin = execFileSync('sh', ['-c', 'command -v dsh'], { encoding: 'utf8' }).trim()
+    if (bin) return resolve(dirname(bin), '..')
+  } catch { /* ignore */ }
+  return ''
 }
 const DSH_INSTALL_DIR = defaultDshInstall()
 if (!DSH_INSTALL_DIR) throw new Error('DSH install not found; set DSH_INSTALL_DIR')
@@ -74,7 +80,9 @@ function transformCssModule(source, file) {
     mapping[name] = `${prefix}${name}`
     return `${lead}.${prefix}${name}`
   })
-  const key = relative(join(SRC_ROOT, '..'), file).split('\\').join('/')
+  // Match the official package's stylesheet identity ("src/client/…"), which
+  // theme integrations (e.g. dsh-claude-style) use to locate the sheet.
+  const key = `src/${relative(SRC_ROOT, file).split('\\').join('/')}`
   stylesheets.set(key, css)
   return mapping
 }
@@ -124,7 +132,8 @@ const result = await esbuild.build({
 })
 const outFile = result.outputFiles.find(f => f.path.endsWith('client.js'))
 if (!outFile) throw new Error('esbuild produced no client.js')
-// Drop build-time absolute file comments so the bundle is environment-independent.
+// Drop build-time file comments so the bundle is environment-independent and
+// carries no local absolute paths.
 const js = outFile.text.split('\n').filter(line => {
   const t = line.trimStart()
   return !(t.startsWith('//') && (t.includes('cssmodule:') || /\/(?:mnt|workspace|Users|home)\//.test(t)))
@@ -138,7 +147,13 @@ function stylesheetExpression(css) {
     return `"url("+context.asset(${JSON.stringify(info.urlPath)})+")"`
   }).join('+')
 }
-const sheetEntries = [...stylesheets.entries()].map(([key, css]) =>
+// Minify each stylesheet the way the official package build does, so CSSOM
+// selector serialization matches what theme integrations expect.
+for (const key of [...stylesheets.keys()].sort()) {
+  const minified = await esbuild.transform(stylesheets.get(key), { loader: 'css', minify: true })
+  stylesheets.set(key, minified.code.trim())
+}
+const sheetEntries = [...stylesheets.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, css]) =>
   `${JSON.stringify(key)}:{text:context=>${stylesheetExpression(css)}}`).join(',')
 const wrapperHead = 'window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-chat`,factory:require=>{var module={exports:{}};var exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});'
 const wrapperTail = `;return module.exports},meta:()=>({stylesheets:{${sheetEntries}}})});\n`
@@ -152,6 +167,7 @@ for (const info of assetTokens.values()) {
 }
 writeFileSync(join(DIST_ROOT, 'lib', 'client.js'), output)
 
+// Host half: rebuild lib/index.js with the added residentProcess setting.
 const hostResult = await esbuild.build({
   entryPoints: [join(SRC_ROOT, 'index.ts')],
   bundle: true,

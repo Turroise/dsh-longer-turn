@@ -9,14 +9,19 @@ const SOURCE_KEYS: Record<string, string> = {
   'runtime-context': 'resident.source.system',
   'subagent-settled': 'resident.source.subagent',
   'agent-message': 'resident.source.agent',
+  'team-message': 'resident.source.agent',
   'tool-jobs': 'resident.source.job',
   watcher: 'resident.source.watcher',
   'turn-resident-watcher': 'resident.source.watcher',
   sentinel: 'resident.source.sentinel',
   schedule: 'resident.source.schedule',
+  webhook: 'resident.source.watcher',
+  'cordis-host-runner': 'resident.source.other',
+  goal: 'resident.source.other',
   'turn-resident-final-report': 'resident.source.finalReport',
   'turn-resident-report-revision': 'resident.source.revision',
   'turn-resident-degraded': 'resident.source.degraded',
+  unknown: 'resident.round.source.unknown',
 }
 
 const STATUS_KEYS: Record<string, string> = {
@@ -33,7 +38,7 @@ function formatClock(time: number): string {
   return `${hh}:${mm}`
 }
 
-function sourceLabel(t: any, kind: string): string {
+export function sourceLabel(t: any, kind: string): string {
   const key = SOURCE_KEYS[kind]
   return key === undefined ? t('resident.source.other') : t(key)
 }
@@ -49,8 +54,9 @@ function entryPreview(entry: ResidentEntryData): string {
 export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
   const { node, resident, t } = props
   if (resident === undefined || resident.active !== true) return null
+  if (resident.turnData?.hasProcess === false) return null
   const open = resident.outerOpen
-  const count = resident.entries.filter((entry: ResidentEntryData) => !entry.isFinalReport).length
+  const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
   const label = resident.outerCollapsed
     ? t('resident.process.collapsed')
     : t('resident.process.expanded')
@@ -63,6 +69,9 @@ export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(pro
       data-resident-process-open={open ? 'true' : 'false'}
       data-resident-qualified={resident.qualified ? 'true' : 'false'}
       data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
+      data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
+      data-resident-outer-key={resident.reportKey}
+      data-resident-round-count={roundCount}
       data-resident-final-step={resident.finalStep ?? undefined}
       aria-expanded={resident.outerFoldable ? open : true}
       disabled={!resident.outerFoldable}
@@ -73,9 +82,11 @@ export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(pro
     >
       <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
       <span className={css.processLabel}>{label}</span>
-      <span className={css.count}>
-        {count === 1 ? t('resident.process.countOne') : t('resident.process.count', { count })}
-      </span>
+      {roundCount > 1 && (
+        <span className={css.count} data-resident-round-count-label>
+          {t('resident.process.rounds', { count: roundCount })}
+        </span>
+      )}
     </button>
   )
 })

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Resident agent loop",
+    "description": "Agent loop build with an explicit event-driven parked phase for resident turns."
+  }
+}

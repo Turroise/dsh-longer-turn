@@ -39,6 +39,8 @@ export interface ResidentTurnData {
   readonly resident: boolean
   readonly degraded: boolean
   readonly eligibleOrdinary: boolean
+  /** Whether this turn has non-answer process content worth folding (running ordinary turns included). */
+  readonly hasProcess: boolean
   readonly turnClosed: boolean
   readonly endKind?: string
   readonly entries: readonly ResidentEntryData[]
@@ -320,6 +322,7 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
     resident: state.resident,
     degraded: state.degraded,
     eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
+    hasProcess: hasTurnProcess(state, entries, finalStep),
     turnClosed: state.turnClosed,
     ...(state.endKind !== undefined ? { endKind: state.endKind } : {}),
     entries,
@@ -338,6 +341,24 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
 
 function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData | undefined {
   return data.entries.find(entry => entry.step === step)
+}
+
+/**
+ * Whether a Turn currently exposes process content outside its final answer.
+ * A plain streaming or single-step final answer has no process to fold; any
+ * reasoning, tool call, earlier step, or process-only entry makes it foldable.
+ */
+function hasTurnProcess(state: ResidentState, entries: readonly ResidentEntryData[], finalStep: number | null): boolean {
+  if (entries.length === 0) return false
+  if (state.resident) {
+    return entries.some(entry => !entry.isFinalReport || entry.hasReasoning || entry.toolCallCount > 0)
+  }
+  // Ordinary turn: a lone visible answer with no reasoning/tools is not process.
+  if (entries.length === 1 && !entries[0]!.hasReasoning && entries[0]!.toolCallCount === 0) {
+    if (finalStep === entries[0]!.step || !state.turnClosed) return false
+  }
+  return entries.some(entry => !(entry.isFinalReport && entry.hasVisibleText
+    && !entry.hasReasoning && entry.toolCallCount === 0))
 }
 
 /** Whether a durable message source marks a degraded-resume notice. */
@@ -519,7 +540,9 @@ export function registerResidentTurnNodes(ctx: Context): void {
 /** Whether the two-level resident presentation applies to a turn under the chosen scope. */
 export function residentPresentationActive(data: ResidentTurnData | undefined, mode: string): boolean {
   if (data === undefined) return false
-  return mode === 'resident' ? data.resident : mode === 'extended' ? (data.resident || data.eligibleOrdinary) : false
+  return mode === 'resident'
+    ? data.resident
+    : mode === 'extended' ? (data.resident || data.hasProcess) : false
 }
 
 /** Whether the outer whole-turn process may collapse: qualified report, or eligible ordinary turn (extended scope). */
@@ -529,12 +552,29 @@ export function residentOuterEligible(data: ResidentTurnData): boolean {
   return data.eligibleOrdinary
 }
 
-/** Stable identity of one qualified final report / eligible ordinary final answer. */
+/**
+ * Whether the reader may fold the outer process control now: a running turn
+ * once process content exists, or a completed turn that qualifies for collapse.
+ */
+export function residentOuterFoldable(data: ResidentTurnData): boolean {
+  if (!data.hasProcess) return false
+  return !data.turnClosed || residentOuterEligible(data)
+}
+
+/**
+ * Stable identity of one outer process disclosure choice. A completed
+ * qualified turn keys by its report/final answer (default collapsed); a
+ * running turn keys by its turn number (default open) so step and streaming
+ * updates never reset the reader's manual choice; a completed unqualified turn
+ * yields 0 and stays open.
+ */
 export function residentOuterKey(data: ResidentTurnData, eligible: boolean): number {
-  if (!eligible) return 0
-  if (data.report !== null) return data.report.reportSeq
-  const finalEntry = data.entries.find(entry => entry.isFinalReport)
-  return finalEntry?.assistantSeq || data.finalStep || 0
+  if (eligible) {
+    if (data.report !== null) return data.report.reportSeq
+    const finalEntry = data.entries.find(entry => entry.isFinalReport)
+    return finalEntry?.assistantSeq || data.finalStep || 0
+  }
+  return data.turnClosed ? 0 : -Math.max(1, data.turn)
 }
 
 export { entryForStep }

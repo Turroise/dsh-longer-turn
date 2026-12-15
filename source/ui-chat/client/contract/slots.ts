@@ -304,6 +304,8 @@ export interface ResidentOwnerProps {
   readonly outerFoldable: boolean
   readonly outerCollapsed: boolean
   readonly entries: readonly ResidentEntryData[]
+  /** Number of internally derived trigger rounds for this turn (outer control count). */
+  readonly roundCount?: number
   readonly finalStep: number | null
   readonly turnData: ResidentTurnData
   entryOpen?(step: number): boolean

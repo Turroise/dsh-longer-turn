@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "常驻单轮内核",
+    "description": "带显式事件驱动 parked 阶段的 agent-loop 构建。"
+  }
+}

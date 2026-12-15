@@ -117,20 +117,184 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      }),
    }, TranscriptViewRow))
  
+diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
+--- a/src/client/chat/ChatFlow.tsx	2026-12-14 21:24:01.675362092 +0800
++++ b/src/client/chat/ChatFlow.tsx	2026-12-16 02:59:06.840953057 +0800
+@@ -1,10 +1,16 @@
+ /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
+-import { memo, type ReactElement } from 'react'
++import { memo, useMemo, type ReactElement } from 'react'
+ import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
+ import { assertNever } from '@deepseek-ai/dsh-util-values'
+ import type { ChatFlowSlotProps } from '../contract/slots.ts'
+ import { ChatNodeSeat } from './ChatNodeSeat.tsx'
+ import { ChatGroupSeat } from './ChatGroupSeat.tsx'
++import { InternalRoundRow } from './InternalRoundViews.tsx'
++import {
++  collectTriggerNodes, deriveInternalRounds, flowEntryAnchorKey, flowEntryStep,
++  isTriggerSourceKind, type InternalRoundData, type InternalRoundRef,
++} from './internal-rounds.ts'
++import { residentPresentationActive } from '../resident/resident-turn.ts'
+ import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
+ import { chatRenderKey } from './render-entry.ts'
+ import { RunningStatus } from './RunningStatus.tsx'
+@@ -30,6 +36,7 @@
+   cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
+ }: ChatFlowSlotProps) {
+   const nodeStore = useChat(snapshot => snapshot.nodes)
++  const residentMode = usePresentation(policy => policy.residentProcess)
+   const running = useSession(snapshot => snapshot.running)
+   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
+   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
+@@ -49,17 +56,109 @@
+     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
+     cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
+   }
+-  const rows = entries.map((entry) => {
++  // Subscribe to the latest turn's process projection so live resident/round
++  // changes (including late ledger updates) recompute round boundaries.
++  useChatNodeProcess(latestTurnAnchor ?? '')
++  interface FlowEntryMeta {
++    readonly skip: boolean
++    readonly round?: InternalRoundData | undefined
++    readonly showHeader: boolean
++    readonly showFooter: boolean
++    readonly roundAnchorKey?: string | undefined
++  }
++  const entryMeta = useMemo<FlowEntryMeta[]>(() => {
++    const triggerIndex = collectTriggerNodes(nodeStore)
++    const roundsByTurn = new Map<number, InternalRoundData[]>()
++    const firstAnchorByRound = new Map<string, string>()
++    const lastMemberIndexByRound = new Map<string, number>()
++    const infos: FlowEntryMeta[] = entries.map((entry) => {
++      const anchorKey = flowEntryAnchorKey(entry) ?? entry.key
++      const node = nodeStore.get(anchorKey)
++      if (node?.kind === 'resident-entry') return { skip: true, showHeader: false, showFooter: false }
++      const step = flowEntryStep(nodeStore, entry)
++      const location = node?.location
++      const turn = location?.kind === 'turn' || location?.kind === 'step'
++        ? location.turn.turn
++        : node?.kind === 'assistant-step' ? node.data.turn : undefined
++      if (turn === undefined || node === undefined) return { skip: false, showHeader: false, showFooter: false }
++      const residentData = nodeStore.process(anchorKey)?.resident
++      if (residentData === undefined || !residentData.hasProcess || !residentPresentationActive(residentData, residentMode)) {
++        return { skip: false, showHeader: false, showFooter: false }
++      }
++      let rounds = roundsByTurn.get(turn)
++      if (rounds === undefined) {
++        rounds = deriveInternalRounds(residentData, triggerIndex.get(turn) ?? [])
++        roundsByTurn.set(turn, rounds)
++      }
++      // A single-round ordinary turn needs no redundant round header: the
++      // outer fold plus native step-process groups already say it all.
++      const showRounds = residentData.resident || rounds.length > 1
++      const round = !showRounds || step === undefined ? undefined : rounds.find(candidate =>
++        step >= candidate.firstStep && step <= candidate.lastStep)
++      const excluded = node.kind === 'user' || node.kind === 'steering'
++        || node.kind === 'resident-process' || node.kind === 'resident-entry'
++        || node.kind === 'turn-process' || node.kind === 'turn-tail'
++        || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
++        || node.kind === 'inherited-history'
++        || (node.kind === 'context' && !isTriggerSourceKind((node.data as { source?: { kind?: string } } | undefined)?.source?.kind))
++        || (node.kind === 'assistant-step' && entry.kind === 'node' && entry.groupPart === 'response'
++          && residentData.finalStep === step)
++      if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false }
++      return {
++        skip: false, round, showHeader: false, showFooter: false,
++        roundAnchorKey: anchorKey,
++      }
++    })
++    infos.forEach((info, index) => {
++      if (info.round === undefined) return
++      if (!firstAnchorByRound.has(info.round.id)) firstAnchorByRound.set(info.round.id, info.roundAnchorKey ?? entries[index]!.key)
++      lastMemberIndexByRound.set(info.round.id, index)
++    })
++    return infos.map((info, index) => {
++      if (info.round === undefined) return info
++      const first = infos.findIndex(candidate => candidate.round?.id === info.round!.id)
++      return {
++        ...info,
++        roundAnchorKey: firstAnchorByRound.get(info.round.id),
++        showHeader: first === index,
++        showFooter: lastMemberIndexByRound.get(info.round.id) === index && info.round.ended,
++      }
++    })
++  }, [entries, nodeStore, residentMode])
++  const rows = entries.flatMap((entry, index) => {
++    const info = entryMeta[index] ?? { skip: false, showHeader: false, showFooter: false }
++    if (info.skip) return []
++    const roundRef: InternalRoundRef | undefined = info.round === undefined
++      ? undefined
++      : { id: info.round.id, turn: info.round.turn, index: info.round.index }
++    const out = []
++    if (info.showHeader && info.round !== undefined) {
++      out.push(<InternalRoundRow key={`round-header:${info.round.id}`} role="header" round={info.round}
++        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
++        usePresentation={usePresentation} useStore={useStore} actions={actions}
++        useGroupAction={useGroupAction} t={t} />)
++    }
+     switch (entry.kind) {
+       case 'node':
+-        return <ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
+-          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />
++        out.push(<ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
++          internalRound={roundRef}
++          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />)
++        break
+       case 'group':
+-        return <ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
+-          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
++        out.push(<ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
++          internalRound={roundRef}
++          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />)
++        break
+       default:
+-        return assertNever(entry)
++        assertNever(entry)
++    }
++    if (info.showFooter && info.round !== undefined) {
++      out.push(<InternalRoundRow key={`round-footer:${info.round.id}`} role="footer" round={info.round}
++        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
++        usePresentation={usePresentation} useStore={useStore} actions={actions}
++        useGroupAction={useGroupAction} t={t} />)
+     }
++    return out
+   })
+   // Transcript echoes open the running Turn and precede the status; steering
+   // and Inbox echoes follow it, so the status stays on the running Turn's tail.
 diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
 --- a/src/client/chat/ChatGroupSeat.tsx	2026-12-14 21:24:01.677362141 +0800
-+++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 01:17:34.998268647 +0800
-@@ -10,7 +10,8 @@
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 02:41:59.389651650 +0800
+@@ -10,7 +10,11 @@
  import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
  import type { ChatStoreState } from '../contract/store.ts'
  import type { ChatFlowSlotProps } from '../contract/slots.ts'
 -import { turnProcessOpen } from '../stores.ts'
-+import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
-+import { residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
++import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
++import {
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++} from '../resident/resident-turn.ts'
++import type { InternalRoundRef } from './internal-rounds.ts'
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { chatRenderKey } from './render-entry.ts'
-@@ -144,13 +145,36 @@
+@@ -18,12 +22,15 @@
+ import { useDisclosure } from './use-disclosure.ts'
+ import { useProcessScroll } from './use-process-scroll.ts'
+ import css from './ChatGroupSeat.module.css'
++import residentCss from './Resident.module.css'
+ 
+ type SeatProps = Omit<ComponentProps<typeof ChatNodeSeat>, 'nodeKey' | 'groupPart'>
+ type ChatGroupSeatProps = SeatProps & {
+   readonly groupKey: GroupKey
+   readonly useChatGroup: ChatFlowSlotProps['useChatGroup']
+   readonly useGroupHeaderAction: ChatFlowSlotProps['useGroupHeaderAction']
++  /** Internal round owning this group, when the turn uses round presentation. */
++  readonly internalRound?: InternalRoundRef | undefined
+ }
+ const PROCESS_TITLE_MINIMUM_MS = 150
+ 
+@@ -144,13 +151,44 @@
    const bottom = props.useChatNodeBottom(firstKey)
    const deferCollapse = bottom === true && props.deferCollapse
    const presentation = props.useChatNodeProcess(firstKey)
@@ -138,11 +302,18 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +  const residentData = presentation?.resident
 +  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
 +  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
++  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
 +  const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
++  const outerDefaultOpen = !outerEligible
 +  const residentOuterStored = props.useStore(state => residentActive && turn !== undefined && outerKey !== 0
-+    ? residentOuterOpen(state, turn, outerKey, false) : false)
++    ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
 +  const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
-+  const residentOuterCollapsed = residentActive && outerEligible && outerKey !== 0 && !residentOuterOpenValue
++  const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
++  const roundMode = residentActive && props.internalRound !== undefined
++  const roundIndex = props.internalRound?.index
++  const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
++    ? residentRoundOpen(state, turn, roundIndex, true) : true)
++  const roundCollapsed = roundMode && roundOpen === false
 +  const groupStep = props.useChatNode(firstKey, (node) => {
 +    const location = node?.location
 +    return location?.kind === 'step' ? location.step.step : undefined
@@ -154,6 +325,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +  const groupEntryOpen = props.useStore(state => residentActive && turn !== undefined && groupEntry !== undefined
 +    ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true)
 +  const groupEntryHidden = residentActive && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen
++  const entryHidden = roundMode ? false : groupEntryHidden
    const turnLocation = props.useChatNode(firstKey, (node) => {
      const location = node?.location
      return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
@@ -168,53 +340,67 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const reason = turnLocation?.end?.data.reason.kind
    const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
      || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
-@@ -158,11 +182,21 @@
+@@ -158,11 +196,24 @@
    const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
      && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
    const storedOpen = props.useStore(selectOpen)
 -  const outerHidden = foldCompleted && presentation?.turnClosed === true && spec !== undefined
 -    && !alwaysOpen && !storedOpen
 +  const outerHidden = residentActive
-+    ? (residentOuterCollapsed || groupEntryHidden)
++    ? (residentOuterCollapsed || entryHidden || roundCollapsed)
 +    : foldCompleted && presentation?.turnClosed === true && spec !== undefined && !alwaysOpen && !storedOpen
    const revealOuter = useCallback(() => {
 +    if (residentActive) {
-+      if (residentOuterCollapsed && turn !== undefined && outerKey !== 0) {
++      if (residentOuterCollapsed && outerFoldable && turn !== undefined && outerKey !== 0) {
 +        props.actions.setResidentOuterOpen(turn, outerKey, true)
 +      }
-+      if (groupEntry !== undefined && groupEntry.settled && !groupEntryOpen && turn !== undefined) {
++      if (roundCollapsed && turn !== undefined && roundIndex !== undefined) {
++        props.actions.setResidentRoundOpen(turn, roundIndex, true)
++      }
++      if (!roundMode && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen && turn !== undefined) {
 +        props.actions.setResidentEntryOpen(turn, groupEntry.step, true)
 +      }
 +      return
 +    }
      if (spec !== undefined && !alwaysOpen) props.actions.setTurnProcessOpen(spec.turn, spec.answerStep ?? 0, true)
 -  }, [props.actions, spec, alwaysOpen])
-+  }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, turn, outerKey, groupEntry, groupEntryOpen])
++  }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, outerFoldable, turn, outerKey, roundMode, roundCollapsed, roundIndex, groupEntry, groupEntryOpen])
    const rootRef = props.useGroupAction(outerHidden, revealOuter)
    // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
    // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
-@@ -195,7 +229,10 @@
-     <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
+@@ -192,10 +243,17 @@
+   const classes = [css.body, !capped ? css.expandedBody : '',
+     capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
+   return (
+-    <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
++    <div ref={rootRef} className={roundMode ? `${css.root} ${residentCss.roundNested}` : css.root} data-chat-group-key={groupKey}
        data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
        data-chat-paging-anchor={grouped && !open || undefined}
 -      data-step-process data-group-expanded-mode={!grouped || undefined}>
 +      data-step-process data-group-expanded-mode={!grouped || undefined}
 +      data-resident-active={residentActive || undefined}
-+      data-resident-group-hidden={(residentOuterCollapsed || groupEntryHidden) || undefined}
-+      data-resident-entry-hidden={groupEntryHidden || undefined}>
++      data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
++      data-resident-entry-hidden={entryHidden || undefined}
++      data-internal-round={props.internalRound?.id}
++      data-internal-round-turn={props.internalRound?.turn}
++      data-internal-round-index={props.internalRound?.index}
++      data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}>
        <div ref={headerRef}>
          <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
            usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 --- a/src/client/chat/ChatNodeSeat.tsx	2026-12-14 21:24:01.679362191 +0800
-+++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 01:17:34.977268126 +0800
-@@ -8,10 +8,12 @@
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 03:29:49.330260072 +0800
+@@ -8,10 +8,15 @@
  import type { ChatNodeStore } from '../contract/snapshot.ts'
  import { isAtOrOutside } from '../contract/group-tree.ts'
  import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 -import { turnProcessOpen } from '../stores.ts'
-+import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
-+import { isResidentDegradedSource, residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
++import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
++import {
++  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++} from '../resident/resident-turn.ts'
++import { collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { stepRunsGrouped } from './step-process.ts'
  import css from './ChatView.module.css'
@@ -222,7 +408,16 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
  
  interface ChatNodeSeatProps extends ChatNodeOwnerProps {
    readonly nodeKey: string
-@@ -38,6 +40,10 @@
+@@ -27,6 +32,8 @@
+   readonly useChatNodeBottom: ChatFlowSlotProps['useChatNodeBottom']
+   readonly deferCollapse: boolean
+   readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
++  /** Internal round owning this row, when the turn uses round presentation. */
++  readonly internalRound?: InternalRoundRef | undefined
+ }
+ 
+ type RoutedChatNodeOwner = {
+@@ -38,6 +45,10 @@
    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.data : undefined
  }
  
@@ -233,16 +428,16 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
  function turnOf(node: ChatNode | undefined): number | undefined {
    const location = node?.location
    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
-@@ -49,7 +55,7 @@
+@@ -49,7 +60,7 @@
   * only seats whose visibility actually changes.
   */
  export const ChatNodeSeat = memo(function ChatNodeSeat({
 -  nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
-+  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation,
++  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation, internalRound,
    cwd, openFile, inspectCall, inspectRequest, forkAt,
    loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
  }: ChatNodeSeatProps) {
-@@ -59,12 +65,44 @@
+@@ -59,12 +70,51 @@
    const turn = turnOf(routedNode)
    const processPresentation = useChatNodeProcess(nodeKey)
    const processSpec = processPresentation?.spec
@@ -251,11 +446,18 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
 +  const residentQualified = residentData?.report !== null && residentData?.report !== undefined
 +  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
++  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
 +  const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
++  const outerDefaultOpen = !outerEligible
 +  const outerStoredOpen = useStore(state => residentActive && turn !== undefined && outerKey !== 0
-+    ? residentOuterOpen(state, turn, outerKey, false) : false)
++    ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
 +  const outerOpen = outerKey === 0 ? true : outerStoredOpen
-+  const outerCollapsed = residentActive && outerEligible && outerKey !== 0 && !outerOpen
++  const outerCollapsed = residentActive && outerFoldable && !outerOpen
++  const roundMode = residentActive && internalRound !== undefined
++  const roundIndex = internalRound?.index
++  const roundOpen = useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
++    ? residentRoundOpen(state, turn, roundIndex, true) : true)
++  const roundCollapsed = roundMode && roundOpen === false
 +  const routedLocation = routedNode?.location
 +  const candidateStep = routedNode?.kind === 'resident-entry'
 +    ? (routedNode.data as { step?: number }).step
@@ -271,7 +473,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  const entryStoredOpen = useStore(state => residentActive && turn !== undefined && residentEntry !== undefined
 +    ? residentEntryOpen(state, turn, residentEntry.step, entryDefaultOpen) : true)
 +  const entryOpen = residentEntry === undefined ? true : entryStoredOpen
-+  const entryCollapsed = residentActive && residentEntry !== undefined && residentEntry.settled && !entryOpen
++  const entryCollapsed = roundMode ? false : residentActive && residentEntry !== undefined && residentEntry.settled && !entryOpen
    const storedOpen = useStore(state => processSpec !== undefined
      && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
 -  const liveProcess = processPresentation !== undefined && !processPresentation.turnClosed
@@ -290,7 +492,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const setOpen = useCallback((open: boolean) => {
      if (processSpec !== undefined && !alwaysOpen) {
        actions.setTurnProcessOpen(processSpec.turn, processSpec.answerStep ?? 0, open)
-@@ -83,21 +121,21 @@
+@@ -83,21 +133,21 @@
      && routedNode?.kind === 'assistant-step'
      && groupPart !== 'reasoning'
      && hasAssistantReplyContent(routedNode.data.blocks)
@@ -315,7 +517,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      && (liveProcess || processMember || ownsDisclosure)
    const turnProcess = useMemo(() => processSpec === undefined
      ? undefined
-@@ -113,14 +151,55 @@
+@@ -113,14 +163,54 @@
      foldable, interleavedInput, keepReplies, processOpen, processSpec,
      processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
    ])
@@ -337,24 +539,20 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart)
 +  let residentHidden = false
 +  if (residentActive) {
-+    if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
-+      if (residentKind === 'resident-entry') {
-+        residentHidden = residentData?.resident !== true || outerCollapsed || inFinalStep
-+      } else {
-+        residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
-+      }
++    if (residentKind === 'resident-process') {
++      residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
++    } else if (residentKind === 'resident-entry') {
++      residentHidden = true
 +    } else if (humanVisible || errorVisible || degradedVisible) {
 +      residentHidden = false
 +    } else if (finalReplyVisible) {
 +      residentHidden = false
 +    } else if (inFinalStep) {
-+      residentHidden = outerCollapsed
-+    } else if (residentEntry !== undefined) {
-+      residentHidden = outerCollapsed || entryCollapsed
++      residentHidden = outerCollapsed || roundCollapsed
 +    } else if (residentKind === 'turn-process') {
 +      residentHidden = true
 +    } else {
-+      residentHidden = outerCollapsed
++      residentHidden = outerCollapsed || roundCollapsed
 +    }
 +  } else if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
 +    residentHidden = true
@@ -364,11 +562,14 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  // for the level already open and keeps the matched node in the DOM.
 +  const revealResident = useCallback(() => {
 +    if (outerCollapsed) setResidentOuter(true)
-+    if (residentEntry !== undefined && residentEntry.settled && entryCollapsed) {
++    if (roundCollapsed && turn !== undefined && roundIndex !== undefined) {
++      actions.setResidentRoundOpen(turn, roundIndex, true)
++    }
++    if (!roundMode && residentEntry !== undefined && residentEntry.settled && entryCollapsed) {
 +      setResidentEntry(residentEntry.step, true)
 +    }
 +    if (!residentActive && processMember) setOpen(true)
-+  }, [outerCollapsed, setResidentOuter, setOpen, residentEntry, setResidentEntry, entryCollapsed, residentActive, processMember])
++  }, [outerCollapsed, setResidentOuter, roundCollapsed, turn, roundIndex, actions, setOpen, roundMode, residentEntry, setResidentEntry, entryCollapsed, residentActive, processMember])
 +  const revealProcess = revealResident
    const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
 -  const wrapperRef = useGroupAction(processHidden, revealProcess)
@@ -377,7 +578,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const [disclosureReset] = useState(() => createSnapshotStore(0))
    const turnData = turnDataOf(routedNode)
    const hookContext = useMemo<ChatNodeHookContext>(
-@@ -137,6 +216,43 @@
+@@ -137,6 +227,50 @@
      : false
    const stepRunsGroupedHere = usePresentation(policy =>
      stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
@@ -418,10 +619,17 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +      }
 +      : entry)
 +  }, [residentData, stepSource, candidateStep])
++  // Only the outer control consumes the internal round count; derive it once for
++  // that seat from the same trigger inputs ChatFlow uses for round headers.
++  const roundCount = useMemo(() => {
++    if (!residentActive || residentData === undefined || routedNode?.kind !== 'resident-process') return undefined
++    const triggers = collectTriggerNodes(nodeStore).get(residentData.turn) ?? []
++    return deriveInternalRounds(residentData, triggers).length
++  }, [residentActive, residentData, routedNode?.kind, nodeStore])
    const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
      ? null
      : {
-@@ -149,9 +265,29 @@
+@@ -149,11 +283,34 @@
        loadImage,
        turnProcess,
        stepRunsGrouped: stepRunsGroupedHere,
@@ -434,9 +642,10 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +          outerEligible,
 +          reportKey: outerKey,
 +          outerOpen,
-+          outerFoldable: outerEligible && residentData.entries.some(entry => !entry.isFinalReport),
++          outerFoldable,
 +          outerCollapsed,
 +          entries: displayEntries,
++          ...(roundCount === undefined ? {} : { roundCount }),
 +          finalStep,
 +          turnData: residentData,
 +          entryOpen: (_step: number) => entryOpen,
@@ -448,20 +657,26 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
 -    loadImage, turnProcess, stepRunsGroupedHere,
 +    loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-+    outerEligible, outerKey, displayEntries, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
++    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
    ])
    if (routedNode === undefined || owner === null) return null
++  // Rounds replace the synthetic per-step entry headers.
++  if (routedNode.kind === 'resident-entry') return null
    // Runtime dispatch owns the correlation: every Node's discriminant is the
-@@ -162,7 +298,7 @@
+   // keyed-slot entry passed alongside that same Node. TypeScript does not
+   // distribute an object containing a union into a union of objects itself.
+@@ -162,7 +319,9 @@
    return (
      <div
        ref={wrapperRef}
 -      className={css.flowItem}
-+      className={residentActive && residentEntry !== undefined && !degradedVisible ? `${css.flowItem} ${residentCss.member}` : css.flowItem}
++      className={roundMode && !humanVisible && !finalReplyVisible && !errorVisible && !degradedVisible && routedNode.kind !== 'resident-process'
++        ? `${css.flowItem} ${residentCss.roundMember}`
++        : residentActive && residentEntry !== undefined && !degradedVisible ? `${css.flowItem} ${residentCss.member}` : css.flowItem}
        data-chat-anchor-key={flowKey}
        data-chat-flow-key={flowKey}
        data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
-@@ -172,6 +308,10 @@
+@@ -172,6 +331,14 @@
        data-chat-turn={turn}
        data-turn-process-member={processMember || undefined}
        data-turn-process-hidden={processHidden || undefined}
@@ -469,9 +684,172 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +      data-resident-hidden={residentHiddenFinal || undefined}
 +      data-resident-member={residentActive && residentEntry !== undefined ? `${residentData.turn}:${residentEntry.step}` : undefined}
 +      data-resident-final-step={inFinalStep || undefined}
++      data-internal-round={roundMode ? internalRound?.id : undefined}
++      data-internal-round-turn={roundMode ? internalRound?.turn : undefined}
++      data-internal-round-index={roundMode ? internalRound?.index : undefined}
++      data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}
      >
        {renderSlot('conversation.chat.node', routedOwner, {
          entryKey: routedNode.kind,
+diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRoundViews.tsx
+--- a/src/client/chat/InternalRoundViews.tsx	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/InternalRoundViews.tsx	2026-12-16 02:42:20.622172509 +0800
+@@ -0,0 +1,155 @@
++/** Renderers for internal-round headers and ended-round summaries. */
++import { memo, useCallback } from 'react'
++import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
++import type { ChatFlowSlotProps } from '../contract/slots.ts'
++import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
++import {
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++} from '../resident/resident-turn.ts'
++import type { InternalRoundData } from './internal-rounds.ts'
++import { sourceLabel } from './ResidentViews.tsx'
++import css from './Resident.module.css'
++
++export interface InternalRoundRowProps {
++  readonly role: 'header' | 'footer'
++  readonly round: InternalRoundData
++  readonly anchorKey: string
++  readonly useChatNodeProcess: ChatFlowSlotProps['useChatNodeProcess']
++  readonly usePresentation: ChatFlowSlotProps['usePresentation']
++  readonly useStore: ChatFlowSlotProps['useStore']
++  readonly actions: ChatFlowSlotProps['actions']
++  readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
++  readonly t: ChatFlowSlotProps['t']
++}
++
++function formatClock(time: number): string {
++  if (!Number.isFinite(time) || time <= 0) return ''
++  const date = new Date(time)
++  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
++}
++
++function countParts(round: InternalRoundData, t: ChatFlowSlotProps['t']): string[] {
++  const parts: string[] = []
++  if (round.thoughtCount > 0) {
++    parts.push(round.thoughtCount === 1
++      ? t('resident.round.thoughtOne')
++      : t('resident.round.thoughts', { count: round.thoughtCount }))
++  }
++  if (round.toolCallCount > 0) {
++    parts.push(round.toolCallCount === 1
++      ? t('resident.round.commandOne')
++      : t('resident.round.commands', { count: round.toolCallCount }))
++  }
++  return parts
++}
++
++function phaseKey(phase: InternalRoundData['phase']): string {
++  return `resident.round.status.${phase}`
++}
++
++/**
++ * One internal round's header or ended-round summary row. The header toggles
++ * the round's own disclosure; both rows follow the turn's outer visibility
++ * and reveal the outer fold (and round) on browser-find (beforematch).
++ */
++export const InternalRoundRow = memo(function InternalRoundRow({
++  role, round, anchorKey, useChatNodeProcess, usePresentation, useStore, actions, useGroupAction, t,
++}: InternalRoundRowProps) {
++  const presentation = useChatNodeProcess(anchorKey)
++  const residentMode = usePresentation(policy => policy.residentProcess)
++  const data = presentation?.resident
++  const active = data !== undefined && data.hasProcess && residentPresentationActive(data, residentMode)
++  const eligible = data !== undefined && residentOuterEligible(data)
++  const foldable = data !== undefined && residentOuterFoldable(data)
++  const outerKey = data !== undefined ? residentOuterKey(data, eligible) : 0
++  const defaultOpen = !eligible
++  const storedOpen = useStore(state => active && data !== undefined && outerKey !== 0
++    ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
++  const open = outerKey === 0 ? true : storedOpen
++  const collapsed = active && foldable && !open
++  const roundOpen = useStore(state => active && data !== undefined
++    ? residentRoundOpen(state, data.turn, round.index, true) : true)
++  const roundCollapsed = active && !roundOpen
++  const reveal = useCallback(() => {
++    if (data === undefined) return
++    if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true)
++    if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true)
++  }, [actions, data, outerKey, roundCollapsed, round.index])
++  const hidden = role === 'footer' ? (collapsed || roundCollapsed) : collapsed
++  const ref = useGroupAction(hidden, reveal)
++  if (!active || data === undefined || (role === 'footer' && !round.ended)) return null
++  const parts = countParts(round, t)
++  const steps = round.steps.join(',')
++  if (role === 'header') {
++    const toggleRound = (): void => { actions.setResidentRoundOpen(data.turn, round.index, !roundOpen) }
++    return (
++      <div
++        ref={ref}
++        className={css.roundHeader}
++        data-internal-round-header="true"
++        data-internal-round={round.id}
++        data-internal-round-turn={round.turn}
++        data-internal-round-index={round.index}
++        data-internal-round-steps={steps}
++        data-internal-round-source={round.triggerKind}
++        data-internal-round-status={round.phase}
++        data-internal-round-open={roundOpen ? 'true' : 'false'}
++        data-internal-round-last-text={round.lastText ?? ''}
++        data-chat-anchor-key={`round:${round.turn}:${round.index}:header`}
++        data-chat-flow-kind="internal-round-header"
++        data-chat-turn={round.turn}
++      >
++        <button
++          type="button"
++          className={css.roundToggle}
++          aria-expanded={roundOpen}
++          onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
++        >
++          <span className={css.roundChevron} aria-hidden="true"><IconChevronDownOutlineRegular size={12} /></span>
++          <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
++          <span className={css.roundSource} data-internal-round-source-label>{sourceLabel(t, round.triggerKind)}</span>
++          {round.triggerSummary !== undefined && round.triggerSummary !== '' && (
++            <span className={css.roundDetail}>{round.triggerSummary}</span>
++          )}
++          {round.lastText !== undefined && round.lastText !== '' && (
++            <span className={css.roundLastText} data-internal-round-last-text>{round.lastText}</span>
++          )}
++          <span className={css.roundMeta}>
++            {parts.length > 0 ? parts.join(t('message.stepProcess.comma')) : t('resident.round.noWork')}
++          </span>
++          {round.triggerTime > 0 && <span className={css.roundTime}>{formatClock(round.triggerTime)}</span>}
++          <span className={css.roundStatus} data-status={round.phase}>{t(phaseKey(round.phase))}</span>
++        </button>
++      </div>
++    )
++  }
++  return (
++    <div
++      ref={ref}
++      className={css.roundFooter}
++      data-internal-round-footer="true"
++      data-internal-round={round.id}
++      data-internal-round-turn={round.turn}
++      data-internal-round-index={round.index}
++      data-internal-round-steps={steps}
++      data-internal-round-status={round.phase}
++      data-internal-round-open={roundOpen ? 'true' : 'false'}
++      data-chat-anchor-key={`round:${round.turn}:${round.index}:footer`}
++      data-chat-flow-kind="internal-round-footer"
++      data-chat-turn={round.turn}
++    >
++      <span className={css.roundFooterTitle}>{t('resident.round.footer', { index: round.index })}</span>
++      {parts.length > 0 && <span className={css.roundFooterMeta}>{parts.join(t('message.stepProcess.comma'))}</span>}
++      {round.lastText !== undefined && round.lastText !== '' && (
++        <span className={css.roundFooterText} data-internal-round-footer-text>{round.lastText}</span>
++      )}
++      <span className={css.roundFooterNote} data-status={round.phase}>
++        {round.phase === 'waiting'
++          ? t('resident.round.waitingNote')
++          : round.phase === 'interrupted'
++            ? t('resident.round.interruptedNote')
++            : t('resident.round.doneNote')}
++      </span>
++    </div>
++  )
++})
 diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
 --- a/src/client/chat/MessageItem.tsx	2026-12-14 21:24:01.701362736 +0800
 +++ b/src/client/chat/MessageItem.tsx	2026-12-15 23:07:37.840263868 +0800
@@ -496,8 +874,8 @@ diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
        content={data.content}
 diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.module.css
 --- a/src/client/chat/Resident.module.css	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/Resident.module.css	2026-12-15 23:58:48.319864487 +0800
-@@ -0,0 +1,239 @@
++++ b/src/client/chat/Resident.module.css	2026-12-16 02:42:29.215383311 +0800
+@@ -0,0 +1,453 @@
 +.member {
 +  box-sizing: border-box;
 +  padding-left: 16px;
@@ -737,10 +1115,224 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  overflow-wrap: anywhere;
 +  color: var(--dsw-alias-label-secondary, inherit);
 +}
++
++.roundMember,
++.roundNested {
++  box-sizing: border-box;
++  padding-left: 14px;
++  margin-left: 2px;
++  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++}
++
++.roundNested {
++  min-width: 0;
++}
++
++.roundHeader {
++  --round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
++  --round-ink: var(--dsw-alias-label-primary, inherit);
++  --round-mute: var(--dsw-alias-label-secondary, var(--round-ink));
++  --round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));
++  --round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
++  --round-step: var(--dsh-claude-duration-step, 160ms);
++  --round-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
++  box-sizing: border-box;
++  display: flex;
++  min-width: 0;
++  margin-top: 6px;
++  font: inherit;
++  font-size: var(--dsh-content-font-size-secondary, 13px);
++  line-height: 20px;
++  color: var(--round-mute);
++  text-align: left;
++}
++
++.roundToggle {
++  box-sizing: border-box;
++  display: flex;
++  flex: 1 1 auto;
++  align-items: center;
++  gap: 8px;
++  min-width: 0;
++  padding: 6px 8px 4px;
++  border: 0;
++  border-radius: 7px;
++  background: none;
++  color: inherit;
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++  transition:
++    background-color var(--round-step) var(--round-ease),
++    color var(--round-step) var(--round-ease);
++}
++
++.roundToggle:hover {
++  background: var(--round-chip);
++  color: var(--round-ink);
++}
++
++.roundToggle:focus-visible {
++  outline: 2px solid var(--round-accent);
++  outline-offset: 1px;
++}
++
++.roundChevron {
++  flex: none;
++  display: inline-flex;
++  align-items: center;
++  color: var(--round-faint);
++  transition: transform var(--round-step) var(--round-ease);
++}
++
++.roundToggle[aria-expanded="false"] .roundChevron {
++  transform: rotate(-90deg);
++}
++
++.roundTitle {
++  flex: none;
++  font-weight: 600;
++  color: var(--round-ink);
++}
++
++.roundSource {
++  flex: none;
++  padding: 0 6px;
++  border-radius: 5px;
++  background: var(--round-chip);
++  color: var(--round-mute);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++}
++
++.roundDetail {
++  flex: 0 1 auto;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: var(--round-faint);
++}
++
++.roundLastText {
++  flex: 1 1 auto;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: var(--round-mute);
++}
++
++.roundMeta {
++  flex: none;
++  margin-left: auto;
++  color: var(--round-faint);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  font-variant-numeric: tabular-nums;
++}
++
++.roundTime {
++  flex: none;
++  color: var(--round-faint);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  font-variant-numeric: tabular-nums;
++}
++
++.roundStatus {
++  flex: none;
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  color: var(--round-faint);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++}
++
++.roundStatus[data-status="running"],
++.roundStatus[data-status="waiting"] {
++  color: var(--round-mute);
++}
++
++.roundStatus[data-status="running"]::before,
++.roundStatus[data-status="waiting"]::before {
++  content: "";
++  width: 5px;
++  height: 5px;
++  border-radius: 50%;
++  background: currentColor;
++}
++
++.roundStatus[data-status="running"]::before {
++  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
++}
++
++.roundStatus[data-status="interrupted"] {
++  color: var(--dsw-alias-state-error-primary, var(--round-mute));
++}
++
++.roundFooter {
++  box-sizing: border-box;
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 6px 10px;
++  padding: 4px 8px 6px 14px;
++  margin-left: 2px;
++  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
++  font: inherit;
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  line-height: 20px;
++}
++
++.roundFooterTitle {
++  font-weight: 500;
++  color: var(--dsw-alias-label-secondary, inherit);
++}
++
++.roundFooterMeta {
++  font-variant-numeric: tabular-nums;
++}
++
++.roundFooterText {
++  flex: 1 1 auto;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: var(--dsw-alias-label-secondary, inherit);
++}
++
++.roundFooterNote[data-status="waiting"] {
++  color: var(--dsw-alias-label-secondary, inherit);
++}
++
++@media (max-width: 767px) {
++  .roundDetail {
++    display: none;
++  }
++
++  .roundMeta {
++    margin-left: 0;
++  }
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .roundStatus[data-status="running"]::before,
++:global(body[data-dsh-claude-motion="reduced"]) .roundHeader,
++:global(body[data-dsh-claude-motion="reduced"]) .roundToggle,
++:global(body[data-dsh-claude-motion="reduced"]) .roundChevron,
++:global(body[data-dsh-claude-motion="reduced"]) .roundFooter {
++  transition: none !important;
++  animation: none !important;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .roundStatus[data-status="running"]::before {
++    animation: none !important;
++  }
++}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-15 23:58:36.042558871 +0800
-@@ -0,0 +1,156 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-16 03:29:49.331260097 +0800
+@@ -0,0 +1,167 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
 +import { memo } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -752,14 +1344,19 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  'runtime-context': 'resident.source.system',
 +  'subagent-settled': 'resident.source.subagent',
 +  'agent-message': 'resident.source.agent',
++  'team-message': 'resident.source.agent',
 +  'tool-jobs': 'resident.source.job',
 +  watcher: 'resident.source.watcher',
 +  'turn-resident-watcher': 'resident.source.watcher',
 +  sentinel: 'resident.source.sentinel',
 +  schedule: 'resident.source.schedule',
++  webhook: 'resident.source.watcher',
++  'cordis-host-runner': 'resident.source.other',
++  goal: 'resident.source.other',
 +  'turn-resident-final-report': 'resident.source.finalReport',
 +  'turn-resident-report-revision': 'resident.source.revision',
 +  'turn-resident-degraded': 'resident.source.degraded',
++  unknown: 'resident.round.source.unknown',
 +}
 +
 +const STATUS_KEYS: Record<string, string> = {
@@ -776,7 +1373,7 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  return `${hh}:${mm}`
 +}
 +
-+function sourceLabel(t: any, kind: string): string {
++export function sourceLabel(t: any, kind: string): string {
 +  const key = SOURCE_KEYS[kind]
 +  return key === undefined ? t('resident.source.other') : t(key)
 +}
@@ -792,8 +1389,9 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
 +  const { node, resident, t } = props
 +  if (resident === undefined || resident.active !== true) return null
++  if (resident.turnData?.hasProcess === false) return null
 +  const open = resident.outerOpen
-+  const count = resident.entries.filter((entry: ResidentEntryData) => !entry.isFinalReport).length
++  const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
 +  const label = resident.outerCollapsed
 +    ? t('resident.process.collapsed')
 +    : t('resident.process.expanded')
@@ -806,6 +1404,9 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +      data-resident-process-open={open ? 'true' : 'false'}
 +      data-resident-qualified={resident.qualified ? 'true' : 'false'}
 +      data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
++      data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
++      data-resident-outer-key={resident.reportKey}
++      data-resident-round-count={roundCount}
 +      data-resident-final-step={resident.finalStep ?? undefined}
 +      aria-expanded={resident.outerFoldable ? open : true}
 +      disabled={!resident.outerFoldable}
@@ -816,9 +1417,11 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +    >
 +      <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
 +      <span className={css.processLabel}>{label}</span>
-+      <span className={css.count}>
-+        {count === 1 ? t('resident.process.countOne') : t('resident.process.count', { count })}
-+      </span>
++      {roundCount > 1 && (
++        <span className={css.count} data-resident-round-count-label>
++          {t('resident.process.rounds', { count: roundCount })}
++        </span>
++      )}
 +    </button>
 +  )
 +})
@@ -919,6 +1522,293 @@ diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTrigge
    const details = turnTriggerDetails(node.data)
    const TriggerIcon = TRIGGER_ICONS[details.icon]
    if (details.compact) return (
+diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds.ts
+--- a/src/client/chat/internal-rounds.ts	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/internal-rounds.ts	2026-12-16 02:41:50.367430324 +0800
+@@ -0,0 +1,283 @@
++/**
++ * Internal-round projection for the two-level process presentation.
++ *
++ * A turn's process content is grouped by triggering input: a new human input
++ * or an external event (subagent, background job, watcher, sentinel, schedule,
++ * …) starts a new internal round; tool results and continuation steps stay in
++ * the current round. Native thinking disclosures and tool rows remain the
++ * content of each round.
++ */
++import type { ChatNode } from '../contract/chat-nodes.ts'
++import type { ChatNodeStore } from '../contract/snapshot.ts'
++import type { ResidentEntryData, ResidentTurnData } from '../resident/resident-turn.ts'
++
++export interface InternalRoundTrigger {
++  readonly kind: string
++  readonly summary?: string
++  readonly time: number
++  readonly seq: number
++  readonly step?: number
++}
++
++export type RoundTriggerIndex = ReadonlyMap<number, readonly InternalRoundTrigger[]>
++
++export type InternalRoundPhase = 'running' | 'waiting' | 'completed' | 'interrupted'
++
++export interface InternalRoundData {
++  readonly id: string
++  readonly turn: number
++  readonly index: number
++  readonly triggerKind: string
++  readonly triggerSummary?: string
++  readonly triggerTime: number
++  readonly triggerSeq: number
++  /** First line of the round's last visible response text (round-end summary). */
++  readonly lastText?: string
++  readonly firstStep: number
++  readonly lastStep: number
++  readonly steps: readonly number[]
++  readonly entryCount: number
++  readonly thoughtCount: number
++  readonly toolCallCount: number
++  readonly phase: InternalRoundPhase
++  readonly live: boolean
++  readonly ended: boolean
++}
++
++/** Minimal round identity handed to each flow row for data attributes. */
++export interface InternalRoundRef {
++  readonly id: string
++  readonly turn: number
++  readonly index: number
++}
++
++/** Context injections that belong to the current round rather than starting one. */
++const INJECTED_CONTEXT_KINDS = new Set([
++  'runtime-context', 'system', 'agent-instructions', 'skill-catalog', 'time-context',
++  'dsh-mnemon', 'session-reference', 'plan-mode', 'compact-checkpoint', 'spine-checkpoint',
++  'turn-resident-degraded',
++  'system-prompt', 'developer', 'context',
++])
++
++/** Whether a message source kind starts a new internal round. */
++export function isTriggerSourceKind(kind: string | undefined): boolean {
++  if (kind === undefined || kind === '' || kind === 'unknown') return false
++  if (INJECTED_CONTEXT_KINDS.has(kind)) return false
++  return true
++}
++
++function record(value: unknown): Record<string, unknown> {
++  return typeof value === 'object' && value !== null && !Array.isArray(value)
++    ? value as Record<string, unknown>
++    : {}
++}
++
++function textOfContent(content: unknown): string {
++  if (!Array.isArray(content)) return ''
++  const parts: string[] = []
++  for (const block of content) {
++    if (typeof block !== 'object' || block === null) continue
++    const item = block as { type?: unknown; text?: unknown }
++    if (item.type === 'text' && typeof item.text === 'string') parts.push(item.text)
++  }
++  return parts.join(' ').trim()
++}
++
++function firstLine(text: string, max = 96): string {
++  const line = text.split('\n').map(part => part.trim()).find(part => part !== '') ?? ''
++  return line.length > max ? `${line.slice(0, max)}…` : line
++}
++
++function triggerSummary(source: Record<string, unknown>, content: unknown, kind: string): string | undefined {
++  for (const key of ['watchName', 'summary', 'name']) {
++    if (typeof source[key] === 'string' && source[key] !== '') return String(source[key]).slice(0, 96)
++  }
++  const trigger = record(source.trigger)
++  if (typeof trigger.detail === 'string' && trigger.detail !== '') return trigger.detail.slice(0, 96)
++  if (kind === 'user') return undefined
++  const text = firstLine(textOfContent(content))
++  return text === '' ? undefined : text
++}
++
++function triggerNodeOf(raw: ChatNode): InternalRoundTrigger | undefined {
++  if (raw.kind !== 'user' && raw.kind !== 'steering' && raw.kind !== 'context' && raw.kind !== 'turn-trigger') {
++    return undefined
++  }
++  const data = raw.data as Record<string, unknown>
++  const source = record(data.source)
++  const human = raw.kind === 'user' || raw.kind === 'steering'
++  const kind = human ? 'user' : (typeof source.kind === 'string' ? source.kind : '')
++  if (!isTriggerSourceKind(kind)) return undefined
++  const location = raw.location
++  const turn = location.kind === 'step' || location.kind === 'turn' ? location.turn.turn : undefined
++  if (turn === undefined) return undefined
++  const step = location.kind === 'step' ? location.step.step : undefined
++  const seq = typeof data.seq === 'number' ? data.seq : raw.anchorSeq
++  const time = typeof data.time === 'number' ? data.time : 0
++  const summary = triggerSummary(source, data.content, kind)
++  return {
++    kind, ...(summary === undefined ? {} : { summary }), time, seq,
++    ...(step === undefined ? {} : { step }),
++  }
++}
++
++/**
++ * Collect trigger inputs from every materialized Chat node, grouped by turn.
++ * @param nodeStore - current Chat node store.
++ * @returns trigger inputs ordered by node sequence per turn.
++ */
++export function collectTriggerNodes(nodeStore: ChatNodeStore): Map<number, InternalRoundTrigger[]> {
++  const turns = new Map<number, InternalRoundTrigger[]>()
++  for (const raw of nodeStore.values()) {
++    const trigger = triggerNodeOf(raw as ChatNode)
++    if (trigger === undefined) continue
++    const location = raw.location
++    const turn = location.kind === 'step' || location.kind === 'turn' ? location.turn.turn : undefined
++    if (turn === undefined) continue
++    let list = turns.get(turn)
++    if (list === undefined) {
++      list = []
++      turns.set(turn, list)
++    }
++    list.push(trigger)
++  }
++  for (const list of turns.values()) list.sort((a, b) => a.seq - b.seq || (a.step ?? 0) - (b.step ?? 0))
++  return turns
++}
++
++function ledgerTrigger(entry: ResidentEntryData): InternalRoundTrigger | undefined {
++  if (!isTriggerSourceKind(entry.sourceKind)) return undefined
++  return {
++    kind: entry.sourceKind,
++    ...(entry.sourceSummary === undefined ? {} : { summary: entry.sourceSummary }),
++    time: entry.time,
++    seq: entry.assistantSeq || entry.firstSeq,
++    step: entry.step,
++  }
++}
++
++/**
++ * Derive one turn's internal rounds from its process entries and trigger inputs.
++ * @param data - resident-turn projection for one turn.
++ * @param triggers - trigger inputs for this turn (from collectTriggerNodes).
++ * @returns ordered internal rounds.
++ */
++export function deriveInternalRounds(
++  data: ResidentTurnData,
++  triggers: readonly InternalRoundTrigger[],
++): InternalRoundData[] {
++  // Final report / final answer steps contribute their reasoning and tool
++  // content to the last round; only their response row stays outside.
++  const entries = data.entries
++  if (entries.length === 0) return []
++  const byStep = new Map<number, InternalRoundTrigger>()
++  const unbound: InternalRoundTrigger[] = []
++  for (const trigger of triggers) {
++    if (trigger.step === undefined) unbound.push(trigger)
++    else if (!byStep.has(trigger.step)) byStep.set(trigger.step, trigger)
++  }
++  let lastSeq = Number.NEGATIVE_INFINITY
++  interface Draft {
++    triggerKind: string
++    triggerSummary?: string
++    triggerTime: number
++    triggerSeq: number
++    firstStep: number
++    lastStep: number
++    steps: number[]
++    entries: ResidentEntryData[]
++  }
++  const drafts: Draft[] = []
++  for (const entry of entries) {
++    let trigger = byStep.get(entry.step)
++    if (trigger === undefined) {
++      const index = unbound.findIndex(candidate => candidate.seq > lastSeq && candidate.seq <= entry.firstSeq)
++      if (index >= 0) trigger = unbound.splice(index, 1)[0]
++    }
++    lastSeq = Math.max(lastSeq, entry.firstSeq)
++    const current = drafts.at(-1)
++    const ledger = ledgerTrigger(entry)
++    const startsNew = current === undefined
++      || (trigger !== undefined && trigger.seq !== current.triggerSeq)
++      || (trigger === undefined && ledger !== undefined && ledger.kind !== current.triggerKind)
++    if (startsNew) {
++      const chosen = trigger ?? ledger
++      drafts.push({
++        triggerKind: chosen?.kind ?? 'unknown',
++        ...(chosen?.summary === undefined ? {} : { triggerSummary: chosen.summary }),
++        triggerTime: chosen?.time ?? entry.time,
++        triggerSeq: chosen?.seq ?? (entry.assistantSeq || entry.firstSeq),
++        firstStep: entry.step,
++        lastStep: entry.step,
++        steps: [entry.step],
++        entries: [entry],
++      })
++    } else {
++      current.lastStep = entry.step
++      current.steps.push(entry.step)
++      current.entries.push(entry)
++    }
++  }
++  return drafts.map((draft, index) => {
++    const last = index === drafts.length - 1
++    const liveEntries = draft.entries.filter(entry => entry.status === 'running' || entry.live)
++    const interrupted = draft.entries.some(entry => entry.status === 'interrupted')
++    const allSettled = liveEntries.length === 0
++    const ended = !last || data.turnClosed || (data.resident && allSettled)
++    const textEntries = draft.entries.filter(entry => entry.textPreview !== '')
++    const lastTextEntry = [...textEntries].reverse().find(entry => !entry.isFinalReport) ?? textEntries.at(-1)
++    const phase: InternalRoundPhase = interrupted
++      ? 'interrupted'
++      : !ended
++        ? 'running'
++        : data.resident && last && !data.turnClosed
++          ? 'waiting'
++          : 'completed'
++    return {
++      id: `${data.turn}:${index + 1}`,
++      turn: data.turn,
++      index: index + 1,
++      triggerKind: draft.triggerKind,
++      ...(draft.triggerSummary === undefined ? {} : { triggerSummary: draft.triggerSummary }),
++      triggerTime: draft.triggerTime,
++      triggerSeq: draft.triggerSeq,
++      ...(lastTextEntry === undefined ? {} : { lastText: lastTextEntry.textPreview }),
++      firstStep: draft.firstStep,
++      lastStep: draft.lastStep,
++      steps: draft.steps,
++      entryCount: draft.entries.length,
++      thoughtCount: draft.entries.filter(entry => entry.hasReasoning).length,
++      toolCallCount: draft.entries.reduce((sum, entry) => sum + entry.toolCallCount, 0),
++      phase,
++      live: !allSettled,
++      ended,
++    }
++  })
++}
++
++/** Find the internal round containing one Step. */
++export function roundForStep(rounds: readonly InternalRoundData[], step: number | undefined): InternalRoundData | undefined {
++  return step === undefined ? undefined : rounds.find(round => step >= round.firstStep && step <= round.lastStep)
++}
++
++/** Resolve a flow entry's anchor node key (groups encode their first member key). */
++export function flowEntryAnchorKey(entry: { readonly kind: string; readonly key: string }): string | undefined {
++  if (entry.kind !== 'group') return entry.key
++  try {
++    const parsed: unknown = JSON.parse(entry.key)
++    if (Array.isArray(parsed) && parsed[0] === 'process' && typeof parsed[1] === 'string') return parsed[1]
++  } catch { /* fall through */ }
++  return undefined
++}
++
++/** Resolve a flow entry's owning step from its anchor node. */
++export function flowEntryStep(nodeStore: ChatNodeStore, entry: { readonly kind: string; readonly key: string }): number | undefined {
++  const key = flowEntryAnchorKey(entry)
++  if (key === undefined) return undefined
++  const node = nodeStore.get(key) as ChatNode | undefined
++  if (node === undefined) return undefined
++  const location = node.location
++  if (location.kind === 'step') return location.step.step
++  if (node.kind === 'assistant-step') return node.data.step
++  return undefined
++}
 diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/register-node-renderers.ts
 --- a/src/client/chat/register-node-renderers.ts	2026-12-14 21:24:01.490357508 +0800
 +++ b/src/client/chat/register-node-renderers.ts	2026-12-15 21:15:21.198695498 +0800
@@ -942,7 +1832,7 @@ diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/registe
  }
 diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
 --- a/src/client/contract/slots.ts	2026-12-14 21:24:01.527358425 +0800
-+++ b/src/client/contract/slots.ts	2026-12-15 21:43:10.262485387 +0800
++++ b/src/client/contract/slots.ts	2026-12-16 03:29:49.330260072 +0800
 @@ -32,6 +32,8 @@
    ChatNodeProcessSource, ChatNodeSource, ChatSnapshot, ChatTurnProcessPresentation,
  } from './snapshot.ts'
@@ -961,7 +1851,7 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
    /**
     * Whether this Node's Turn shows its step runs behind group headers.
     * Process-level rows beside them match the header type size when true and the step-row size otherwise.
-@@ -288,6 +292,25 @@
+@@ -288,6 +292,27 @@
    readonly facts: Readonly<Partial<UserTextFacts>>
  }
  
@@ -977,6 +1867,8 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
 +  readonly outerFoldable: boolean
 +  readonly outerCollapsed: boolean
 +  readonly entries: readonly ResidentEntryData[]
++  /** Number of internally derived trigger rounds for this turn (outer control count). */
++  readonly roundCount?: number
 +  readonly finalStep: number | null
 +  readonly turnData: ResidentTurnData
 +  entryOpen?(step: number): boolean
@@ -1009,8 +1901,8 @@ diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
    readonly turnClosed: boolean
 diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
 --- a/src/client/contract/store.ts	2026-12-14 21:24:01.553359069 +0800
-+++ b/src/client/contract/store.ts	2026-12-15 21:12:22.233211706 +0800
-@@ -11,7 +11,25 @@
++++ b/src/client/contract/store.ts	2026-12-16 02:41:40.081177990 +0800
+@@ -11,7 +11,34 @@
    readonly collapsed?: true
  }
  
@@ -1030,11 +1922,20 @@ diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
 +  readonly open: boolean
 +}
 +
++/** One manual internal-round disclosure choice for the round presentation. */
++export interface ResidentRoundViewEntry {
++  readonly turn: number
++  /** 1-based internal round index within the turn. */
++  readonly round: number
++  readonly open: boolean
++}
++
  /** Per-Session state shared only by the Chat view and details surface. */
  export interface ChatStoreState {
    turnProcesses: TurnProcessViewEntry[]
 +  residentEntries: ResidentEntryViewEntry[]
 +  residentOuters: ResidentOuterViewEntry[]
++  residentRounds: ResidentRoundViewEntry[]
  }
 diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-nodes/message.ts
 --- a/src/client/conversation-nodes/message.ts	2026-12-14 21:24:01.426355923 +0800
@@ -1107,8 +2008,8 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 --- a/src/client/locale.ts	2026-12-14 21:24:01.402355328 +0800
-+++ b/src/client/locale.ts	2026-12-16 01:20:02.674930050 +0800
-@@ -5,6 +5,29 @@
++++ b/src/client/locale.ts	2026-12-16 03:29:49.333260147 +0800
+@@ -5,6 +5,45 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
  export const zh = {
@@ -1130,6 +2031,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': '过程',
 +  'resident.process.collapsed': '过程已收起',
 +  'resident.process.count': '{count} 条记录',
++  'resident.process.rounds': '· {count} 轮',
++  'resident.round.title': '内部第 {index} 轮',
++  'resident.round.source.unknown': '过程',
++  'resident.round.thoughts': '{count} 次思考',
++  'resident.round.thoughtOne': '1 次思考',
++  'resident.round.commands': '执行 {count} 条命令',
++  'resident.round.commandOne': '执行 1 条命令',
++  'resident.round.noWork': '过程',
++  'resident.round.status.running': '进行中',
++  'resident.round.status.waiting': '等待中',
++  'resident.round.status.completed': '已完成',
++  'resident.round.status.interrupted': '已中断',
++  'resident.round.footer': '第 {index} 轮执行总结',
++  'resident.round.waitingNote': '等待新事件唤醒，不中断本轮',
++  'resident.round.doneNote': '本轮结束',
++  'resident.round.interruptedNote': '本轮中断',
 +  'resident.process.countOne': '1 条记录',
 +  'settings.residentProcess.title': '常驻轮次的条目收纳',
 +  'settings.residentProcess.description': '为轮次启用外层过程收纳：常驻轮次保留逐条响应并可展开，普通轮次沿用原生步骤分组；完成后收起过程，只保留最终回复。',
@@ -1138,7 +2055,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
-@@ -234,6 +257,29 @@
+@@ -234,6 +273,45 @@
  
  /** English dictionary, checked against the Chinese key set. */
  export const en = {
@@ -1160,6 +2077,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'resident.process.countOne': '1 entry',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
@@ -1168,7 +2101,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
-@@ -460,6 +506,28 @@
+@@ -460,6 +538,44 @@
  
  /** Japanese copy, checked against the English keys. */
  export const ja = {
@@ -1190,6 +2123,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1197,7 +2146,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
-@@ -686,6 +754,28 @@
+@@ -686,6 +802,44 @@
  
  /** Spanish dictionary, checked against the English keys. */
  export const es = {
@@ -1219,6 +2168,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1226,7 +2191,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
-@@ -912,6 +1002,28 @@
+@@ -912,6 +1066,44 @@
  
  /** French dictionary, checked against the English keys. */
  export const fr = {
@@ -1248,6 +2213,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1255,7 +2236,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
-@@ -1138,6 +1250,28 @@
+@@ -1138,6 +1330,44 @@
  
  /** German dictionary, checked against the English keys. */
  export const de = {
@@ -1277,6 +2258,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1284,7 +2281,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
-@@ -1364,6 +1498,28 @@
+@@ -1364,6 +1594,44 @@
  
  /** Russian dictionary, checked against the English keys. */
  export const ru = {
@@ -1306,6 +2303,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1313,7 +2326,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
-@@ -1590,6 +1746,28 @@
+@@ -1590,6 +1858,44 @@
  
  /** Portuguese dictionary, checked against the English keys. */
  export const pt = {
@@ -1335,6 +2348,22 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
++  'resident.process.rounds': '· {count} rounds',
++  'resident.round.title': 'Internal round {index}',
++  'resident.round.source.unknown': 'Process',
++  'resident.round.thoughts': '{count} thoughts',
++  'resident.round.thoughtOne': '1 thought',
++  'resident.round.commands': '{count} commands',
++  'resident.round.commandOne': '1 command',
++  'resident.round.noWork': 'Process',
++  'resident.round.status.running': 'Running',
++  'resident.round.status.waiting': 'Waiting',
++  'resident.round.status.completed': 'Done',
++  'resident.round.status.interrupted': 'Interrupted',
++  'resident.round.footer': 'Round {index} summary',
++  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
++  'resident.round.doneNote': 'Round finished',
++  'resident.round.interruptedNote': 'Round interrupted',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
 +  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
 +  'settings.residentProcess.resident': 'Resident turns only',
@@ -1425,8 +2454,8 @@ diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.t
  }
 diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
 --- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/resident/resident-turn.ts	2026-12-15 23:07:37.839263843 +0800
-@@ -0,0 +1,540 @@
++++ b/src/client/resident/resident-turn.ts	2026-12-16 02:01:41.635387064 +0800
+@@ -0,0 +1,580 @@
 +/**
 + * Turn-resident two-level process projection (DSH 0.3.0-rc.2 contract v1).
 + * Reads only durable session events: standard interaction events plus
@@ -1468,6 +2497,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  readonly resident: boolean
 +  readonly degraded: boolean
 +  readonly eligibleOrdinary: boolean
++  /** Whether this turn has non-answer process content worth folding (running ordinary turns included). */
++  readonly hasProcess: boolean
 +  readonly turnClosed: boolean
 +  readonly endKind?: string
 +  readonly entries: readonly ResidentEntryData[]
@@ -1749,6 +2780,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    resident: state.resident,
 +    degraded: state.degraded,
 +    eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
++    hasProcess: hasTurnProcess(state, entries, finalStep),
 +    turnClosed: state.turnClosed,
 +    ...(state.endKind !== undefined ? { endKind: state.endKind } : {}),
 +    entries,
@@ -1767,6 +2799,24 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +
 +function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData | undefined {
 +  return data.entries.find(entry => entry.step === step)
++}
++
++/**
++ * Whether a Turn currently exposes process content outside its final answer.
++ * A plain streaming or single-step final answer has no process to fold; any
++ * reasoning, tool call, earlier step, or process-only entry makes it foldable.
++ */
++function hasTurnProcess(state: ResidentState, entries: readonly ResidentEntryData[], finalStep: number | null): boolean {
++  if (entries.length === 0) return false
++  if (state.resident) {
++    return entries.some(entry => !entry.isFinalReport || entry.hasReasoning || entry.toolCallCount > 0)
++  }
++  // Ordinary turn: a lone visible answer with no reasoning/tools is not process.
++  if (entries.length === 1 && !entries[0]!.hasReasoning && entries[0]!.toolCallCount === 0) {
++    if (finalStep === entries[0]!.step || !state.turnClosed) return false
++  }
++  return entries.some(entry => !(entry.isFinalReport && entry.hasVisibleText
++    && !entry.hasReasoning && entry.toolCallCount === 0))
 +}
 +
 +/** Whether a durable message source marks a degraded-resume notice. */
@@ -1948,7 +2998,9 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +/** Whether the two-level resident presentation applies to a turn under the chosen scope. */
 +export function residentPresentationActive(data: ResidentTurnData | undefined, mode: string): boolean {
 +  if (data === undefined) return false
-+  return mode === 'resident' ? data.resident : mode === 'extended' ? (data.resident || data.eligibleOrdinary) : false
++  return mode === 'resident'
++    ? data.resident
++    : mode === 'extended' ? (data.resident || data.hasProcess) : false
 +}
 +
 +/** Whether the outer whole-turn process may collapse: qualified report, or eligible ordinary turn (extended scope). */
@@ -1958,12 +3010,29 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  return data.eligibleOrdinary
 +}
 +
-+/** Stable identity of one qualified final report / eligible ordinary final answer. */
++/**
++ * Whether the reader may fold the outer process control now: a running turn
++ * once process content exists, or a completed turn that qualifies for collapse.
++ */
++export function residentOuterFoldable(data: ResidentTurnData): boolean {
++  if (!data.hasProcess) return false
++  return !data.turnClosed || residentOuterEligible(data)
++}
++
++/**
++ * Stable identity of one outer process disclosure choice. A completed
++ * qualified turn keys by its report/final answer (default collapsed); a
++ * running turn keys by its turn number (default open) so step and streaming
++ * updates never reset the reader's manual choice; a completed unqualified turn
++ * yields 0 and stays open.
++ */
 +export function residentOuterKey(data: ResidentTurnData, eligible: boolean): number {
-+  if (!eligible) return 0
-+  if (data.report !== null) return data.report.reportSeq
-+  const finalEntry = data.entries.find(entry => entry.isFinalReport)
-+  return finalEntry?.assistantSeq || data.finalStep || 0
++  if (eligible) {
++    if (data.report !== null) return data.report.reportSeq
++    const finalEntry = data.entries.find(entry => entry.isFinalReport)
++    return finalEntry?.assistantSeq || data.finalStep || 0
++  }
++  return data.turnClosed ? 0 : -Math.max(1, data.turn)
 +}
 +
 +export { entryForStep }
@@ -2042,25 +3111,28 @@ diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/Tran
  }
 diff -ruN a/src/client/stores.ts b/src/client/stores.ts
 --- a/src/client/stores.ts	2026-12-14 21:24:01.555359119 +0800
-+++ b/src/client/stores.ts	2026-12-15 21:12:22.233211706 +0800
-@@ -1,6 +1,6 @@
++++ b/src/client/stores.ts	2026-12-16 02:41:40.157179854 +0800
+@@ -1,6 +1,8 @@
  /** Per-Session Chat view store. */
  import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 -import type { ChatStoreState, TurnProcessViewEntry } from './contract/store.ts'
-+import type { ChatStoreState, ResidentEntryViewEntry, ResidentOuterViewEntry, TurnProcessViewEntry } from './contract/store.ts'
++import type {
++  ChatStoreState, ResidentEntryViewEntry, ResidentOuterViewEntry, ResidentRoundViewEntry, TurnProcessViewEntry,
++} from './contract/store.ts'
  import type { TurnProcessSpec } from './contract/turn-process.ts'
  
  type ChatActions = {
-@@ -10,6 +10,8 @@
+@@ -10,6 +12,9 @@
      answerStep: number,
      open: boolean,
    ) => void
 +  setResidentEntryOpen: (draft: ChatStoreState, turn: number, step: number, open: boolean) => void
 +  setResidentOuterOpen: (draft: ChatStoreState, turn: number, reportKey: number, open: boolean) => void
++  setResidentRoundOpen: (draft: ChatStoreState, turn: number, round: number, open: boolean) => void
  }
  
  /**
-@@ -47,10 +49,42 @@
+@@ -47,10 +52,58 @@
   * Create the Chat view store handle.
   * @returns a handle instantiated once per rendered Session scope.
   */
@@ -2084,10 +3156,20 @@ diff -ruN a/src/client/stores.ts b/src/client/stores.ts
 +  return stored === undefined ? defaultOpen : stored.open
 +}
 +
++export function residentRoundOpen(
++  state: Readonly<ChatStoreState>,
++  turn: number,
++  round: number,
++  defaultOpen: boolean,
++): boolean {
++  const stored = state.residentRounds.find(entry => entry.turn === turn && entry.round === round)
++  return stored === undefined ? defaultOpen : stored.open
++}
++
  export function createChatStore(): EngineStoreHandle<ChatStoreState, ChatActions> {
    return defineStore({
 -    init: (): ChatStoreState => ({ turnProcesses: [] }),
-+    init: (): ChatStoreState => ({ turnProcesses: [], residentEntries: [], residentOuters: [] }),
++    init: (): ChatStoreState => ({ turnProcesses: [], residentEntries: [], residentOuters: [], residentRounds: [] }),
      actions: {
 +      setResidentEntryOpen: (draft, turn, step, open) => {
 +        const index = draft.residentEntries.findIndex(entry => entry.turn === turn && entry.step === step)
@@ -2100,6 +3182,12 @@ diff -ruN a/src/client/stores.ts b/src/client/stores.ts
 +        const next: ResidentOuterViewEntry = { turn, reportKey, open }
 +        if (index < 0) draft.residentOuters.push(next)
 +        else draft.residentOuters[index] = next
++      },
++      setResidentRoundOpen: (draft, turn, round, open) => {
++        const index = draft.residentRounds.findIndex(entry => entry.turn === turn && entry.round === round)
++        const next: ResidentRoundViewEntry = { turn, round, open }
++        if (index < 0) draft.residentRounds.push(next)
++        else draft.residentRounds[index] = next
 +      },
        setTurnProcessOpen: (draft, turn, answerStep, open) => {
          const index = draft.turnProcesses.findIndex(entry => entry.turn === turn)

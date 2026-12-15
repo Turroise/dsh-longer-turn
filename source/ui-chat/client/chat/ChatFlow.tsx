@@ -1,10 +1,16 @@
 /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
-import { memo, type ReactElement } from 'react'
+import { memo, useMemo, type ReactElement } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { ChatGroupSeat } from './ChatGroupSeat.tsx'
+import { InternalRoundRow } from './InternalRoundViews.tsx'
+import {
+  collectTriggerNodes, deriveInternalRounds, flowEntryAnchorKey, flowEntryStep,
+  isTriggerSourceKind, type InternalRoundData, type InternalRoundRef,
+} from './internal-rounds.ts'
+import { residentPresentationActive } from '../resident/resident-turn.ts'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
 import { chatRenderKey } from './render-entry.ts'
 import { RunningStatus } from './RunningStatus.tsx'
@@ -30,6 +36,7 @@ export const ChatFlow = memo(function ChatFlow({
   cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
 }: ChatFlowSlotProps) {
   const nodeStore = useChat(snapshot => snapshot.nodes)
+  const residentMode = usePresentation(policy => policy.residentProcess)
   const running = useSession(snapshot => snapshot.running)
   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
@@ -49,17 +56,109 @@ export const ChatFlow = memo(function ChatFlow({
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
     cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
   }
-  const rows = entries.map((entry) => {
+  // Subscribe to the latest turn's process projection so live resident/round
+  // changes (including late ledger updates) recompute round boundaries.
+  useChatNodeProcess(latestTurnAnchor ?? '')
+  interface FlowEntryMeta {
+    readonly skip: boolean
+    readonly round?: InternalRoundData | undefined
+    readonly showHeader: boolean
+    readonly showFooter: boolean
+    readonly roundAnchorKey?: string | undefined
+  }
+  const entryMeta = useMemo<FlowEntryMeta[]>(() => {
+    const triggerIndex = collectTriggerNodes(nodeStore)
+    const roundsByTurn = new Map<number, InternalRoundData[]>()
+    const firstAnchorByRound = new Map<string, string>()
+    const lastMemberIndexByRound = new Map<string, number>()
+    const infos: FlowEntryMeta[] = entries.map((entry) => {
+      const anchorKey = flowEntryAnchorKey(entry) ?? entry.key
+      const node = nodeStore.get(anchorKey)
+      if (node?.kind === 'resident-entry') return { skip: true, showHeader: false, showFooter: false }
+      const step = flowEntryStep(nodeStore, entry)
+      const location = node?.location
+      const turn = location?.kind === 'turn' || location?.kind === 'step'
+        ? location.turn.turn
+        : node?.kind === 'assistant-step' ? node.data.turn : undefined
+      if (turn === undefined || node === undefined) return { skip: false, showHeader: false, showFooter: false }
+      const residentData = nodeStore.process(anchorKey)?.resident
+      if (residentData === undefined || !residentData.hasProcess || !residentPresentationActive(residentData, residentMode)) {
+        return { skip: false, showHeader: false, showFooter: false }
+      }
+      let rounds = roundsByTurn.get(turn)
+      if (rounds === undefined) {
+        rounds = deriveInternalRounds(residentData, triggerIndex.get(turn) ?? [])
+        roundsByTurn.set(turn, rounds)
+      }
+      // A single-round ordinary turn needs no redundant round header: the
+      // outer fold plus native step-process groups already say it all.
+      const showRounds = residentData.resident || rounds.length > 1
+      const round = !showRounds || step === undefined ? undefined : rounds.find(candidate =>
+        step >= candidate.firstStep && step <= candidate.lastStep)
+      const excluded = node.kind === 'user' || node.kind === 'steering'
+        || node.kind === 'resident-process' || node.kind === 'resident-entry'
+        || node.kind === 'turn-process' || node.kind === 'turn-tail'
+        || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
+        || node.kind === 'inherited-history'
+        || (node.kind === 'context' && !isTriggerSourceKind((node.data as { source?: { kind?: string } } | undefined)?.source?.kind))
+        || (node.kind === 'assistant-step' && entry.kind === 'node' && entry.groupPart === 'response'
+          && residentData.finalStep === step)
+      if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false }
+      return {
+        skip: false, round, showHeader: false, showFooter: false,
+        roundAnchorKey: anchorKey,
+      }
+    })
+    infos.forEach((info, index) => {
+      if (info.round === undefined) return
+      if (!firstAnchorByRound.has(info.round.id)) firstAnchorByRound.set(info.round.id, info.roundAnchorKey ?? entries[index]!.key)
+      lastMemberIndexByRound.set(info.round.id, index)
+    })
+    return infos.map((info, index) => {
+      if (info.round === undefined) return info
+      const first = infos.findIndex(candidate => candidate.round?.id === info.round!.id)
+      return {
+        ...info,
+        roundAnchorKey: firstAnchorByRound.get(info.round.id),
+        showHeader: first === index,
+        showFooter: lastMemberIndexByRound.get(info.round.id) === index && info.round.ended,
+      }
+    })
+  }, [entries, nodeStore, residentMode])
+  const rows = entries.flatMap((entry, index) => {
+    const info = entryMeta[index] ?? { skip: false, showHeader: false, showFooter: false }
+    if (info.skip) return []
+    const roundRef: InternalRoundRef | undefined = info.round === undefined
+      ? undefined
+      : { id: info.round.id, turn: info.round.turn, index: info.round.index }
+    const out = []
+    if (info.showHeader && info.round !== undefined) {
+      out.push(<InternalRoundRow key={`round-header:${info.round.id}`} role="header" round={info.round}
+        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
+        usePresentation={usePresentation} useStore={useStore} actions={actions}
+        useGroupAction={useGroupAction} t={t} />)
+    }
     switch (entry.kind) {
       case 'node':
-        return <ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
-          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />
+        out.push(<ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
+          internalRound={roundRef}
+          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />)
+        break
       case 'group':
-        return <ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
-          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
+        out.push(<ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
+          internalRound={roundRef}
+          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />)
+        break
       default:
-        return assertNever(entry)
+        assertNever(entry)
     }
+    if (info.showFooter && info.round !== undefined) {
+      out.push(<InternalRoundRow key={`round-footer:${info.round.id}`} role="footer" round={info.round}
+        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
+        usePresentation={usePresentation} useStore={useStore} actions={actions}
+        useGroupAction={useGroupAction} t={t} />)
+    }
+    return out
   })
   // Transcript echoes open the running Turn and precede the status; steering
   // and Inbox echoes follow it, so the status stays on the running Turn's tail.

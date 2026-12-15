@@ -1,0 +1,19 @@
+# dsh-longer-turn
+
+Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.3.0-rc.2).
+
+This bundle installs three cooperating pieces as one manageable Plugins entry:
+
+- **Resident-turn kernel overlay** — replaces the built-in `agent-loop` row with a build that parks a turn explicitly after all `agent/turn-stopping` listeners settle, waiting for inbox events with zero model requests and no timers.
+- **Host plugins** — `turn-resident` (parked lifecycle, event ingress, output ledger, `turn_resident_*` tools, final-report protocol) and `turn-watcher` (file/directory/process/port/command/HTTP/time/webhook watchers plus sentinel 0.16/0.17 compatibility).
+- **Rebuilt `ui-chat`** — per-response process entries and an outer whole-turn fold. Every process node stays mounted while collapsed (`hidden="until-found"`), including GenUI cards and tables, so interactive state survives collapse and expand. Once the turn has a qualified final report and ends `completed`, only the final report, human messages and stop/error/degraded notices remain visible.
+
+## Turn on the Plugins page
+
+After installation, `dsh-longer-turn` appears under **Plugins** in the sidebar (Installed plugins) as a regular bundle card with its title, description and component rows. Switching it off removes the bundle layer and restores the built-in `agent-loop` and `ui-chat` rows; switching it on re-applies the whole feature. Per-row switches and the normal plugin-management API work on the rows `turn-resident-agent-loop`, `turn-resident`, `turn-watcher` and `turn-resident-ui-chat`.
+
+Resident mode stays **off by default per session**. Enable it with `turn_resident_enable`, or set `autoEnable: true` on a profile override of the `turn-resident` row. Finish a resident task with `turn_resident_finish`, write the final report covering the whole output ledger, then call `turn_resident_report_submit`.
+
+## Compatibility and rollback
+
+Pinned to DSH 0.3.0-rc.2 and the rebuilt `@deepseek-ai/dsh-client-ui-chat` 0.3.0-rc.2. The installer takes a backup of the profile manifest and patch before installing; its rollback restores them and removes the staged package. Real-profile changes take effect through DSH's profile reload/hot-reload, or after a restart when hot reload is off.

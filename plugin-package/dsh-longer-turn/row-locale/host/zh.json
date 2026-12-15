@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "常驻单轮 Host 核心",
+    "description": "parked 生命周期、事件入口、输出台账、turn_resident_* 工具与最终报告协议。"
+  }
+}

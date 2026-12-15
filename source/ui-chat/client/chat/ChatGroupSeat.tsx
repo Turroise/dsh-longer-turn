@@ -10,8 +10,11 @@ import type { GroupKey, NodeReference } from '@deepseek-ai/dsh-client-ui-convers
 import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
 import type { ChatStoreState } from '../contract/store.ts'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
-import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
-import { residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
+import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
+import {
+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
+} from '../resident/resident-turn.ts'
+import type { InternalRoundRef } from './internal-rounds.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
@@ -19,12 +22,15 @@ import { processTitle, stepRunsGrouped, thinkingTitle } from './step-process.ts'
 import { useDisclosure } from './use-disclosure.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
 import css from './ChatGroupSeat.module.css'
+import residentCss from './Resident.module.css'
 
 type SeatProps = Omit<ComponentProps<typeof ChatNodeSeat>, 'nodeKey' | 'groupPart'>
 type ChatGroupSeatProps = SeatProps & {
   readonly groupKey: GroupKey
   readonly useChatGroup: ChatFlowSlotProps['useChatGroup']
   readonly useGroupHeaderAction: ChatFlowSlotProps['useGroupHeaderAction']
+  /** Internal round owning this group, when the turn uses round presentation. */
+  readonly internalRound?: InternalRoundRef | undefined
 }
 const PROCESS_TITLE_MINIMUM_MS = 150
 
@@ -149,11 +155,18 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const residentData = presentation?.resident
   const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
   const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
+  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
   const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
+  const outerDefaultOpen = !outerEligible
   const residentOuterStored = props.useStore(state => residentActive && turn !== undefined && outerKey !== 0
-    ? residentOuterOpen(state, turn, outerKey, false) : false)
+    ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
   const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
-  const residentOuterCollapsed = residentActive && outerEligible && outerKey !== 0 && !residentOuterOpenValue
+  const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
+  const roundMode = residentActive && props.internalRound !== undefined
+  const roundIndex = props.internalRound?.index
+  const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
+    ? residentRoundOpen(state, turn, roundIndex, true) : true)
+  const roundCollapsed = roundMode && roundOpen === false
   const groupStep = props.useChatNode(firstKey, (node) => {
     const location = node?.location
     return location?.kind === 'step' ? location.step.step : undefined
@@ -165,6 +178,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const groupEntryOpen = props.useStore(state => residentActive && turn !== undefined && groupEntry !== undefined
     ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true)
   const groupEntryHidden = residentActive && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen
+  const entryHidden = roundMode ? false : groupEntryHidden
   const turnLocation = props.useChatNode(firstKey, (node) => {
     const location = node?.location
     return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
@@ -183,20 +197,23 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
   const storedOpen = props.useStore(selectOpen)
   const outerHidden = residentActive
-    ? (residentOuterCollapsed || groupEntryHidden)
+    ? (residentOuterCollapsed || entryHidden || roundCollapsed)
     : foldCompleted && presentation?.turnClosed === true && spec !== undefined && !alwaysOpen && !storedOpen
   const revealOuter = useCallback(() => {
     if (residentActive) {
-      if (residentOuterCollapsed && turn !== undefined && outerKey !== 0) {
+      if (residentOuterCollapsed && outerFoldable && turn !== undefined && outerKey !== 0) {
         props.actions.setResidentOuterOpen(turn, outerKey, true)
       }
-      if (groupEntry !== undefined && groupEntry.settled && !groupEntryOpen && turn !== undefined) {
+      if (roundCollapsed && turn !== undefined && roundIndex !== undefined) {
+        props.actions.setResidentRoundOpen(turn, roundIndex, true)
+      }
+      if (!roundMode && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen && turn !== undefined) {
         props.actions.setResidentEntryOpen(turn, groupEntry.step, true)
       }
       return
     }
     if (spec !== undefined && !alwaysOpen) props.actions.setTurnProcessOpen(spec.turn, spec.answerStep ?? 0, true)
-  }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, turn, outerKey, groupEntry, groupEntryOpen])
+  }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, outerFoldable, turn, outerKey, roundMode, roundCollapsed, roundIndex, groupEntry, groupEntryOpen])
   const rootRef = props.useGroupAction(outerHidden, revealOuter)
   // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
   // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
@@ -226,13 +243,17 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const classes = [css.body, !capped ? css.expandedBody : '',
     capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
   return (
-    <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
+    <div ref={rootRef} className={roundMode ? `${css.root} ${residentCss.roundNested}` : css.root} data-chat-group-key={groupKey}
       data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
       data-chat-paging-anchor={grouped && !open || undefined}
       data-step-process data-group-expanded-mode={!grouped || undefined}
       data-resident-active={residentActive || undefined}
-      data-resident-group-hidden={(residentOuterCollapsed || groupEntryHidden) || undefined}
-      data-resident-entry-hidden={groupEntryHidden || undefined}>
+      data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
+      data-resident-entry-hidden={entryHidden || undefined}
+      data-internal-round={props.internalRound?.id}
+      data-internal-round-turn={props.internalRound?.turn}
+      data-internal-round-index={props.internalRound?.index}
+      data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}>
       <div ref={headerRef}>
         <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
           usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />

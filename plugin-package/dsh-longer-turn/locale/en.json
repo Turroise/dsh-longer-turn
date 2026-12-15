@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Longer Turn (dsh-longer-turn)",
+    "description": "Keep a long-running task in one DSH turn while subagents, background jobs, humans, watchers and sentinel events keep arriving, and fold the process into a collapsible two-level view that ends on a complete final report.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -8,8 +8,11 @@ import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { ChatNodeStore } from '../contract/snapshot.ts'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
-import { residentEntryOpen, residentOuterOpen, turnProcessOpen } from '../stores.ts'
-import { isResidentDegradedSource, residentOuterEligible, residentOuterKey, residentPresentationActive } from '../resident/resident-turn.ts'
+import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
+import {
+  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
+} from '../resident/resident-turn.ts'
+import { collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { stepRunsGrouped } from './step-process.ts'
 import css from './ChatView.module.css'
@@ -29,6 +32,8 @@ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
   readonly useChatNodeBottom: ChatFlowSlotProps['useChatNodeBottom']
   readonly deferCollapse: boolean
   readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
+  /** Internal round owning this row, when the turn uses round presentation. */
+  readonly internalRound?: InternalRoundRef | undefined
 }
 
 type RoutedChatNodeOwner = {
@@ -55,7 +60,7 @@ function turnOf(node: ChatNode | undefined): number | undefined {
  * only seats whose visibility actually changes.
  */
 export const ChatNodeSeat = memo(function ChatNodeSeat({
-  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation,
+  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation, internalRound,
   cwd, openFile, inspectCall, inspectRequest, forkAt,
   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
 }: ChatNodeSeatProps) {
@@ -70,11 +75,18 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
   const residentQualified = residentData?.report !== null && residentData?.report !== undefined
   const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
+  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
   const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
+  const outerDefaultOpen = !outerEligible
   const outerStoredOpen = useStore(state => residentActive && turn !== undefined && outerKey !== 0
-    ? residentOuterOpen(state, turn, outerKey, false) : false)
+    ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
   const outerOpen = outerKey === 0 ? true : outerStoredOpen
-  const outerCollapsed = residentActive && outerEligible && outerKey !== 0 && !outerOpen
+  const outerCollapsed = residentActive && outerFoldable && !outerOpen
+  const roundMode = residentActive && internalRound !== undefined
+  const roundIndex = internalRound?.index
+  const roundOpen = useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
+    ? residentRoundOpen(state, turn, roundIndex, true) : true)
+  const roundCollapsed = roundMode && roundOpen === false
   const routedLocation = routedNode?.location
   const candidateStep = routedNode?.kind === 'resident-entry'
     ? (routedNode.data as { step?: number }).step
@@ -90,7 +102,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const entryStoredOpen = useStore(state => residentActive && turn !== undefined && residentEntry !== undefined
     ? residentEntryOpen(state, turn, residentEntry.step, entryDefaultOpen) : true)
   const entryOpen = residentEntry === undefined ? true : entryStoredOpen
-  const entryCollapsed = residentActive && residentEntry !== undefined && residentEntry.settled && !entryOpen
+  const entryCollapsed = roundMode ? false : residentActive && residentEntry !== undefined && residentEntry.settled && !entryOpen
   const storedOpen = useStore(state => processSpec !== undefined
     && turnProcessOpen(state, processSpec, bottom === true && deferCollapse))
   const liveProcess = !residentActive && processPresentation !== undefined && !processPresentation.turnClosed
@@ -164,24 +176,20 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart)
   let residentHidden = false
   if (residentActive) {
-    if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
-      if (residentKind === 'resident-entry') {
-        residentHidden = residentData?.resident !== true || outerCollapsed || inFinalStep
-      } else {
-        residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
-      }
+    if (residentKind === 'resident-process') {
+      residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
+    } else if (residentKind === 'resident-entry') {
+      residentHidden = true
     } else if (humanVisible || errorVisible || degradedVisible) {
       residentHidden = false
     } else if (finalReplyVisible) {
       residentHidden = false
     } else if (inFinalStep) {
-      residentHidden = outerCollapsed
-    } else if (residentEntry !== undefined) {
-      residentHidden = outerCollapsed || entryCollapsed
+      residentHidden = outerCollapsed || roundCollapsed
     } else if (residentKind === 'turn-process') {
       residentHidden = true
     } else {
-      residentHidden = outerCollapsed
+      residentHidden = outerCollapsed || roundCollapsed
     }
   } else if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
     residentHidden = true
@@ -191,11 +199,14 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   // for the level already open and keeps the matched node in the DOM.
   const revealResident = useCallback(() => {
     if (outerCollapsed) setResidentOuter(true)
-    if (residentEntry !== undefined && residentEntry.settled && entryCollapsed) {
+    if (roundCollapsed && turn !== undefined && roundIndex !== undefined) {
+      actions.setResidentRoundOpen(turn, roundIndex, true)
+    }
+    if (!roundMode && residentEntry !== undefined && residentEntry.settled && entryCollapsed) {
       setResidentEntry(residentEntry.step, true)
     }
     if (!residentActive && processMember) setOpen(true)
-  }, [outerCollapsed, setResidentOuter, setOpen, residentEntry, setResidentEntry, entryCollapsed, residentActive, processMember])
+  }, [outerCollapsed, setResidentOuter, roundCollapsed, turn, roundIndex, actions, setOpen, roundMode, residentEntry, setResidentEntry, entryCollapsed, residentActive, processMember])
   const revealProcess = revealResident
   const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
   const residentHiddenFinal = processHidden || residentHidden
@@ -253,6 +264,13 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       }
       : entry)
   }, [residentData, stepSource, candidateStep])
+  // Only the outer control consumes the internal round count; derive it once for
+  // that seat from the same trigger inputs ChatFlow uses for round headers.
+  const roundCount = useMemo(() => {
+    if (!residentActive || residentData === undefined || routedNode?.kind !== 'resident-process') return undefined
+    const triggers = collectTriggerNodes(nodeStore).get(residentData.turn) ?? []
+    return deriveInternalRounds(residentData, triggers).length
+  }, [residentActive, residentData, routedNode?.kind, nodeStore])
   const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
     ? null
     : {
@@ -274,9 +292,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
           outerEligible,
           reportKey: outerKey,
           outerOpen,
-          outerFoldable: outerEligible && residentData.entries.some(entry => !entry.isFinalReport),
+          outerFoldable,
           outerCollapsed,
           entries: displayEntries,
+          ...(roundCount === undefined ? {} : { roundCount }),
           finalStep,
           turnData: residentData,
           entryOpen: (_step: number) => entryOpen,
@@ -287,9 +306,11 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     }, [
     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
     loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-    outerEligible, outerKey, displayEntries, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
+    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
   ])
   if (routedNode === undefined || owner === null) return null
+  // Rounds replace the synthetic per-step entry headers.
+  if (routedNode.kind === 'resident-entry') return null
   // Runtime dispatch owns the correlation: every Node's discriminant is the
   // keyed-slot entry passed alongside that same Node. TypeScript does not
   // distribute an object containing a union into a union of objects itself.
@@ -298,7 +319,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   return (
     <div
       ref={wrapperRef}
-      className={residentActive && residentEntry !== undefined && !degradedVisible ? `${css.flowItem} ${residentCss.member}` : css.flowItem}
+      className={roundMode && !humanVisible && !finalReplyVisible && !errorVisible && !degradedVisible && routedNode.kind !== 'resident-process'
+        ? `${css.flowItem} ${residentCss.roundMember}`
+        : residentActive && residentEntry !== undefined && !degradedVisible ? `${css.flowItem} ${residentCss.member}` : css.flowItem}
       data-chat-anchor-key={flowKey}
       data-chat-flow-key={flowKey}
       data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
@@ -312,6 +335,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       data-resident-hidden={residentHiddenFinal || undefined}
       data-resident-member={residentActive && residentEntry !== undefined ? `${residentData.turn}:${residentEntry.step}` : undefined}
       data-resident-final-step={inFinalStep || undefined}
+      data-internal-round={roundMode ? internalRound?.id : undefined}
+      data-internal-round-turn={roundMode ? internalRound?.turn : undefined}
+      data-internal-round-index={roundMode ? internalRound?.index : undefined}
+      data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}
     >
       {renderSlot('conversation.chat.node', routedOwner, {
         entryKey: routedNode.kind,

@@ -1,0 +1,54 @@
+# dsh-longer-turn bundle patch.
+#
+# This is the bundle layer applied when a profile lists `dsh-longer-turn` in
+# `dsh.profile.bundles` (the normal `dsh plugin` / installer path). It keeps
+# the whole feature in one manageable bundle row:
+#   - replace the built-in agent-loop with the resident-turn-aware build;
+#   - mount the Host core (`turn-resident`) and the watcher/sentinel compat
+#     plugin (`turn-watcher`);
+#   - on the Web profile, replace the built-in `ui-chat` with the rebuilt
+#     two-level folding UI.
+# Switching the bundle off in Plugins removes this layer, so the built-in
+# `agent-loop` and `ui-chat` rows become active again.
+#
+# Host rows reference package subpath exports so they resolve through the
+# profile's node_modules link and show stable module names in Plugins; the
+# ui-chat row stays a relative path because client-modules derives the browser
+# package identity (@deepseek-ai/dsh-client-ui-chat) from the nearest manifest
+# beside the resolved file. Relative plugin paths resolve beside this file
+# (DSH loader rule), so the package stays relocatable.
+
+- id: agent-loop
+  disabled: true
+
+- id: ui-chat
+  disabled: true
+
+- insert:
+    - id: turn-resident-agent-loop
+      name: 'dsh-longer-turn/agent-loop'
+
+    - id: turn-resident
+      name: 'dsh-longer-turn/host'
+
+    - id: turn-watcher
+      name: 'dsh-longer-turn/watcher'
+      config:
+        stateDir: !!js dshHomePath('longer-turn/watcher-state')
+        sentinelSidecar: !!js dshHomePath('sentinel.jsonl')
+        tickMs: 50
+        sentinelPollMs: 50
+        sentinelMode: compat
+
+    # Web-only row: ui-chat is a dsh-web-app bundle row, so this row stays
+    # disabled on headless profiles. The patch above still carries the
+    # `ui-chat` override for the Web tree; a profile without that row only
+    # receives a skipped-patch warning.
+    - id: turn-resident-ui-chat
+      name: './payload/ui/ui-chat/lib/index.js'
+      disabled: !!js "ctx.get('profileContext')?.name !== 'web'"
+      config:
+        transcriptView: standard
+        collapseTiming: completion
+        performanceUsage: detailed
+        residentProcess: extended

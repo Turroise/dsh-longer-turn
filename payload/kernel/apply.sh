@@ -16,11 +16,16 @@ if [ -z "$DSH_INSTALL_DIR" ]; then
   NPM_ROOT=$(npm root -g 2>/dev/null || true)
   if [ -n "$NPM_ROOT" ] && [ -f "$NPM_ROOT/@deepseek-ai/dsh/package.json" ]; then
     DSH_INSTALL_DIR="$NPM_ROOT/@deepseek-ai/dsh"
-  else
-    echo "DSH installation not found; set DSH_INSTALL_DIR" >&2
-    exit 2
+  elif command -v dsh >/dev/null 2>&1; then
+    DSH_BIN_REAL=$(python3 - "$(command -v dsh)" <<'PY'
+import os, sys
+print(os.path.realpath(sys.argv[1]))
+PY
+)
+    DSH_INSTALL_DIR=$(cd "$(dirname "$DSH_BIN_REAL")/.." 2>/dev/null && pwd || true)
   fi
 fi
+[ -n "$DSH_INSTALL_DIR" ] || { echo "DSH installation not found; set DSH_INSTALL_DIR=<dir>" >&2; exit 2; }
 SRC="$DSH_INSTALL_DIR/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js"
 PATCH="$HERE/agent-loop-0.3.0-rc.2.patch"
 OUT=$1

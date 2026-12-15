@@ -5,7 +5,7 @@
  * - Host-side probes (file/directory, process, port, command, HTTP, time/timeout,
  *   webhook) never call a model. Triggered events are queued durably and delivered
  *   through the shared turn-resident Host interface `deliver(sessionId, event)`
- *   (work/shared/CONTRACT.md §5).
+ *   in the same resident turn.
  * - Event ids are stable; delivery is at-least-once, deduped by the Host and by
  *   this service's durable receipt. Restart requeues undelivered events and keeps
  *   active watches with their probe baselines.
@@ -43,6 +43,52 @@ function defaultStateDir() {
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const OMIT = Symbol('omit')
+
+function sanitizeJsonValue(value, ancestors) {
+  if (value === null) return null
+  const type = typeof value
+  if (type === 'boolean' || type === 'string') return value
+  if (type === 'number') {
+    if (!Number.isFinite(value)) return null
+    return Object.is(value, -0) ? 0 : value
+  }
+  if (type === 'bigint') return value.toString()
+  if (type !== 'object') return OMIT
+  if (ancestors.has(value)) return null
+  if (Array.isArray(value)) {
+    ancestors.add(value)
+    const out = new Array(value.length)
+    for (let index = 0; index < value.length; index += 1) {
+      const item = sanitizeJsonValue(value[index], ancestors)
+      out[index] = item === OMIT ? null : item
+    }
+    ancestors.delete(value)
+    return out
+  }
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return OMIT
+  ancestors.add(value)
+  const out = {}
+  for (const key of Object.keys(value)) {
+    const item = sanitizeJsonValue(value[key], ancestors)
+    if (item !== OMIT) out[key] = item
+  }
+  ancestors.delete(value)
+  return out
+}
+
+/**
+ * Detach a lossless-JSON copy of a tool/service value.
+ * - Omit object members whose value is undefined (or otherwise not JSON data).
+ * - Normalize undefined array slots to null; keep null/false/0/'' intact.
+ * - Normalize non-finite numbers and -0 to lossless JSON numbers.
+ */
+export function toLosslessJson(value) {
+  const result = sanitizeJsonValue(value, new Set())
+  return result === OMIT ? null : result
 }
 
 function parsePortTarget(target) {
@@ -355,7 +401,7 @@ export class WatcherService {
 
   watchSnapshot(watch) {
     const { patternRegex: _patternRegex, ...rest } = watch
-    return { ...rest }
+    return toLosslessJson(rest)
   }
 
   list(sessionId, options = {}) {
@@ -495,7 +541,7 @@ export class WatcherService {
       else if (watch.status === 'cancelled') cancelled += 1
     }
     const pendingEvents = this.events.filter(event => !event.delivered).length
-    return {
+    return toLosslessJson({
       active,
       retired,
       cancelled,
@@ -504,14 +550,14 @@ export class WatcherService {
       eventCount: this.events.length,
       webhookUrlBase: this._serverPort !== null ? `http://${this.webhookHost}:${this._serverPort}` : null,
       stateDir: this.stateDir,
-    }
+    })
   }
 
   eventsFor(sessionId, options = {}) {
     const pendingOnly = options.pendingOnly === true
     return this.events
       .filter(event => (sessionId === undefined || event.sessionId === sessionId) && (!pendingOnly || !event.delivered))
-      .map(event => ({ ...event }))
+      .map(event => toLosslessJson(event))
   }
 
   // ---- webhook server -------------------------------------------------------
@@ -609,7 +655,7 @@ export class WatcherService {
       after: text.slice(0, 240),
     })
     this.save()
-    return { fired: event !== null, watchId: watch.id, eventId: event?.id, watchIds: [watch.id] }
+    return toLosslessJson({ fired: event !== null, watchId: watch.id, eventId: event?.id, watchIds: [watch.id] })
   }
 
   // ---- lifecycle helpers ----------------------------------------------------
