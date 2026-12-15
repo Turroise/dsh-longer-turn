@@ -318,6 +318,24 @@ print('\n'.join(r.strip() for r in found))
 PY
 )
 fi
+# Make the rebuilt presentation usable without extra manual configuration.
+# Preserve explicit values already present in the profile; fill only missing
+# keys. `residentProcess: extended` makes eligible ordinary completed turns use
+# the same outer fold, while real resident turns keep their round entries.
+for kv in \
+  "transcriptView: standard" \
+  "collapseTiming: completion" \
+  "performanceUsage: detailed" \
+  "residentProcess: extended"; do
+  key=${kv%%:*}
+  if ! printf '%s\n' "$UI_CONFIG_LINES" | grep -q "^${key}:"; then
+    if [ -n "$UI_CONFIG_LINES" ]; then
+      UI_CONFIG_LINES="${UI_CONFIG_LINES}"$'\n'"${kv}"
+    else
+      UI_CONFIG_LINES="${kv}"
+    fi
+  fi
+done
 trap 'rm -f "$TMPK" "$BLOCK"' EXIT
 {
   if [ "$FRESH" = 1 ]; then
@@ -355,6 +373,11 @@ YAML
     echo "- id: ui-chat"
     echo "  disabled: true"
   fi
+  if [ "$PROFILE" = web ] && [ -n "$SHADOW" ] && [ "$FRESH" = 1 ]; then
+    echo "- id: ui-chat"
+    echo "  config:"
+    printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/    /'
+  fi
   cat <<'YAML'
 - insert:
 YAML
@@ -387,10 +410,8 @@ YAML
   if [ "$PROFILE" = web ] && [ -z "$SHADOW" ]; then
     echo "    - id: turn-resident-ui-chat"
     echo "      name: \"$RT/ui-chat/lib/index.js\""
-    if [ -n "$UI_CONFIG_LINES" ]; then
-      echo "      config:"
-      printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/        /'
-    fi
+    echo "      config:"
+    printf '%s\n' "$UI_CONFIG_LINES" | sed 's/^/        /'
   fi
 } > "$BLOCK"
 

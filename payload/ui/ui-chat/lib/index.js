@@ -1,7 +1,7 @@
-// dsh-turn-resident/source/ui-chat/index.ts
+// source/ui-chat/index.ts
 import z2 from "@deepseek-ai/schemastery";
 
-// dsh-turn-resident/source/ui-chat/chat-settings.ts
+// source/ui-chat/chat-settings.ts
 import z from "@deepseek-ai/schemastery";
 var CHAT_SETTINGS_NAMESPACE = "ui-chat";
 var TRANSCRIPT_VIEW_FIELD = "transcriptView";
@@ -22,7 +22,7 @@ var TRANSCRIPT_VIEW_SETTING_VALUES = [
 var DEFAULT_TRANSCRIPT_VIEW_MODE = "detailed";
 var RESIDENT_PROCESS_FIELD = "residentProcess";
 var RESIDENT_PROCESS_MODES = ["resident", "extended"];
-var DEFAULT_RESIDENT_PROCESS = "resident";
+var DEFAULT_RESIDENT_PROCESS = "extended";
 var PERFORMANCE_USAGE_MODES = ["compact", "detailed"];
 var DEFAULT_PERFORMANCE_USAGE = "detailed";
 var DEFAULT_LINK_OPENING = "sidebar";
@@ -37,7 +37,7 @@ var ChatSettingsFields = {
 };
 var ChatSettingsSchema = z.object(ChatSettingsFields);
 
-// dsh-turn-resident/source/ui-chat/index.ts
+// source/ui-chat/index.ts
 var Config = z2.object({
   [TRANSCRIPT_VIEW_FIELD]: ChatSettingsFields[TRANSCRIPT_VIEW_FIELD].volatile(),
   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),

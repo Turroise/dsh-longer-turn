@@ -39,7 +39,7 @@ for dirpath, dirnames, filenames in os.walk(root):
 
 manifest = {
     'package': 'dsh-turn-resident',
-    'packageVersion': '0.0.1',
+    'packageVersion': '0.0.2',
     'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     'pins': {
         'dsh': DSH_VERSION,
@@ -47,7 +47,7 @@ manifest = {
         'dsh-client-ui-chat': DSH_VERSION,
         'dsh-agent-loop': DSH_VERSION,
         'agent-loop-patch': '0.3.0-rc.2-turn-resident-v1',
-        'ui-chat-patch': '0.3.0-rc.2-resident-v1',
+        'ui-chat-patch': '0.3.0-rc.2-resident-v2',
     },
     'upstream': {
         'agentLoopPath': 'node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js',

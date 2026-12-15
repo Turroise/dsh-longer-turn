@@ -158,7 +158,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     const location = node?.location
     return location?.kind === 'step' ? location.step.step : undefined
   })
-  const groupEntry = residentActive && residentData !== undefined && groupStep !== undefined
+  const groupEntry = residentActive && residentData !== undefined && residentData.resident === true && groupStep !== undefined
     ? residentData.entries.find(entry => entry.step === groupStep && !entry.isFinalReport)
     : undefined
   const groupEntryDefaultOpen = groupEntry === undefined ? true : !groupEntry.settled
@@ -172,7 +172,9 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   // Detailed keeps the latest completed Turn flat, like a running one, until the next input.
   const groupedMode = props.usePresentation(policy =>
     stepRunsGrouped(policy.stepGrouping, turnLocation?.status === 'open', deferCollapse))
-  const grouped = !residentActive && groupedMode
+  // Native step-process grouping stays active inside our outer fold, so
+  // thinking/tool rows keep the dsh-claude-style collapsible boxes.
+  const grouped = groupedMode
   const reason = turnLocation?.end?.data.reason.kind
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
     || reason === 'aborted' || reason === 'interrupted' || reason === 'error'

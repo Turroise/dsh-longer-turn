@@ -65,7 +65,7 @@ export const RESIDENT_PROCESS_MODES = ['resident', 'extended'] as const
 export type ResidentProcessMode = typeof RESIDENT_PROCESS_MODES[number]
 
 /** Default scope: only turns explicitly marked turn-resident in the session log. */
-export const DEFAULT_RESIDENT_PROCESS: ResidentProcessMode = 'resident'
+export const DEFAULT_RESIDENT_PROCESS: ResidentProcessMode = 'extended'
 
 /** Performance and usage detail levels accepted by user settings. */
 export const PERFORMANCE_USAGE_MODES = ['compact', 'detailed'] as const

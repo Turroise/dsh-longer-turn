@@ -80,7 +80,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     ? (routedNode.data as { step?: number }).step
     : routedNode?.kind === 'resident-process' ? undefined
       : routedLocation?.kind === 'step' ? routedLocation.step.step : undefined
-  const residentEntry = residentActive && residentData !== undefined && candidateStep !== undefined
+  // Only a real turn-resident task uses the per-response entry disclosure.
+  // Eligible ordinary turns use the outer fold around native/dsh-claude-style
+  // step groups, without a synthetic entry header per step.
+  const residentEntry = residentActive && residentData !== undefined && residentData.resident === true && candidateStep !== undefined
     ? residentData.entries.find(entry => entry.step === candidateStep && !entry.isFinalReport)
     : undefined
   const entryDefaultOpen = residentEntry === undefined ? true : !residentEntry.settled
@@ -163,7 +166,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   if (residentActive) {
     if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
       if (residentKind === 'resident-entry') {
-        residentHidden = outerCollapsed || inFinalStep
+        residentHidden = residentData?.resident !== true || outerCollapsed || inFinalStep
       } else {
         residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
       }

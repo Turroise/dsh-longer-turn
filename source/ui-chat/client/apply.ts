@@ -23,6 +23,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type {
@@ -64,6 +65,37 @@ export const CHAT_FLOW_INJECT: ChatFlowInjected = {
       useMotionHidden(ref, hidden, motion)
     },
   },
+}
+
+/**
+ * Resolve the Host-backed Chat settings form across both installation modes.
+ *
+ * - shadow/runtime-package installs keep the upstream entry id `ui-chat`;
+ * - profile installs mount the rebuilt package under `turn-resident-ui-chat`
+ *   (the upstream entry id is disabled because Cordis rejects name overrides).
+ *
+ * Config forms are namespaced by Host entry id, so reading a single hardcoded
+ * namespace either loses the profile config or breaks the shadow install.
+ */
+function chatSettingsForm(ctx: Context): ConfigForm<ChatSettings> {
+  const current = ctx.configForms.get<ChatSettings>('turn-resident-ui-chat')
+  const legacy = ctx.configForms.get<ChatSettings>('ui-chat')
+  const describe = ctx.configForms.describe()
+  const active = (): ConfigForm<ChatSettings> => {
+    const namespaces = describe.getSnapshot().view?.namespaces.map(view => view.ns) ?? []
+    if (namespaces.includes('turn-resident-ui-chat')) return current
+    if (namespaces.includes('ui-chat')) return legacy
+    return current.getSnapshot().value !== undefined ? current : legacy
+  }
+  return {
+    getSnapshot: () => active().getSnapshot(),
+    subscribe: (listener: () => void) => {
+      const stopCurrent = current.subscribe(listener)
+      const stopLegacy = legacy.subscribe(listener)
+      return () => { stopCurrent(); stopLegacy() }
+    },
+    set: (field: string, value: unknown) => active().set(field, value),
+  } as unknown as ConfigForm<ChatSettings>
 }
 
 /** Bind node-local sources and forward the flow's existing visibility hook. */
@@ -160,7 +192,7 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const chatStore = createChatStore()
   const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
-  const chatSettings = ctx.configForms.get<ChatSettings>(CHAT_SETTINGS_NAMESPACE)
+  const chatSettings = chatSettingsForm(ctx)
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
   ctx.effect(() => chatSettings.subscribe(() => {
     const accepted = chatSettings.getSnapshot().value?.linkOpening

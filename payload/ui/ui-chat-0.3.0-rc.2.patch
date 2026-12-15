@@ -1,6 +1,6 @@
 diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
 --- a/src/chat-settings.ts	2026-12-14 21:24:01.275352182 +0800
-+++ b/src/chat-settings.ts	2026-12-15 21:12:22.232211681 +0800
++++ b/src/chat-settings.ts	2026-12-16 01:19:54.443725970 +0800
 @@ -55,6 +55,18 @@
  /** Default work details for non-Desktop Web clients. */
  export const DEFAULT_TRANSCRIPT_VIEW_MODE: TranscriptViewMode = 'detailed'
@@ -15,7 +15,7 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
 +export type ResidentProcessMode = typeof RESIDENT_PROCESS_MODES[number]
 +
 +/** Default scope: only turns explicitly marked turn-resident in the session log. */
-+export const DEFAULT_RESIDENT_PROCESS: ResidentProcessMode = 'resident'
++export const DEFAULT_RESIDENT_PROCESS: ResidentProcessMode = 'extended'
 +
  /** Performance and usage detail levels accepted by user settings. */
  export const PERFORMANCE_USAGE_MODES = ['compact', 'detailed'] as const
@@ -39,8 +39,63 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
    // Missing and unrecognized modes defer to the client's default.
 diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 --- a/src/client/apply.ts	2026-12-14 21:24:01.241351340 +0800
-+++ b/src/client/apply.ts	2026-12-15 21:15:21.198695498 +0800
-@@ -189,7 +189,7 @@
++++ b/src/client/apply.ts	2026-12-16 01:17:11.226679269 +0800
+@@ -23,6 +23,7 @@
+ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
++import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
+ import type {
+@@ -66,6 +67,37 @@
+   },
+ }
+ 
++/**
++ * Resolve the Host-backed Chat settings form across both installation modes.
++ *
++ * - shadow/runtime-package installs keep the upstream entry id `ui-chat`;
++ * - profile installs mount the rebuilt package under `turn-resident-ui-chat`
++ *   (the upstream entry id is disabled because Cordis rejects name overrides).
++ *
++ * Config forms are namespaced by Host entry id, so reading a single hardcoded
++ * namespace either loses the profile config or breaks the shadow install.
++ */
++function chatSettingsForm(ctx: Context): ConfigForm<ChatSettings> {
++  const current = ctx.configForms.get<ChatSettings>('turn-resident-ui-chat')
++  const legacy = ctx.configForms.get<ChatSettings>('ui-chat')
++  const describe = ctx.configForms.describe()
++  const active = (): ConfigForm<ChatSettings> => {
++    const namespaces = describe.getSnapshot().view?.namespaces.map(view => view.ns) ?? []
++    if (namespaces.includes('turn-resident-ui-chat')) return current
++    if (namespaces.includes('ui-chat')) return legacy
++    return current.getSnapshot().value !== undefined ? current : legacy
++  }
++  return {
++    getSnapshot: () => active().getSnapshot(),
++    subscribe: (listener: () => void) => {
++      const stopCurrent = current.subscribe(listener)
++      const stopLegacy = legacy.subscribe(listener)
++      return () => { stopCurrent(); stopLegacy() }
++    },
++    set: (field: string, value: unknown) => active().set(field, value),
++  } as unknown as ConfigForm<ChatSettings>
++}
++
+ /** Bind node-local sources and forward the flow's existing visibility hook. */
+ export const CHAT_NODE_INJECT: ChatNodeInjected = {
+   hooks: {
+@@ -160,7 +192,7 @@
+   const t = ctx.locale.bind(NS)
+   const chatStore = createChatStore()
+   const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
+-  const chatSettings = ctx.configForms.get<ChatSettings>(CHAT_SETTINGS_NAMESPACE)
++  const chatSettings = chatSettingsForm(ctx)
+   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
+   ctx.effect(() => chatSettings.subscribe(() => {
+     const accepted = chatSettings.getSnapshot().value?.linkOpening
+@@ -189,7 +221,7 @@
      }, LinkOpeningRow))
    })
    const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
@@ -49,7 +104,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const performancePolicy = new PerformanceUsagePolicy(chatSettings)
    ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
    const performanceUsage = performancePolicy.mode
-@@ -220,10 +220,12 @@
+@@ -220,10 +252,12 @@
          transcriptView: transcriptView.mode,
          collapseTiming: transcriptView.collapseTiming,
          foldedReplies: transcriptView.foldedReplies,
@@ -64,7 +119,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  
 diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
 --- a/src/client/chat/ChatGroupSeat.tsx	2026-12-14 21:24:01.677362141 +0800
-+++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-15 22:43:54.752705550 +0800
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 01:17:34.998268647 +0800
 @@ -10,7 +10,8 @@
  import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
  import type { ChatStoreState } from '../contract/store.ts'
@@ -75,7 +130,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { chatRenderKey } from './render-entry.ts'
-@@ -144,13 +145,34 @@
+@@ -144,13 +145,36 @@
    const bottom = props.useChatNodeBottom(firstKey)
    const deferCollapse = bottom === true && props.deferCollapse
    const presentation = props.useChatNodeProcess(firstKey)
@@ -92,7 +147,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +    const location = node?.location
 +    return location?.kind === 'step' ? location.step.step : undefined
 +  })
-+  const groupEntry = residentActive && residentData !== undefined && groupStep !== undefined
++  const groupEntry = residentActive && residentData !== undefined && residentData.resident === true && groupStep !== undefined
 +    ? residentData.entries.find(entry => entry.step === groupStep && !entry.isFinalReport)
 +    : undefined
 +  const groupEntryDefaultOpen = groupEntry === undefined ? true : !groupEntry.settled
@@ -107,11 +162,13 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 -  const grouped = props.usePresentation(policy =>
 +  const groupedMode = props.usePresentation(policy =>
      stepRunsGrouped(policy.stepGrouping, turnLocation?.status === 'open', deferCollapse))
-+  const grouped = !residentActive && groupedMode
++  // Native step-process grouping stays active inside our outer fold, so
++  // thinking/tool rows keep the dsh-claude-style collapsible boxes.
++  const grouped = groupedMode
    const reason = turnLocation?.end?.data.reason.kind
    const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
      || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
-@@ -158,11 +180,21 @@
+@@ -158,11 +182,21 @@
    const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
      && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
    const storedOpen = props.useStore(selectOpen)
@@ -136,7 +193,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const rootRef = props.useGroupAction(outerHidden, revealOuter)
    // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
    // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
-@@ -195,7 +227,10 @@
+@@ -195,7 +229,10 @@
      <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
        data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
        data-chat-paging-anchor={grouped && !open || undefined}
@@ -150,7 +207,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
            usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 --- a/src/client/chat/ChatNodeSeat.tsx	2026-12-14 21:24:01.679362191 +0800
-+++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-15 23:07:37.841263894 +0800
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 01:17:34.977268126 +0800
 @@ -8,10 +8,12 @@
  import type { ChatNodeStore } from '../contract/snapshot.ts'
  import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -185,7 +242,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    cwd, openFile, inspectCall, inspectRequest, forkAt,
    loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
  }: ChatNodeSeatProps) {
-@@ -59,12 +65,41 @@
+@@ -59,12 +65,44 @@
    const turn = turnOf(routedNode)
    const processPresentation = useChatNodeProcess(nodeKey)
    const processSpec = processPresentation?.spec
@@ -204,7 +261,10 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +    ? (routedNode.data as { step?: number }).step
 +    : routedNode?.kind === 'resident-process' ? undefined
 +      : routedLocation?.kind === 'step' ? routedLocation.step.step : undefined
-+  const residentEntry = residentActive && residentData !== undefined && candidateStep !== undefined
++  // Only a real turn-resident task uses the per-response entry disclosure.
++  // Eligible ordinary turns use the outer fold around native/dsh-claude-style
++  // step groups, without a synthetic entry header per step.
++  const residentEntry = residentActive && residentData !== undefined && residentData.resident === true && candidateStep !== undefined
 +    ? residentData.entries.find(entry => entry.step === candidateStep && !entry.isFinalReport)
 +    : undefined
 +  const entryDefaultOpen = residentEntry === undefined ? true : !residentEntry.settled
@@ -230,7 +290,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const setOpen = useCallback((open: boolean) => {
      if (processSpec !== undefined && !alwaysOpen) {
        actions.setTurnProcessOpen(processSpec.turn, processSpec.answerStep ?? 0, open)
-@@ -83,21 +118,21 @@
+@@ -83,21 +121,21 @@
      && routedNode?.kind === 'assistant-step'
      && groupPart !== 'reasoning'
      && hasAssistantReplyContent(routedNode.data.blocks)
@@ -255,7 +315,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      && (liveProcess || processMember || ownsDisclosure)
    const turnProcess = useMemo(() => processSpec === undefined
      ? undefined
-@@ -113,14 +148,55 @@
+@@ -113,14 +151,55 @@
      foldable, interleavedInput, keepReplies, processOpen, processSpec,
      processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
    ])
@@ -279,7 +339,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  if (residentActive) {
 +    if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
 +      if (residentKind === 'resident-entry') {
-+        residentHidden = outerCollapsed || inFinalStep
++        residentHidden = residentData?.resident !== true || outerCollapsed || inFinalStep
 +      } else {
 +        residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
 +      }
@@ -317,7 +377,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const [disclosureReset] = useState(() => createSnapshotStore(0))
    const turnData = turnDataOf(routedNode)
    const hookContext = useMemo<ChatNodeHookContext>(
-@@ -137,6 +213,43 @@
+@@ -137,6 +216,43 @@
      : false
    const stepRunsGroupedHere = usePresentation(policy =>
      stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
@@ -361,7 +421,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
      ? null
      : {
-@@ -149,9 +262,29 @@
+@@ -149,9 +265,29 @@
        loadImage,
        turnProcess,
        stepRunsGrouped: stepRunsGroupedHere,
@@ -392,7 +452,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    ])
    if (routedNode === undefined || owner === null) return null
    // Runtime dispatch owns the correlation: every Node's discriminant is the
-@@ -162,7 +295,7 @@
+@@ -162,7 +298,7 @@
    return (
      <div
        ref={wrapperRef}
@@ -401,7 +461,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
        data-chat-anchor-key={flowKey}
        data-chat-flow-key={flowKey}
        data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
-@@ -172,6 +305,10 @@
+@@ -172,6 +308,10 @@
        data-chat-turn={turn}
        data-turn-process-member={processMember || undefined}
        data-turn-process-hidden={processHidden || undefined}
@@ -1047,7 +1107,7 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 --- a/src/client/locale.ts	2026-12-14 21:24:01.402355328 +0800
-+++ b/src/client/locale.ts	2026-12-15 23:58:36.033558647 +0800
++++ b/src/client/locale.ts	2026-12-16 01:20:02.674930050 +0800
 @@ -5,6 +5,29 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
@@ -1072,9 +1132,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.count': '{count} 条记录',
 +  'resident.process.countOne': '1 条记录',
 +  'settings.residentProcess.title': '常驻轮次的条目收纳',
-+  'settings.residentProcess.description': '为常驻轮次启用两级缩进收纳：条目输出完成后收起，取得合格最终报告后收起外层过程；不改变普通轮次。',
-+  'settings.residentProcess.resident': '仅常驻轮次（默认）',
-+  'settings.residentProcess.extended': '同时适用于符合条件的普通轮次',
++  'settings.residentProcess.description': '为轮次启用外层过程收纳：常驻轮次保留逐条响应并可展开，普通轮次沿用原生步骤分组；完成后收起过程，只保留最终回复。',
++  'settings.residentProcess.resident': '仅常驻轮次',
++  'settings.residentProcess.extended': '同时适用于符合条件的普通轮次（默认）',
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
@@ -1102,9 +1162,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.count': '{count} entries',
 +  'resident.process.countOne': '1 entry',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
@@ -1131,9 +1191,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
@@ -1160,9 +1220,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
@@ -1189,9 +1249,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
@@ -1218,9 +1278,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
@@ -1247,9 +1307,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
@@ -1276,9 +1336,9 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'settings.residentProcess.title': 'Resident turn entry folding',
-+  'settings.residentProcess.description': 'Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.',
-+  'settings.residentProcess.resident': 'Resident turns only (default)',
-+  'settings.residentProcess.extended': 'Also eligible ordinary turns',
++  'settings.residentProcess.description': 'Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.',
++  'settings.residentProcess.resident': 'Resident turns only',
++  'settings.residentProcess.extended': 'Also eligible ordinary turns (default)',
    'message.stepProcess.thinking': 'Analisando a solicitação',
    'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
    'message.stepProcess.read': 'Lendo arquivos',

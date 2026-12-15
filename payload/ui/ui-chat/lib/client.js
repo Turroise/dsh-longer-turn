@@ -16,7 +16,7 @@ var __copyProps = (to, from2, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// dsh-turn-resident/source/ui-chat/client/index.ts
+// source/ui-chat/client/index.ts
 var index_exports = {};
 __export(index_exports, {
   EMPTY_CHAT_SNAPSHOT: () => EMPTY_CHAT_SNAPSHOT,
@@ -41,7 +41,7 @@ function sessionDirectory(sessions, sessionId) {
   return (typeof live === "string" ? live : void 0) ?? selectSessionDirectory(sessions.list.getSnapshot(), sessionId);
 }
 
-// dsh-turn-resident/source/ui-chat/client/apply.ts
+// source/ui-chat/client/apply.ts
 var import_dsh_client_store7 = require("@deepseek-ai/dsh-client-store");
 
 var FILE_ADDRESS_PREFIX = "dsh-resource://file/";
@@ -75,7 +75,7 @@ function fileMediaUrl(base, path) {
   return new URL(`api/file?path=${encodeURIComponent(path)}`, base).href;
 }
 
-// dsh-turn-resident/source/ui-chat/client/contract/snapshot.ts
+// source/ui-chat/client/contract/snapshot.ts
 var EMPTY_LIST = [];
 var EMPTY_TIMELINE = { turnOrder: EMPTY_LIST, turns: /* @__PURE__ */ new Map() };
 var EMPTY_NODE_SOURCE = {
@@ -125,7 +125,7 @@ var EMPTY_CHAT_SNAPSHOT = {
   }
 };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ApprovalCommand.tsx
+// source/ui-chat/client/chat/ApprovalCommand.tsx
 function commandOf(call) {
   if (call === void 0) return void 0;
   try {
@@ -147,22 +147,22 @@ function ApprovalCommand({ callId, useChat }) {
   return command ?? null;
 }
 
-// dsh-turn-resident/source/ui-chat/client/file-path.ts
+// source/ui-chat/client/file-path.ts
 function sessionFilePath(ctx, sessionId) {
   return (path) => resolveWorkspacePath(sessionDirectory(ctx.sessions, sessionId), path);
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatView.tsx
+// source/ui-chat/client/chat/ChatView.tsx
 var import_react11 = require("react");
 var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/contract/group-tree.ts
+// source/ui-chat/client/contract/group-tree.ts
 var DEPTH = { exchange: 0, input: 1, turn: 2, process: 3 };
 function isAtOrOutside(node, position) {
   return node.groupTree !== void 0 && DEPTH[node.groupTree] <= DEPTH[position];
 }
 
-// dsh-turn-resident/source/ui-chat/client/markdown-labels.ts
+// source/ui-chat/client/markdown-labels.ts
 function markdownLabels(t) {
   return {
     code: { copyLabel: t("copy"), copiedLabel: t("copied"), toolbarLabels: { codeLabel: t("codeBlock.title"), wrapLabel: t("codeBlock.wrap"), unwrapLabel: t("codeBlock.unwrap") } },
@@ -170,13 +170,13 @@ function markdownLabels(t) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnNavigator.tsx
+// source/ui-chat/client/chat/TurnNavigator.tsx
 var import_react = require("react");
 var import_react_virtual = require("@tanstack/react-virtual");
 
 var TurnNavigator_default = { "slot": "uic_2b5afd56_slot", "frame": "uic_2b5afd56_frame", "scroller": "uic_2b5afd56_scroller", "fadeTop": "uic_2b5afd56_fadeTop", "fadeBottom": "uic_2b5afd56_fadeBottom", "marks": "uic_2b5afd56_marks", "mark": "uic_2b5afd56_mark", "markUnloaded": "uic_2b5afd56_markUnloaded", "markPreview": "uic_2b5afd56_markPreview", "markBusy": "uic_2b5afd56_markBusy", "markActive": "uic_2b5afd56_markActive", "preview": "uic_2b5afd56_preview", "previewPrompt": "uic_2b5afd56_previewPrompt", "previewResponse": "uic_2b5afd56_previewResponse" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnNavigator.tsx
+// source/ui-chat/client/chat/TurnNavigator.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var TURN_SPACING_PX = 10;
 var RAIL_INSET_PX = 6;
@@ -433,12 +433,12 @@ function TurnNavigatorRail({ items, activeTurn, busyTurn, onNavigate, onHiddenBl
 }
 var TurnNavigator = (0, import_react.memo)((0, import_react.forwardRef)(TurnNavigatorRail));
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatAside.tsx
+// source/ui-chat/client/chat/ChatAside.tsx
 var import_react2 = require("react");
 
 var ChatView_default = { "frame": "uic_fc09df10_frame", "root": "uic_fc09df10_root", "scroll": "uic_fc09df10_scroll", "column": "uic_fc09df10_column", "textInteraction": "uic_fc09df10_textInteraction", "flowItem": "uic_fc09df10_flowItem", "older": "uic_fc09df10_older", "running": "uic_fc09df10_running", "turnSpacer": "uic_fc09df10_turnSpacer", "callRow": "uic_fc09df10_callRow", "hint": "uic_fc09df10_hint", "runningDivider": "uic_fc09df10_runningDivider", "runningContent": "uic_fc09df10_runningContent", "runningText": "uic_fc09df10_runningText", "runningIcon": "uic_fc09df10_runningIcon", "runningWhaleAnimated": "uic_fc09df10_runningWhaleAnimated", "runningWhaleStill": "uic_fc09df10_runningWhaleStill", "openError": "uic_fc09df10_openError", "historyHidden": "uic_fc09df10_historyHidden", "asideSlot": "uic_fc09df10_asideSlot", "toBottomSlot": "uic_fc09df10_toBottomSlot", "toBottom": "uic_fc09df10_toBottom", "modalAction": "uic_fc09df10_modalAction" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatAside.tsx
+// source/ui-chat/client/chat/ChatAside.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var ChatAside = (0, import_react2.memo)(function ChatAside2({ renderSlot }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: ChatView_default.asideSlot, "data-chat-aside": "", children: renderSlot("conversation.chat.aside", {}) });
@@ -478,7 +478,7 @@ function SessionSeq(value) {
   return brandNumber(value);
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/turn-rail-items.ts
+// source/ui-chat/client/chat/turn-rail-items.ts
 var EMPTY_ITEMS = [];
 function outlineEntry(value) {
   if (typeof value !== "object" || value === null) return void 0;
@@ -520,10 +520,10 @@ function mergeTurnRailItems(loaded, outline) {
   return [...byTurn.values()].sort((left, right) => left.turn - right.turn);
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/text-interaction.ts
+// source/ui-chat/client/chat/text-interaction.ts
 var import_react3 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/text-selection.ts
+// source/ui-chat/client/chat/text-selection.ts
 var PROJECTED_BLOCK_TAGS = /* @__PURE__ */ new Set([
   "ADDRESS",
   "ARTICLE",
@@ -686,7 +686,7 @@ function selectedText(selection) {
   return text === "" ? null : text;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/text-interaction.ts
+// source/ui-chat/client/chat/text-interaction.ts
 function rectBounds(rect) {
   return { left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height };
 }
@@ -977,10 +977,10 @@ function useTextInteraction(rootRef, surfaceRef, dispatchInteraction, registered
   return { active, dismiss, readText, clearSelection };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-scroll.ts
+// source/ui-chat/client/chat/use-chat-scroll.ts
 var import_react10 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-navigation.ts
+// source/ui-chat/client/chat/use-chat-navigation.ts
 var import_react4 = require("react");
 var ChatNavigation = class {
   constructor(viewport, reading2, input, onBusyTurn, onHistoryIntent = () => {
@@ -1239,10 +1239,10 @@ function useChatNavigation(viewport, reading2, input) {
   return { navigation, busyTurn, historyPending: historyIntent === "manual", historyProcessing: historyIntent !== "none" };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-reading.ts
+// source/ui-chat/client/chat/use-chat-reading.ts
 var import_react6 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-scroll-follow.ts
+// source/ui-chat/client/chat/use-scroll-follow.ts
 var import_react5 = require("react");
 function scrollMetrics(element) {
   const height = element.clientHeight;
@@ -1400,7 +1400,7 @@ function useScrollFollow(initial, threshold) {
   return follow;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-reading.ts
+// source/ui-chat/client/chat/use-chat-reading.ts
 var FOLLOW_THRESHOLD = 24;
 var SCROLL_SAMPLE_INTERVAL_MS = 500;
 var ChatReading = class {
@@ -1639,13 +1639,13 @@ function useChatReading(viewport, store, initialTurn) {
   return { reading: reading2, state };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-viewport.ts
+// source/ui-chat/client/chat/use-chat-viewport.ts
 var import_react9 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/flow-motion.ts
+// source/ui-chat/client/chat/flow-motion.ts
 var import_react8 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/searchable-hidden.ts
+// source/ui-chat/client/chat/searchable-hidden.ts
 var import_react7 = require("react");
 function useSearchableHidden(hidden, reveal, transition) {
   const ref = (0, import_react7.useRef)(null);
@@ -1674,7 +1674,7 @@ function useSearchableHidden(hidden, reveal, transition) {
   return ref;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/flow-motion.ts
+// source/ui-chat/client/chat/flow-motion.ts
 var FADE_OUT_MS = 70;
 var CLOSE_DELAY_MS = 50;
 var CLOSE_MS = 110;
@@ -2079,7 +2079,7 @@ function useMotionHidden(ref, hidden, motion) {
   }, [ref, hidden, transition]);
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-viewport.ts
+// source/ui-chat/client/chat/use-chat-viewport.ts
 var READING_INTENTS = ["wheel", "touchstart", "pointerdown", "keydown", "beforematch"];
 var SCROLL_KEYS = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 var ChatViewport = class {
@@ -3047,7 +3047,7 @@ function useChatViewport() {
   return { viewport, listRef, columnRef };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-chat-scroll.ts
+// source/ui-chat/client/chat/use-chat-scroll.ts
 function useChatScroll(input) {
   const {
     isOpen,
@@ -3254,7 +3254,7 @@ function useChatScroll(input) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatView.tsx
+// source/ui-chat/client/chat/ChatView.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
 function openFailureMessage(error, fallback) {
   const message = error instanceof Error ? error.message : String(error);
@@ -3615,7 +3615,7 @@ function FileOpenErrorDialog({
   );
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatFlow.tsx
+// source/ui-chat/client/chat/ChatFlow.tsx
 var import_react26 = require("react");
 
 var SIMPLE_ESCAPES = {
@@ -4239,12 +4239,12 @@ function assertNever(value, context) {
   throw new Error(`unreachable variant${context ? ` in ${context}` : ""}: ${rendered}`);
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatNodeSeat.tsx
+// source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_react12 = require("react");
 var import_client2 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_dsh_client_store2 = require("@deepseek-ai/dsh-client-store");
 
-// dsh-turn-resident/source/ui-chat/client/contract/assistant-content.ts
+// source/ui-chat/client/contract/assistant-content.ts
 function hasAssistantReplyContent(blocks) {
   return blocks.some((block) => {
     if (block.kind === "reasoning" || block.kind === "tool-call") return false;
@@ -4253,7 +4253,7 @@ function hasAssistantReplyContent(blocks) {
   });
 }
 
-// dsh-turn-resident/source/ui-chat/client/contract/turn-process.ts
+// source/ui-chat/client/contract/turn-process.ts
 function sameTurnProcessSpec(left, right) {
   return left.turn === right.turn && left.controlAnchorSeq === right.controlAnchorSeq && left.processStartSeq === right.processStartSeq && left.answerAnchorSeq === right.answerAnchorSeq && left.answerStep === right.answerStep && left.inlineReasoning === right.inlineReasoning && left.messageCount === right.messageCount && left.toolCallCount === right.toolCallCount && left.subagentCount === right.subagentCount;
 }
@@ -4267,7 +4267,7 @@ function turnProcessAlwaysOpen(node) {
   return location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";
 }
 
-// dsh-turn-resident/source/ui-chat/client/stores.ts
+// source/ui-chat/client/stores.ts
 var import_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 function storedTurnProcessEntry(state, turn) {
   return state.turnProcesses.find((entry) => entry.turn === turn);
@@ -4311,7 +4311,7 @@ function createChatStore() {
   });
 }
 
-// dsh-turn-resident/source/ui-chat/client/resident/resident-turn.ts
+// source/ui-chat/client/resident/resident-turn.ts
 function eventTurn(event) {
   const data = event.data;
   if (typeof data?.turn === "number") return data.turn;
@@ -4675,7 +4675,7 @@ function residentOuterKey(data, eligible) {
   return finalEntry?.assistantSeq || data.finalStep || 0;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/step-process.ts
+// source/ui-chat/client/chat/step-process.ts
 function stepRunsGrouped(grouping, turnOpen, deferCollapse) {
   return grouping === "collapsed" || grouping === "history" && !turnOpen && !deferCollapse;
 }
@@ -4702,7 +4702,7 @@ function thinkingTitle(summary, t) {
 
 var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatNodeSeat.tsx
+// source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
 function turnDataOf(node) {
   const location = node?.location;
@@ -4753,7 +4753,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   const outerCollapsed = residentActive && outerEligible && outerKey !== 0 && !outerOpen;
   const routedLocation = routedNode?.location;
   const candidateStep = routedNode?.kind === "resident-entry" ? routedNode.data.step : routedNode?.kind === "resident-process" ? void 0 : routedLocation?.kind === "step" ? routedLocation.step.step : void 0;
-  const residentEntry = residentActive && residentData !== void 0 && candidateStep !== void 0 ? residentData.entries.find((entry) => entry.step === candidateStep && !entry.isFinalReport) : void 0;
+  const residentEntry = residentActive && residentData !== void 0 && residentData.resident === true && candidateStep !== void 0 ? residentData.entries.find((entry) => entry.step === candidateStep && !entry.isFinalReport) : void 0;
   const entryDefaultOpen = residentEntry === void 0 ? true : !residentEntry.settled;
   const entryStoredOpen = useStore((state) => residentActive && turn !== void 0 && residentEntry !== void 0 ? residentEntryOpen(state, turn, residentEntry.step, entryDefaultOpen) : true);
   const entryOpen = residentEntry === void 0 ? true : entryStoredOpen;
@@ -4811,7 +4811,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   if (residentActive) {
     if (residentKind === "resident-process" || residentKind === "resident-entry") {
       if (residentKind === "resident-entry") {
-        residentHidden = outerCollapsed || inFinalStep;
+        residentHidden = residentData?.resident !== true || outerCollapsed || inFinalStep;
       } else {
         residentHidden = residentData === void 0 || residentData.entries.every((entry) => entry.isFinalReport);
       }
@@ -4984,11 +4984,11 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatGroupSeat.tsx
+// source/ui-chat/client/chat/ChatGroupSeat.tsx
 var import_react15 = require("react");
 var import_client3 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/render-entry.ts
+// source/ui-chat/client/chat/render-entry.ts
 function chatRenderKey(entry) {
   switch (entry.kind) {
     case "node":
@@ -5000,7 +5000,7 @@ function chatRenderKey(entry) {
   }
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-disclosure.ts
+// source/ui-chat/client/chat/use-disclosure.ts
 var import_react13 = require("react");
 function useDisclosure(version = 0) {
   const [expandedVersion, setExpandedVersion] = (0, import_react13.useState)(null);
@@ -5022,7 +5022,7 @@ function bindDisclosure(reset) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-process-scroll.ts
+// source/ui-chat/client/chat/use-process-scroll.ts
 var import_react14 = require("react");
 var AT_REST = { canScrollUp: false, canScrollDown: false };
 var SCROLL_KEYS2 = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
@@ -5099,7 +5099,7 @@ function useProcessScroll(bodyRef, contentRef, open, grouped) {
 
 var ChatGroupSeat_default = { "root": "uic_fb0a3e15_root", "title": "uic_fb0a3e15_title", "leading": "uic_fb0a3e15_leading", "activityIcon": "uic_fb0a3e15_activityIcon", "chevron": "uic_fb0a3e15_chevron", "body": "uic_fb0a3e15_body", "label": "uic_fb0a3e15_label", "fadeTop": "uic_fb0a3e15_fadeTop", "fadeBottom": "uic_fb0a3e15_fadeBottom", "content": "uic_fb0a3e15_content", "expandedBody": "uic_fb0a3e15_expandedBody" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatGroupSeat.tsx
+// source/ui-chat/client/chat/ChatGroupSeat.tsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
 var import_react16 = require("react");
 var PROCESS_TITLE_MINIMUM_MS = 150;
@@ -5218,7 +5218,7 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
     const location = node?.location;
     return location?.kind === "step" ? location.step.step : void 0;
   });
-  const groupEntry = residentActive && residentData !== void 0 && groupStep !== void 0 ? residentData.entries.find((entry) => entry.step === groupStep && !entry.isFinalReport) : void 0;
+  const groupEntry = residentActive && residentData !== void 0 && residentData.resident === true && groupStep !== void 0 ? residentData.entries.find((entry) => entry.step === groupStep && !entry.isFinalReport) : void 0;
   const groupEntryDefaultOpen = groupEntry === void 0 ? true : !groupEntry.settled;
   const groupEntryOpen = props.useStore((state) => residentActive && turn !== void 0 && groupEntry !== void 0 ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true);
   const groupEntryHidden = residentActive && groupEntry !== void 0 && groupEntry.settled && !groupEntryOpen;
@@ -5227,7 +5227,7 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
     return location?.kind === "turn" || location?.kind === "step" ? location.turn : void 0;
   });
   const groupedMode = props.usePresentation((policy) => stepRunsGrouped(policy.stepGrouping, turnLocation3?.status === "open", deferCollapse));
-  const grouped = !residentActive && groupedMode;
+  const grouped = groupedMode;
   const reason = turnLocation3?.end?.data.reason.kind;
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true || reason === "aborted" || reason === "interrupted" || reason === "error";
   const spec = presentation?.spec;
@@ -5321,11 +5321,11 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/MessageItem.tsx
+// source/ui-chat/client/chat/MessageItem.tsx
 var import_react24 = require("react");
 var import_client10 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/CommandStatusRow.tsx
+// source/ui-chat/client/chat/CommandStatusRow.tsx
 var import_react17 = require("react");
 var import_client4 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
@@ -5333,7 +5333,7 @@ var accessibility_default = { "visuallyHidden": "uic_9cc6cb5a_visuallyHidden" };
 
 var CommandStatusRow_default = { "root": "uic_af2e82a8_root", "leading": "uic_af2e82a8_leading", "title": "uic_af2e82a8_title", "separator": "uic_af2e82a8_separator", "summary": "uic_af2e82a8_summary", "body": "uic_af2e82a8_body" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/CommandStatusRow.tsx
+// source/ui-chat/client/chat/CommandStatusRow.tsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
 var COMMAND_ICON = /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_client4.IconApiOutlineRegular, { size: 14 });
 var CommandStatusRow = (0, import_react17.memo)(function CommandStatusRow2({ title, state, summary, body, t }) {
@@ -5371,13 +5371,13 @@ var CommandStatusRow = (0, import_react17.memo)(function CommandStatusRow2({ tit
   ] });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/CompactionItem.tsx
+// source/ui-chat/client/chat/CompactionItem.tsx
 var import_react18 = require("react");
 var import_client5 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var MessageItem_default = { "userRow": "uic_76b56425_userRow", "userStack": "uic_76b56425_userStack", "referenceSummary": "uic_76b56425_referenceSummary", "contextRow": "uic_76b56425_contextRow", "inheritedHistoryRow": "uic_76b56425_inheritedHistoryRow", "inheritedHistoryLine": "uic_76b56425_inheritedHistoryLine", "inheritedHistoryCaption": "uic_76b56425_inheritedHistoryCaption", "inheritedHistoryIcon": "uic_76b56425_inheritedHistoryIcon", "inheritedHistoryLabel": "uic_76b56425_inheritedHistoryLabel", "compactionRow": "uic_76b56425_compactionRow", "compactionButton": "uic_76b56425_compactionButton", "compactionLeading": "uic_76b56425_compactionLeading", "compactionContextIcon": "uic_76b56425_compactionContextIcon", "compactionOpenIcon": "uic_76b56425_compactionOpenIcon", "compactionTitle": "uic_76b56425_compactionTitle", "compactionSep": "uic_76b56425_compactionSep", "compactionSummary": "uic_76b56425_compactionSummary", "retryRow": "uic_76b56425_retryRow", "retryLeading": "uic_76b56425_retryLeading", "retryTitle": "uic_76b56425_retryTitle", "retrySeparator": "uic_76b56425_retrySeparator", "retryProgress": "uic_76b56425_retryProgress", "retryBesideGroups": "uic_76b56425_retryBesideGroups", "retryDetails": "uic_76b56425_retryDetails", "retryDetailLabel": "uic_76b56425_retryDetailLabel", "turnErrorRow": "uic_76b56425_turnErrorRow", "turnErrorDot": "uic_76b56425_turnErrorDot", "turnErrorCopy": "uic_76b56425_turnErrorCopy", "turnErrorTitle": "uic_76b56425_turnErrorTitle", "turnErrorMessage": "uic_76b56425_turnErrorMessage", "turnErrorCode": "uic_76b56425_turnErrorCode", "maxTokensTitle": "uic_76b56425_maxTokensTitle", "attachmentRow": "uic_76b56425_attachmentRow", "fileCard": "uic_76b56425_fileCard", "fileIcon": "uic_76b56425_fileIcon", "fileContent": "uic_76b56425_fileContent", "fileName": "uic_76b56425_fileName", "fileMeta": "uic_76b56425_fileMeta" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/CompactionItem.tsx
+// source/ui-chat/client/chat/CompactionItem.tsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
 var CompactionItem = (0, import_react18.memo)(function CompactionItem2({
   node,
@@ -5448,17 +5448,17 @@ var CompactionItem = (0, import_react18.memo)(function CompactionItem2({
   ] });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/ContextInjectionRow.tsx
+// source/ui-chat/client/chat/ContextInjectionRow.tsx
 var import_react20 = require("react");
 var import_client7 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/ContextBody.tsx
+// source/ui-chat/client/chat/ContextBody.tsx
 var import_react19 = require("react");
 var import_client6 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var ContextBody_default = { "text": "uic_2269cd51_text", "fields": "uic_2269cd51_fields", "field": "uic_2269cd51_field", "fieldKey": "uic_2269cd51_fieldKey", "fieldValue": "uic_2269cd51_fieldValue", "files": "uic_2269cd51_files", "file": "uic_2269cd51_file", "filePath": "uic_2269cd51_filePath", "fileAction": "uic_2269cd51_fileAction", "catalogNotice": "uic_2269cd51_catalogNotice", "entries": "uic_2269cd51_entries", "entry": "uic_2269cd51_entry", "entryName": "uic_2269cd51_entryName", "entryDescription": "uic_2269cd51_entryDescription", "sections": "uic_2269cd51_sections", "section": "uic_2269cd51_section", "sectionName": "uic_2269cd51_sectionName", "sectionText": "uic_2269cd51_sectionText", "sectionNotice": "uic_2269cd51_sectionNotice", "relaySender": "uic_2269cd51_relaySender", "recalls": "uic_2269cd51_recalls", "recall": "uic_2269cd51_recall", "recallLabel": "uic_2269cd51_recallLabel", "recallCounts": "uic_2269cd51_recallCounts" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ContextBody.tsx
+// source/ui-chat/client/chat/ContextBody.tsx
 var import_jsx_runtime8 = require("react/jsx-runtime");
 var MAX_CHARS = 2e4;
 var MAX_ENTRIES = 200;
@@ -5720,7 +5720,7 @@ function contextBody(form, props) {
 
 var ContextInjectionRow_default = { "root": "uic_a7810207_root", "chevron": "uic_a7810207_chevron", "sep": "uic_a7810207_sep", "source": "uic_a7810207_source", "summary": "uic_a7810207_summary", "body": "uic_a7810207_body", "toolChanges": "uic_a7810207_toolChanges" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ContextInjectionRow.tsx
+// source/ui-chat/client/chat/ContextInjectionRow.tsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 function ContextInjectionRow({ content, source, producer, form, t }) {
   const [open, setOpen] = (0, import_react20.useState)(false);
@@ -5769,7 +5769,7 @@ function ContextInjectionRow({ content, source, producer, form, t }) {
   );
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/ResidentViews.tsx
+// source/ui-chat/client/chat/ResidentViews.tsx
 var import_react21 = require("react");
 var import_client8 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime10 = require("react/jsx-runtime");
@@ -5902,11 +5902,11 @@ var ResidentDegradedNotice = (0, import_react21.memo)(function ResidentDegradedN
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/MessageIconActions.tsx
+// source/ui-chat/client/chat/MessageIconActions.tsx
 var import_react23 = require("react");
 var import_client9 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/message-chrome.ts
+// source/ui-chat/client/chat/message-chrome.ts
 var LIVE_RUN_CLOCK_INTERVAL_MS = 1e3;
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -5948,7 +5948,7 @@ function formatMessageClock(time, t, now = Date.now()) {
   return `${md} ${clock}`;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-calendar-day.ts
+// source/ui-chat/client/chat/use-calendar-day.ts
 var import_react22 = require("react");
 function useCalendarDay() {
   const [day, setDay] = (0, import_react22.useState)(() => startOfLocalDay(Date.now()));
@@ -5969,7 +5969,7 @@ function useCalendarDay() {
 
 var MessageIconActions_default = { "actions": "uic_f20d57cf_actions", "timeStart": "uic_f20d57cf_timeStart", "timeEnd": "uic_f20d57cf_timeEnd", "endInfo": "uic_f20d57cf_endInfo", "action": "uic_f20d57cf_action", "visuallyHidden": "uic_f20d57cf_visuallyHidden" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/MessageIconActions.tsx
+// source/ui-chat/client/chat/MessageIconActions.tsx
 var import_jsx_runtime11 = require("react/jsx-runtime");
 function MessageIconActions({
   text,
@@ -6011,7 +6011,7 @@ function MessageIconActions({
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/MessageItem.tsx
+// source/ui-chat/client/chat/MessageItem.tsx
 var import_jsx_runtime12 = require("react/jsx-runtime");
 var EMPTY_TEXT_FACTS = {};
 function contentParts(content) {
@@ -6376,11 +6376,11 @@ var UnknownNodeView = (0, import_react24.memo)(function UnknownNodeView2({ node,
   ) });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/RunningStatus.tsx
+// source/ui-chat/client/chat/RunningStatus.tsx
 var import_react25 = require("react");
 var import_client11 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/RunningWhaleTail.tsx
+// source/ui-chat/client/chat/RunningWhaleTail.tsx
 var import_jsx_runtime13 = require("react/jsx-runtime");
 var REST_PATH = "M8.844 13.742C8.967 12.328 8.45 10.4 8.45 9.65C8.45 8.94 8.88 8.43 9.6 8.43C11.285 8.43 12.106 8.281 12.685 8.104C13.71 7.791 14.585 6.768 15.055 5.945C15.137 5.803 14.99 5.641 14.829 5.671C13.829 5.86 12.828 5.376 11.827 4.978C10.659 4.514 9.491 4.707 8.935 4.876C8.805 4.915 8.658 4.819 8.636 4.686C8.468 3.643 7.405 2.615 5.498 2.238C4.54 2.048 3.748 1.574 3.347 1.202C3.252 1.113 3.088 1.125 3.03 1.242C2.628 2.059 2.168 3.82 5.248 6.115C5.82 6.494 6.31 6.785 6.574 7.637C6.72 8.104 6.157 9.168 6.061 9.368C5.157 11.27 5.089 12.19 4.926 13.742";
 function RunningWhaleTail() {
@@ -6390,7 +6390,7 @@ function RunningWhaleTail() {
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/RunningStatus.tsx
+// source/ui-chat/client/chat/RunningStatus.tsx
 var import_jsx_runtime14 = require("react/jsx-runtime");
 var RunningStatus = (0, import_react25.memo)(function RunningStatus2({ startTime, paused, holding = false, t }) {
   const [now, setNow] = (0, import_react25.useState)(Date.now);
@@ -6417,7 +6417,7 @@ var RunningStatus = (0, import_react25.memo)(function RunningStatus2({ startTime
   ] });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/ChatFlow.tsx
+// source/ui-chat/client/chat/ChatFlow.tsx
 var import_jsx_runtime15 = require("react/jsx-runtime");
 var import_react27 = require("react");
 function isLocalSubmission(item) {
@@ -6563,10 +6563,10 @@ var ChatFlow = (0, import_react26.memo)(function ChatFlow2({
   ];
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/compaction-preview.ts
+// source/ui-chat/client/chat/compaction-preview.ts
 var import_dsh_client_store3 = require("@deepseek-ai/dsh-client-store");
 
-// dsh-turn-resident/source/ui-chat/client/locale.ts
+// source/ui-chat/client/locale.ts
 var NS = "chat";
 var zh = {
   "resident.source.user": "\u7528\u6237",
@@ -6589,9 +6589,9 @@ var zh = {
   "resident.process.count": "{count} \u6761\u8BB0\u5F55",
   "resident.process.countOne": "1 \u6761\u8BB0\u5F55",
   "settings.residentProcess.title": "\u5E38\u9A7B\u8F6E\u6B21\u7684\u6761\u76EE\u6536\u7EB3",
-  "settings.residentProcess.description": "\u4E3A\u5E38\u9A7B\u8F6E\u6B21\u542F\u7528\u4E24\u7EA7\u7F29\u8FDB\u6536\u7EB3\uFF1A\u6761\u76EE\u8F93\u51FA\u5B8C\u6210\u540E\u6536\u8D77\uFF0C\u53D6\u5F97\u5408\u683C\u6700\u7EC8\u62A5\u544A\u540E\u6536\u8D77\u5916\u5C42\u8FC7\u7A0B\uFF1B\u4E0D\u6539\u53D8\u666E\u901A\u8F6E\u6B21\u3002",
-  "settings.residentProcess.resident": "\u4EC5\u5E38\u9A7B\u8F6E\u6B21\uFF08\u9ED8\u8BA4\uFF09",
-  "settings.residentProcess.extended": "\u540C\u65F6\u9002\u7528\u4E8E\u7B26\u5408\u6761\u4EF6\u7684\u666E\u901A\u8F6E\u6B21",
+  "settings.residentProcess.description": "\u4E3A\u8F6E\u6B21\u542F\u7528\u5916\u5C42\u8FC7\u7A0B\u6536\u7EB3\uFF1A\u5E38\u9A7B\u8F6E\u6B21\u4FDD\u7559\u9010\u6761\u54CD\u5E94\u5E76\u53EF\u5C55\u5F00\uFF0C\u666E\u901A\u8F6E\u6B21\u6CBF\u7528\u539F\u751F\u6B65\u9AA4\u5206\u7EC4\uFF1B\u5B8C\u6210\u540E\u6536\u8D77\u8FC7\u7A0B\uFF0C\u53EA\u4FDD\u7559\u6700\u7EC8\u56DE\u590D\u3002",
+  "settings.residentProcess.resident": "\u4EC5\u5E38\u9A7B\u8F6E\u6B21",
+  "settings.residentProcess.extended": "\u540C\u65F6\u9002\u7528\u4E8E\u7B26\u5408\u6761\u4EF6\u7684\u666E\u901A\u8F6E\u6B21\uFF08\u9ED8\u8BA4\uFF09",
   "message.stepProcess.thinking": "\u6B63\u5728\u5206\u6790\u8BF7\u6C42",
   "message.stepProcess.thinkingNext": "{title}\uFF0C\u6B63\u5728\u601D\u8003\u4E0B\u4E00\u6B65",
   "message.stepProcess.read": "\u6B63\u5728\u8BFB\u53D6\u6587\u4EF6",
@@ -6836,9 +6836,9 @@ var en = {
   "resident.process.count": "{count} entries",
   "resident.process.countOne": "1 entry",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "Analyzing the request",
   "message.stepProcess.thinkingNext": "{title}, thinking about the next step",
   "message.stepProcess.read": "Reading files",
@@ -7082,9 +7082,9 @@ var ja = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "\u30EA\u30AF\u30A8\u30B9\u30C8\u3092\u5206\u6790\u4E2D",
   "message.stepProcess.thinkingNext": "{title}\u3001\u6B21\u306E\u30B9\u30C6\u30C3\u30D7\u3092\u691C\u8A0E\u4E2D",
   "message.stepProcess.read": "\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u307F\u53D6\u308A\u4E2D",
@@ -7328,9 +7328,9 @@ var es = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "Analizando la solicitud",
   "message.stepProcess.thinkingNext": "{title}, pensando en el siguiente paso",
   "message.stepProcess.read": "Leyendo archivos",
@@ -7574,9 +7574,9 @@ var fr = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "Analyser la demande",
   "message.stepProcess.thinkingNext": "{title}, r\xE9flexion sur l'\xE9tape suivante",
   "message.stepProcess.read": "Lecture de fichiers",
@@ -7820,9 +7820,9 @@ var de = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "Analyse der Anfrage",
   "message.stepProcess.thinkingNext": "{title}, \xDCberlegung zum n\xE4chsten Schritt",
   "message.stepProcess.read": "Dateien lesen",
@@ -8066,9 +8066,9 @@ var ru = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "\u0410\u043D\u0430\u043B\u0438\u0437 \u0437\u0430\u043F\u0440\u043E\u0441\u0430",
   "message.stepProcess.thinkingNext": "{title}, \u043E\u0431\u0434\u0443\u043C\u044B\u0432\u0430\u043D\u0438\u0435 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u0448\u0430\u0433\u0430",
   "message.stepProcess.read": "\u0427\u0442\u0435\u043D\u0438\u0435 \u0444\u0430\u0439\u043B\u043E\u0432",
@@ -8312,9 +8312,9 @@ var pt = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "settings.residentProcess.title": "Resident turn entry folding",
-  "settings.residentProcess.description": "Enable two-level indented folding for resident turns: entries fold after output completes and the outer process folds after a qualified final report. Ordinary turns stay unchanged.",
-  "settings.residentProcess.resident": "Resident turns only (default)",
-  "settings.residentProcess.extended": "Also eligible ordinary turns",
+  "settings.residentProcess.description": "Fold turn process into an outer disclosure: resident turns keep per-response entries, eligible ordinary turns keep native step groups, and only the final reply stays outside after completion.",
+  "settings.residentProcess.resident": "Resident turns only",
+  "settings.residentProcess.extended": "Also eligible ordinary turns (default)",
   "message.stepProcess.thinking": "Analisando a solicita\xE7\xE3o",
   "message.stepProcess.thinkingNext": "{title}, pensando no pr\xF3ximo passo",
   "message.stepProcess.read": "Lendo arquivos",
@@ -8539,7 +8539,7 @@ var pt = {
   "clock.ymd": "{y}-{m}-{d}"
 };
 
-// dsh-turn-resident/source/ui-chat/client/chat/compaction-preview.ts
+// source/ui-chat/client/chat/compaction-preview.ts
 function compactionRows(ctx) {
   const compactionPreview = (0, import_dsh_client_store3.createSnapshotStore)(false);
   const t = ctx.locale.bind(NS);
@@ -8598,18 +8598,18 @@ function summaryText(event) {
   return markdown.trim() === "" ? void 0 : markdown;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/AssistantNodeView.tsx
+// source/ui-chat/client/chat/AssistantNodeView.tsx
 var import_react30 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/AssistantMarkdown.tsx
+// source/ui-chat/client/chat/AssistantMarkdown.tsx
 var import_react29 = require("react");
 var import_client13 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/ReasoningRow.tsx
+// source/ui-chat/client/chat/ReasoningRow.tsx
 var import_react28 = require("react");
 var import_client12 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/reasoning-text.ts
+// source/ui-chat/client/reasoning-text.ts
 function reasoningText(text) {
   if (text[0] !== "<") return text;
   const opening = "<signature>";
@@ -8629,7 +8629,7 @@ function reasoningText(text) {
 
 var ReasoningRow_default = { "root": "uic_68a9ac30_root", "row": "uic_68a9ac30_row", "leading": "uic_68a9ac30_leading", "title": "uic_68a9ac30_title", "separator": "uic_68a9ac30_separator", "summary": "uic_68a9ac30_summary", "summaryText": "uic_68a9ac30_summaryText", "thinkBody": "uic_68a9ac30_thinkBody" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/ReasoningRow.tsx
+// source/ui-chat/client/chat/ReasoningRow.tsx
 var import_jsx_runtime16 = require("react/jsx-runtime");
 var THINK_ICON = /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(import_client12.IconThinkOutlineRegular, { size: 14 });
 function firstLine2(text) {
@@ -8709,7 +8709,7 @@ var ReasoningRow = (0, import_react28.memo)(function ReasoningRow2({
 
 var AssistantMarkdown_default = { "root": "uic_c37a53db_root", "body": "uic_c37a53db_body", "reasoning": "uic_c37a53db_reasoning", "md-table-wide": "uic_c37a53db_md-table-wide", "stopped": "uic_c37a53db_stopped", "actions": "uic_c37a53db_actions" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/AssistantMarkdown.tsx
+// source/ui-chat/client/chat/AssistantMarkdown.tsx
 var import_jsx_runtime17 = require("react/jsx-runtime");
 function localPathMediaUrl(base, value) {
   let path;
@@ -8840,7 +8840,7 @@ function ProcessReasoning({ hidden, reveal, useGroupAction, children }) {
 var NOOP = () => {
 };
 
-// dsh-turn-resident/source/ui-chat/client/chat/AssistantNodeView.tsx
+// source/ui-chat/client/chat/AssistantNodeView.tsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
 var AssistantNodeView = (0, import_react30.memo)(function AssistantNodeView2({
   node,
@@ -8902,10 +8902,10 @@ var AssistantNodeView = (0, import_react30.memo)(function AssistantNodeView2({
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/CommandNodeView.tsx
+// source/ui-chat/client/chat/CommandNodeView.tsx
 var import_react32 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/GenericCommandCard.tsx
+// source/ui-chat/client/chat/GenericCommandCard.tsx
 var import_react31 = require("react");
 var import_jsx_runtime19 = require("react/jsx-runtime");
 var GenericCommandCard = (0, import_react31.memo)(function GenericCommandCard2({ node, t, runningSummary }) {
@@ -8917,7 +8917,7 @@ var GenericCommandCard = (0, import_react31.memo)(function GenericCommandCard2({
   return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(CommandStatusRow, { title, state, summary, body, t });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/CompactionCommandCard.tsx
+// source/ui-chat/client/chat/CompactionCommandCard.tsx
 var import_jsx_runtime20 = require("react/jsx-runtime");
 function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   if (compaction !== void 0) {
@@ -8936,7 +8936,7 @@ function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(GenericCommandCard, { node, t, runningSummary: t("message.compaction.running") });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/CommandNodeView.tsx
+// source/ui-chat/client/chat/CommandNodeView.tsx
 var import_jsx_runtime21 = require("react/jsx-runtime");
 var CommandNodeView = (0, import_react32.memo)(function CommandNodeView2({ node, renderSlot, t }) {
   const command = node.data;
@@ -8965,7 +8965,7 @@ var ManualCompactionNodeView = (0, import_react32.memo)(function ManualCompactio
   ) });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/ReasoningContent.tsx
+// source/ui-chat/client/chat/ReasoningContent.tsx
 var import_react33 = require("react");
 var import_client14 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime22 = require("react/jsx-runtime");
@@ -8977,7 +8977,7 @@ function DefaultReasoningBody({ text, running, renderFactorySlot }) {
   return renderFactorySlot("conversation.chat.reasoning.content", { text, running });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/SystemPromptRow.tsx
+// source/ui-chat/client/chat/SystemPromptRow.tsx
 var import_react34 = require("react");
 var import_client15 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime23 = require("react/jsx-runtime");
@@ -9015,13 +9015,13 @@ var SystemPromptNodeView = (0, import_react34.memo)(function SystemPromptNodeVie
   return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SystemPromptRow, { text: node.data.text, update: node.data.update === true, message: node.data.message, t });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnProcessNodeView.tsx
+// source/ui-chat/client/chat/TurnProcessNodeView.tsx
 var import_react35 = require("react");
 var import_client16 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var TurnProcessNodeView_default = { "root": "uic_2dda1d43_root", "chevron": "uic_2dda1d43_chevron", "label": "uic_2dda1d43_label", "durationNumber": "uic_2dda1d43_durationNumber" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnProcessNodeView.tsx
+// source/ui-chat/client/chat/TurnProcessNodeView.tsx
 var import_jsx_runtime24 = require("react/jsx-runtime");
 var TurnProcessNodeView = (0, import_react35.memo)(function TurnProcessNodeView2({
   node,
@@ -9069,14 +9069,14 @@ var TurnProcessNodeView = (0, import_react35.memo)(function TurnProcessNodeView2
   ] });
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnTailNodeView.tsx
+// source/ui-chat/client/chat/TurnTailNodeView.tsx
 var import_react37 = require("react");
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnUsagePanel.tsx
+// source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_react_dom = require("react-dom");
 var import_client18 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/token-format.ts
+// source/ui-chat/client/chat/token-format.ts
 function formatTokens(value, t) {
   const scaled = (candidate) => candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10);
   if (value < 1e3) return String(value);
@@ -9141,7 +9141,7 @@ function formatCacheHitPercent(cacheReadTokens, promptTokens, decimalPlaces = 0)
   return `99.${"9".repeat(distinguishingPlaces - 1)}${10 - roundedLoss}`;
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/stat-dialog.ts
+// source/ui-chat/client/chat/stat-dialog.ts
 var import_react36 = require("react");
 var import_client17 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 function useStatDialog() {
@@ -9174,7 +9174,7 @@ var TurnUsagePanel_default = { "root": "uic_8ff8731b_root", "trigger": "uic_8ff8
 
 var stat_dialog_default = { "panel": "uic_ab51daef_panel", "title": "uic_ab51daef_title", "titleRule": "uic_ab51daef_titleRule", "titleValue": "uic_ab51daef_titleValue", "titleLabel": "uic_ab51daef_titleLabel", "details": "uic_ab51daef_details", "route": "uic_ab51daef_route", "reasoning": "uic_ab51daef_reasoning" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnUsagePanel.tsx
+// source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_jsx_runtime25 = require("react/jsx-runtime");
 function formatCompactCount(value, t) {
   return t("message.turnUsage.count", { count: formatTokens(value, t) });
@@ -9255,14 +9255,14 @@ function TurnUsagePanel({ usage, t }) {
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/turn-assistant.ts
+// source/ui-chat/client/chat/turn-assistant.ts
 function assistantText(blocks) {
   return blocks.flatMap((block) => block.kind === "text" ? [block.text] : []).join("");
 }
 
 var TurnTailNodeView_default = { "root": "uic_76ab278d_root", "actions": "uic_76ab278d_actions" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnTailNodeView.tsx
+// source/ui-chat/client/chat/TurnTailNodeView.tsx
 var import_jsx_runtime26 = require("react/jsx-runtime");
 function lastContent(snapshot2, turn, skipWarning) {
   const keys = snapshot2.locations.getTurn(turn);
@@ -9331,11 +9331,11 @@ var TurnTailNodeView = (0, import_react37.memo)(function TurnTailNodeView2({
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnTriggerNodeView.tsx
+// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
 var import_react38 = require("react");
 var import_client19 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/chat/turn-trigger.ts
+// source/ui-chat/client/chat/turn-trigger.ts
 function record(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 }
@@ -9412,7 +9412,7 @@ function turnTriggerDetails(node) {
 
 var TurnTriggerNodeView_default = { "root": "uic_78bd8b90_root", "header": "uic_78bd8b90_header", "icon": "uic_78bd8b90_icon", "continuation": "uic_78bd8b90_continuation", "title": "uic_78bd8b90_title", "time": "uic_78bd8b90_time", "chevron": "uic_78bd8b90_chevron", "openChevron": "uic_78bd8b90_openChevron", "body": "uic_78bd8b90_body", "explanation": "uic_78bd8b90_explanation", "content": "uic_78bd8b90_content" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/TurnTriggerNodeView.tsx
+// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
 var import_jsx_runtime27 = require("react/jsx-runtime");
 var TRIGGER_ICONS = {
   continue: import_client19.IconPlayOutlineRegular,
@@ -9457,7 +9457,7 @@ function TurnTriggerNodeView({ node, t }) {
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/register-node-renderers.ts
+// source/ui-chat/client/chat/register-node-renderers.ts
 function registerChatNodeRenderers(ctx, performanceUsage) {
   const injectCompaction = compactionRows(ctx);
   ctx.effect(() => ctx.slots.registerFactory({
@@ -9567,7 +9567,7 @@ function registerChatNodeRenderers(ctx, performanceUsage) {
   ));
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/UserContent.tsx
+// source/ui-chat/client/chat/UserContent.tsx
 var import_react39 = require("react");
 var import_client20 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime28 = require("react/jsx-runtime");
@@ -9598,12 +9598,12 @@ function UserContent({ content, loadImage, facts, interactive = false, ellipsis 
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/StatsPills.tsx
+// source/ui-chat/client/chat/StatsPills.tsx
 var import_react40 = require("react");
 var import_react_dom2 = require("react-dom");
 var import_client21 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// dsh-turn-resident/source/ui-chat/client/contract/turn-metrics.ts
+// source/ui-chat/client/contract/turn-metrics.ts
 function usageOutputTokens(usage) {
   if (typeof usage !== "object" || usage === null) return null;
   const value = usage.outputTokens;
@@ -9618,7 +9618,7 @@ function assistantStepReading(node) {
 
 var StatsPills_default = { "anchor": "uic_420d59bc_anchor", "pill": "uic_420d59bc_pill", "label": "uic_420d59bc_label", "sep": "uic_420d59bc_sep" };
 
-// dsh-turn-resident/source/ui-chat/client/chat/StatsPills.tsx
+// source/ui-chat/client/chat/StatsPills.tsx
 var import_jsx_runtime29 = require("react/jsx-runtime");
 function deriveStats(nodes) {
   const turns = /* @__PURE__ */ new Set();
@@ -9817,7 +9817,7 @@ var UsagePill = (0, import_react40.memo)(function UsagePill2({ useProjection, us
   );
 });
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/common.ts
+// source/ui-chat/client/conversation-nodes/common.ts
 var CHAT_SYNTHETIC_SEQ_OFFSETS = {
   interruptedAssistant: -0.9,
   interruptedFollowup: -0.8,
@@ -9847,7 +9847,7 @@ function chatNode(context, kind, anchorSeq, data, options = {}) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/event-projection.ts
+// source/ui-chat/client/conversation-nodes/event-projection.ts
 function asRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
@@ -9958,7 +9958,7 @@ function isTokenDelta(chunk) {
   }
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/assistant.ts
+// source/ui-chat/client/conversation-nodes/assistant.ts
 function initialState2(turn, step) {
   return {
     turn,
@@ -10246,10 +10246,10 @@ function registerAssistantConversationNode(ctx) {
   });
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
+// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
 var import_dsh_client_store4 = require("@deepseek-ai/dsh-client-store");
 
-// dsh-turn-resident/source/ui-chat/client/contract/chat-nodes.ts
+// source/ui-chat/client/contract/chat-nodes.ts
 function isSettledTool(block) {
   return "kind" in block;
 }
@@ -10257,7 +10257,7 @@ function isRunningTool(block) {
   return !isSettledTool(block);
 }
 
-// dsh-turn-resident/source/ui-chat/client/contract/chat-visibility.ts
+// source/ui-chat/client/contract/chat-visibility.ts
 function isVisibleChatNode(node) {
   if (node.kind === "command") {
     if (node.data.name === "permission") return false;
@@ -10269,7 +10269,7 @@ function isVisibleChatNode(node) {
   return node.visibility === "visible" && (node.kind !== "system-prompt" || node.data.message !== void 0);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/group-tree-segments.ts
+// source/ui-chat/client/conversation-nodes/group-tree-segments.ts
 var NO_TURNS = [];
 var GroupTreeSegments = class {
   /** @param position - group-tree position whose Nodes open a segment. */
@@ -10344,7 +10344,7 @@ var GroupTreeSegments = class {
   }
 };
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-navigation.ts
+// source/ui-chat/client/conversation-nodes/turn-navigation.ts
 var PROMPT_PREVIEW_LIMIT = 50;
 var RESPONSE_PREVIEW_LIMIT = 120;
 function preview(parts, limit) {
@@ -10396,7 +10396,7 @@ function turnNavigationItem(turn, locations, nodes) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-process-presentation.ts
+// source/ui-chat/client/conversation-nodes/turn-process-presentation.ts
 function nodeTurn(node) {
   const location = node?.location;
   return location?.kind === "turn" || location?.kind === "step" ? location.turn.turn : void 0;
@@ -10502,7 +10502,7 @@ var ChatTurnProcessProjector = class {
   }
 };
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
+// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
 var EMPTY_KEYS = [];
 var EMPTY_TURNS = [];
 var EMPTY_ITEMS2 = [];
@@ -11435,7 +11435,7 @@ function registerChatConversationView(ctx) {
   ctx.uiConversation.views.register(chatViewDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/command.ts
+// source/ui-chat/client/conversation-nodes/command.ts
 var COMPACT_KIND = "compact-checkpoint";
 function commandFromRun(match) {
   if (match.event.type !== "command/run") throw new Error("command start requires command/run");
@@ -11564,7 +11564,7 @@ function registerCommandConversationNode(ctx) {
   ctx.uiConversation.events.register(commandDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/compaction.ts
+// source/ui-chat/client/conversation-nodes/compaction.ts
 function fallbackState4(context) {
   const ended = context.matches.find((match) => match.event.type === "compaction/end");
   const summary = context.matches.find((match) => match.event.type === "compaction/summary");
@@ -11612,7 +11612,7 @@ function registerCompactionConversationNode(ctx) {
   ctx.uiConversation.events.register(compactionDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/fallback.ts
+// source/ui-chat/client/conversation-nodes/fallback.ts
 var unknownFallbackDefinition = {
   kind: "unknown-surface",
   target: "chat",
@@ -11631,7 +11631,7 @@ function registerUnknownConversationFallback(ctx) {
   ctx.uiConversation.events.registerFallback(unknownFallbackDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/inbox.ts
+// source/ui-chat/client/conversation-nodes/inbox.ts
 var EMPTY_PENDING = { kind: "snapshot", ids: [] };
 var EMPTY_CURRENT_CLAIMED = /* @__PURE__ */ new Set();
 function materializePending(state) {
@@ -11707,7 +11707,7 @@ function registerInboxConversationNodes(ctx) {
   ctx.uiConversation.events.register(nextTurnInboxDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/inherited-history.ts
+// source/ui-chat/client/conversation-nodes/inherited-history.ts
 var inheritedHistoryDefinition = {
   kind: "inherited-history",
   target: "chat",
@@ -11727,7 +11727,7 @@ function registerInheritedHistoryConversationNode(ctx) {
   ctx.uiConversation.events.register(inheritedHistoryDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/message.ts
+// source/ui-chat/client/conversation-nodes/message.ts
 function isCompactionCheckpoint(event) {
   if (event.type !== "user/message" || !isReplacementSurfaceEvent(event)) return false;
   const source = event.data.source;
@@ -11825,7 +11825,7 @@ function registerMessageConversationNode(ctx) {
   ctx.uiConversation.events.register(developerMessageDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/request-prompt.ts
+// source/ui-chat/client/conversation-nodes/request-prompt.ts
 function requestPromptAnchor(match, previous, isInitial) {
   if (match.location.kind !== "step") return match.event.seq;
   if (previous === void 0 && !isInitial) return match.event.seq;
@@ -11918,7 +11918,7 @@ function registerRequestPromptConversationNode(ctx) {
   ));
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/retry.ts
+// source/ui-chat/client/conversation-nodes/retry.ts
 function scheduledNode(match) {
   if (match.event.type !== "llm/retry") return void 0;
   return {
@@ -11990,7 +11990,7 @@ function registerRetryConversationNode(ctx) {
   ctx.uiConversation.events.register(retryDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/tool.ts
+// source/ui-chat/client/conversation-nodes/tool.ts
 var MAX_DEPTH = 256;
 function emptyDispatchTree() {
   return { children: /* @__PURE__ */ new Map(), parents: /* @__PURE__ */ new Map() };
@@ -12275,7 +12275,7 @@ function registerToolConversationNode(ctx) {
   });
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-error.ts
+// source/ui-chat/client/conversation-nodes/turn-error.ts
 function lastStep(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -12350,7 +12350,7 @@ function registerTurnErrorConversationNode(ctx) {
   ctx.uiConversation.events.register(turnErrorDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-max-tokens.ts
+// source/ui-chat/client/conversation-nodes/turn-max-tokens.ts
 function lastStep2(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -12398,7 +12398,7 @@ function registerTurnMaxTokensConversationNode(ctx) {
   ctx.uiConversation.events.register(turnMaxTokensDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-process.ts
+// source/ui-chat/client/conversation-nodes/turn-process.ts
 function eventTurn2(event) {
   const data = event.data;
   return typeof data.turn === "number" ? data.turn : void 0;
@@ -12928,7 +12928,7 @@ function deriveTurnTokenUsage(events) {
   return invalid || !sawEnd || state.kind !== "idle" ? void 0 : aggregateAttempts(attempts);
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-tail.ts
+// source/ui-chat/client/conversation-nodes/turn-tail.ts
 function isSessionEvent(event) {
   return event.type !== "assistant/live-chunk";
 }
@@ -13029,7 +13029,7 @@ function registerTurnTailConversationNode(ctx) {
   });
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/process-activity.ts
+// source/ui-chat/client/conversation-nodes/process-activity.ts
 function activity(name) {
   if (name === "read") return "read";
   if (name === "read_image") return "readImage";
@@ -13181,7 +13181,7 @@ function processActivity(nodes) {
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/process-groups.ts
+// source/ui-chat/client/conversation-nodes/process-groups.ts
 function turnOf2(node) {
   const location = node.location;
   return location.kind === "turn" || location.kind === "step" ? location.turn.turn : void 0;
@@ -13440,7 +13440,7 @@ var processGroupDefinition = {
   buildGroups: (context) => context.state.output()
 };
 
-// dsh-turn-resident/source/ui-chat/client/conversation-nodes/register.ts
+// source/ui-chat/client/conversation-nodes/register.ts
 function registerConversationNodes(ctx) {
   registerInboxConversationNodes(ctx);
   registerMessageConversationNode(ctx);
@@ -13461,7 +13461,7 @@ function registerConversationNodes(ctx) {
   ctx.uiConversation.groups.register(processGroupDefinition);
 }
 
-// dsh-turn-resident/source/ui-chat/client/fence/FenceLayers.tsx
+// source/ui-chat/client/fence/FenceLayers.tsx
 var import_react41 = require("react");
 var import_client23 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime30 = require("react/jsx-runtime");
@@ -13473,7 +13473,7 @@ function DiffFenceLayer({ lang, code, streaming, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_client23.FenceCodeBlock, { lang, code, streaming, labels, diff: true });
 }
 
-// dsh-turn-resident/source/ui-chat/client/fence/register.ts
+// source/ui-chat/client/fence/register.ts
 function registerFenceLayers(ctx) {
   ctx.slots.inject("conversation.chat.markdown.fence", () => ctx.slots.register({
     name: "conversation.chat.markdown.fence",
@@ -13494,7 +13494,7 @@ function registerFenceLayers(ctx) {
   }, DiffFenceLayer));
 }
 
-// dsh-turn-resident/source/ui-chat/client/chat/QuotaNoticeHost.tsx
+// source/ui-chat/client/chat/QuotaNoticeHost.tsx
 var import_react42 = require("react");
 var import_client24 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime31 = require("react/jsx-runtime");
@@ -13512,7 +13512,7 @@ function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, renderSlotC
   }) }, `quota-notice-${String(notice.seq)}`);
 }
 
-// dsh-turn-resident/source/ui-chat/client/settings/TranscriptViewRow.tsx
+// source/ui-chat/client/settings/TranscriptViewRow.tsx
 var import_react44 = require("react");
 
 function isNullable(value) {
@@ -14379,8 +14379,7 @@ defineMethod("transform", [
   "preserve"
 ], ({ inner }, isInner) => inner.toString(isInner));
 
-// dsh-turn-resident/source/ui-chat/chat-settings.ts
-var CHAT_SETTINGS_NAMESPACE = "ui-chat";
+// source/ui-chat/chat-settings.ts
 var TRANSCRIPT_VIEW_FIELD = "transcriptView";
 var COLLAPSE_TIMING_FIELD = "collapseTiming";
 var COLLAPSE_TIMINGS = ["completion", "next-input"];
@@ -14399,7 +14398,7 @@ var TRANSCRIPT_VIEW_SETTING_VALUES = [
 var DEFAULT_TRANSCRIPT_VIEW_MODE = "detailed";
 var RESIDENT_PROCESS_FIELD = "residentProcess";
 var RESIDENT_PROCESS_MODES = ["resident", "extended"];
-var DEFAULT_RESIDENT_PROCESS = "resident";
+var DEFAULT_RESIDENT_PROCESS = "extended";
 var PERFORMANCE_USAGE_MODES = ["compact", "detailed"];
 var DEFAULT_PERFORMANCE_USAGE = "detailed";
 var DEFAULT_LINK_OPENING = "sidebar";
@@ -14414,7 +14413,7 @@ var ChatSettingsFields = {
 };
 var ChatSettingsSchema = Schema.object(ChatSettingsFields);
 
-// dsh-turn-resident/source/ui-chat/client/presentation-policy.ts
+// source/ui-chat/client/presentation-policy.ts
 var POLICIES = {
   compact: {
     mode: "compact",
@@ -14483,13 +14482,13 @@ function derivePresentationPolicy(mode, collapseTiming, foldedReplies, residentP
   };
 }
 
-// dsh-turn-resident/source/ui-chat/client/settings/PreferenceRow.tsx
+// source/ui-chat/client/settings/PreferenceRow.tsx
 var import_react43 = require("react");
 var import_client25 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var PreferenceRow_default = { "row": "uic_4f514a19_row", "rowText": "uic_4f514a19_rowText", "title": "uic_4f514a19_title", "desc": "uic_4f514a19_desc", "selector": "uic_4f514a19_selector", "chevron": "uic_4f514a19_chevron" };
 
-// dsh-turn-resident/source/ui-chat/client/settings/PreferenceRow.tsx
+// source/ui-chat/client/settings/PreferenceRow.tsx
 var import_jsx_runtime32 = require("react/jsx-runtime");
 function PreferenceRow({ title, description, value, selectedLabel, options, onSelect }) {
   const [open, setOpen] = (0, import_react43.useState)(false);
@@ -14540,7 +14539,7 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/settings/TranscriptViewRow.tsx
+// source/ui-chat/client/settings/TranscriptViewRow.tsx
 var import_jsx_runtime33 = require("react/jsx-runtime");
 var LABELS = {
   compact: "settings.transcript.compact",
@@ -14644,7 +14643,7 @@ function TranscriptViewRow({
   ] });
 }
 
-// dsh-turn-resident/source/ui-chat/client/transcript-view.ts
+// source/ui-chat/client/transcript-view.ts
 var import_dsh_client_store5 = require("@deepseek-ai/dsh-client-store");
 var TranscriptViewPolicy = class {
   /**
@@ -14722,7 +14721,7 @@ var TranscriptViewPolicy = class {
   }
 };
 
-// dsh-turn-resident/source/ui-chat/client/settings/LinkOpeningRow.tsx
+// source/ui-chat/client/settings/LinkOpeningRow.tsx
 var import_react45 = require("react");
 var import_jsx_runtime34 = require("react/jsx-runtime");
 function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t }) {
@@ -14748,7 +14747,7 @@ function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t
   );
 }
 
-// dsh-turn-resident/source/ui-chat/client/settings/PerformanceUsageRow.tsx
+// source/ui-chat/client/settings/PerformanceUsageRow.tsx
 var import_react46 = require("react");
 var import_jsx_runtime35 = require("react/jsx-runtime");
 var OPTIONS = [
@@ -14777,7 +14776,7 @@ function PerformanceUsageRow({ usePerformanceUsage, setPerformanceUsage, t }) {
   );
 }
 
-// dsh-turn-resident/source/ui-chat/client/performance-usage.ts
+// source/ui-chat/client/performance-usage.ts
 var import_dsh_client_store6 = require("@deepseek-ai/dsh-client-store");
 var PerformanceUsagePolicy = class {
   /** @param host - Chat settings scope persisted through the Host. */
@@ -14808,7 +14807,7 @@ var PerformanceUsagePolicy = class {
   }
 };
 
-// dsh-turn-resident/source/ui-chat/client/chat/use-turn-data.ts
+// source/ui-chat/client/chat/use-turn-data.ts
 var import_react47 = require("react");
 var EMPTY_SOURCE = {
   getSnapshot: () => void 0,
@@ -14820,7 +14819,7 @@ function useTurnDataValue(data, key) {
   return (0, import_react47.useSyncExternalStore)(source.subscribe, source.getSnapshot);
 }
 
-// dsh-turn-resident/source/ui-chat/client/apply.ts
+// source/ui-chat/client/apply.ts
 var CHAT_FLOW_INJECT = {
   hooks: {
     groupAction: (_standard, { motion }) => function useGroupAction(hidden, reveal) {
@@ -14831,6 +14830,29 @@ var CHAT_FLOW_INJECT = {
     }
   }
 };
+function chatSettingsForm(ctx) {
+  const current = ctx.configForms.get("turn-resident-ui-chat");
+  const legacy = ctx.configForms.get("ui-chat");
+  const describe = ctx.configForms.describe();
+  const active = () => {
+    const namespaces = describe.getSnapshot().view?.namespaces.map((view) => view.ns) ?? [];
+    if (namespaces.includes("turn-resident-ui-chat")) return current;
+    if (namespaces.includes("ui-chat")) return legacy;
+    return current.getSnapshot().value !== void 0 ? current : legacy;
+  };
+  return {
+    getSnapshot: () => active().getSnapshot(),
+    subscribe: (listener) => {
+      const stopCurrent = current.subscribe(listener);
+      const stopLegacy = legacy.subscribe(listener);
+      return () => {
+        stopCurrent();
+        stopLegacy();
+      };
+    },
+    set: (field2, value) => active().set(field2, value)
+  };
+}
 var CHAT_NODE_INJECT = {
   hooks: {
     turnData: (_standard, { turnData }) => function useTurnData(key) {
@@ -14917,7 +14939,7 @@ function apply(ctx) {
   const t = ctx.locale.bind(NS);
   const chatStore = createChatStore();
   const chatScrollPositions = /* @__PURE__ */ new Map();
-  const chatSettings = ctx.configForms.get(CHAT_SETTINGS_NAMESPACE);
+  const chatSettings = chatSettingsForm(ctx);
   const linkOpening = (0, import_dsh_client_store7.createSnapshotStore)(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING);
   ctx.effect(() => chatSettings.subscribe(() => {
     const accepted = chatSettings.getSnapshot().value?.linkOpening;
@@ -15148,4 +15170,4 @@ function apply(ctx) {
   });
   ctx.slots.inject("conversation.approval.detail", () => ctx.slots.register({ name: "conversation.approval.detail" }, ApprovalCommand));
 }
-;return module.exports},meta:()=>({stylesheets:{"ui-chat/client/settings/PreferenceRow.module.css":{text:context=>"/* Chat preference row: label plus selector pill. */\n\n.uic_4f514a19_row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 16px 0;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_4f514a19_rowText {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-right: 48px;\n}\n\n/* Narrow settings panel: the 48px gutter separates the label from its control\n   across a wide row and only squeezes the label here. */\n@media (max-width: 767px) {\n  html:not([data-windows-titlebar]):not([data-platform='darwin']) .uic_4f514a19_rowText {\n    padding-right: 16px;\n  }\n}\n\n.uic_4f514a19_title {\n  font-size: 14px;\n  font-weight: 400;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n}\n\n.uic_4f514a19_desc {\n  font-size: 12px;\n  font-weight: 400;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.uic_4f514a19_selector {\n  display: inline-flex;\n  align-items: center;\n  gap: 12px;\n  height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .uic_4f514a19_selector:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.uic_4f514a19_chevron {\n  flex: none;\n}\n"},"ui-chat/client/chat/MessageItem.module.css":{text:context=>"/* User messages align their bubble and action row to the right. */\n\n.uic_76b56425_userRow {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 6px;\n}\n\n.uic_76b56425_userStack {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 8px;\n  min-width: 0;\n  /* The figma 525px cap held as a share of the width axis (525/748 ≈ 0.702):\n     resolves to the original 525px on the default column and widens with a\n     dragged or adaptive column. The 748px fallback covers mounts outside the\n     conversation column, where the axis variable is absent. */\n  max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%);\n}\n.uic_76b56425_referenceSummary {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n.uic_76b56425_contextRow {\n  padding: 2px 0;\n}\n\n/* Inherited-history divider: a hairline split by a centered caption. The\n   bottom padding approaches the inter-turn space above it, so the divider\n   does not read as the next message's header. */\n.uic_76b56425_inheritedHistoryRow {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 2px 0 20px;\n}\n\n.uic_76b56425_inheritedHistoryLine {\n  flex: 1 1 0;\n  min-width: 16px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n/* Glyph and label share one caption and its tertiary ink. The 6px gap matches\n   a flow row's glyph-to-label gap; without the flow row's 16px leading box the\n   label starts 20px in rather than 22px. */\n.uic_76b56425_inheritedHistoryCaption {\n  flex: 0 1 auto;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n/* The 14px flow-row glyph edge shared with DisclosureRow's leading icon: the\n   CSS edge overrides the svg's own width/height so the glyph follows the font\n   delta. */\n.uic_76b56425_inheritedHistoryIcon {\n  flex: none;\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_inheritedHistoryLabel {\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* Compaction marker: one 24px row with a context icon at rest and a\n   hover/focus chevron for opening the checkpoint in the right Sidebar. */\n.uic_76b56425_compactionRow {\n  padding: 2px 0;\n}\n\n.uic_76b56425_compactionButton {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  height: calc(24px + var(--dsh-content-font-delta, 0px));\n  min-width: 0;\n  padding: 0;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  transition: color 100ms ease;\n  font: inherit;\n  text-align: left;\n}\n\n.uic_76b56425_compactionButton:not(:disabled) {\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:hover {\n    color: var(--dsw-alias-label-secondary);\n  }\n\n  .uic_76b56425_compactionButton:not(:disabled):hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.uic_76b56425_compactionLeading {\n  flex: none;\n  display: inline-grid;\n  place-items: center;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n  margin-right: 6px;\n  color: inherit;\n}\n\n/* Same glyph-scaling rule as DisclosureRow's leading: the CSS edge overrides\n   the svg attributes so the 14px glyphs follow the font-size delta. */\n.uic_76b56425_compactionLeading svg {\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_compactionContextIcon,\n.uic_76b56425_compactionOpenIcon {\n  display: inline-flex;\n  grid-area: 1 / 1;\n  align-items: center;\n  justify-content: center;\n}\n\n.uic_76b56425_compactionOpenIcon {\n  opacity: 0;\n}\n\n.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon {\n  opacity: 0;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon {\n    opacity: 0;\n  }\n}\n\n.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon {\n  opacity: 1;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon {\n    opacity: 1;\n  }\n}\n\n.uic_76b56425_compactionTitle {\n  flex: none;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n}\n\n.uic_76b56425_compactionSep {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_76b56425_compactionSummary {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: inherit;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_76b56425_compactionButton {\n    transition: none;\n  }\n}\n\n/* The retry row matches its neighbours: step rows (secondary size) when the\n   Turn shows its step runs flat, and group headers (body size) when it shows\n   them grouped. It keeps the 24px line, but its status wraps in a narrow column\n   instead of clipping: the row grows from its single-line height and the glyph\n   stays on the first line. */\n[data-disclosure-row].uic_76b56425_retryRow {\n  height: auto;\n  min-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  align-items: flex-start;\n}\n\n[data-disclosure-row] .uic_76b56425_retryLeading {\n  margin-top: 4px;\n}\n\n[data-disclosure-row] .uic_76b56425_retryTitle {\n  flex: 0 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  min-width: 0;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}\n\n/* Title (attempt/maximum) · countdown, with the tool-row separator dot and summary type. */\n.uic_76b56425_retrySeparator {\n  flex: none;\n  align-self: center;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_76b56425_retryProgress {\n  min-width: 0;\n  overflow-wrap: anywhere;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,\n.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress {\n  font-size: var(--dsh-content-font-size, 14px);\n}\n\n/* Retry delay and failure under the expanded retry row, aligned with its title text. */\n.uic_76b56425_retryDetails {\n  display: grid;\n  gap: 2px;\n  margin-top: 2px;\n  padding-left: calc(22px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-tertiary);\n  overflow-wrap: anywhere;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_76b56425_retryDetailLabel {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_76b56425_turnErrorRow {\n  display: grid;\n  grid-template-columns: 10px minmax(0, 1fr) auto;\n  gap: 8px;\n  align-items: start;\n  padding: 2px 0;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_76b56425_turnErrorDot {\n  margin-top: 5px;\n}\n\n.uic_76b56425_turnErrorCopy {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.uic_76b56425_turnErrorTitle {\n  margin-right: 6px;\n  color: var(--dsw-alias-state-error-primary);\n  font-weight: 600;\n}\n\n.uic_76b56425_turnErrorMessage {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_76b56425_turnErrorCode {\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-markdown-code-block-small);\n}\n\n.uic_76b56425_maxTokensTitle {\n  margin-right: 6px;\n  color: var(--dsw-alias-state-warn-primary);\n  font-weight: 600;\n}\n\n.uic_76b56425_attachmentRow {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  max-width: 100%;\n  gap: 8px;\n}\n\n.uic_76b56425_fileCard {\n  display: inline-flex;\n  flex: 0 0 240px;\n  align-items: center;\n  gap: 10px;\n  width: 240px;\n  min-height: 64px;\n  padding: 8px 12px;\n  border: 0.5px solid var(--dsw-alias-border-l2);\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-specific-input-major, transparent);\n  box-sizing: border-box;\n}\n\n.uic_76b56425_fileIcon {\n  flex: none;\n  width: 28px;\n  height: 28px;\n}\n\n.uic_76b56425_fileContent {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.uic_76b56425_fileName {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--dsw-alias-label-primary);\n  font-size: 14px;\n  font-weight: 500;\n  line-height: 22px;\n}\n\n.uic_76b56425_fileMeta {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 12px;\n  line-height: 15px;\n}\n"},"ui-chat/client/chat/stat-dialog.module.css":{text:context=>"/* Shared surface for TurnUsagePanel and the session statistics pills.\n   CSS anchors place the portaled panel above its trigger, with a 12px window inset. */\n.uic_ab51daef_panel {\n  position: fixed;\n  z-index: 1100;\n  box-sizing: border-box;\n  /* Size to the widest row so provider/model stays on one line, within a cap.\n     Both bounds yield to a viewport narrower than themselves (12px margins),\n     so a fixed floor cannot push the panel past the placement clamp. */\n  width: max-content;\n  min-width: min(300px, calc(100vw - 24px));\n  max-width: min(440px, calc(100vw - 24px));\n  padding: 16px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-specific-menu);\n  backdrop-filter: var(--dsw-menu-backdrop-filter);\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  box-shadow: var(--dsw-elevation-prominent);\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-secondary);\n  cursor: default;\n  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));\n  overflow-x: hidden;\n  overflow-y: auto;\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n  position-area: none;\n  /* Anchor insets stay linear because scroll compensation runs after layout;\n     a clamp would drift from a sticky trigger while the transcript grows. */\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: calc(anchor(top) + 8px);\n  left: anchor(left);\n  right: 12px;\n  position-try-fallbacks: --dsh-stat-window, --dsh-stat-opposite, --dsh-stat-wide-opposite, --dsh-stat-tall, --dsh-stat-viewport;\n  align-self: end;\n  justify-self: start;\n  height: fit-content;\n  min-height: 0;\n  margin: 0;\n}\n\n/* Dialog heading row: the section name left, the section's headline value\n   right, both at the primary weight. */\n.uic_ab51daef_title {\n  display: flex;\n  justify-content: space-between;\n  gap: 16px;\n  margin-bottom: 8px;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 500;\n}\n\n/* Rule under each section heading, above its rows. */\n.uic_ab51daef_titleRule {\n  margin-bottom: 10px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_ab51daef_titleValue {\n  font-variant-numeric: tabular-nums;\n}\n\n/* Section-heading glyph seated left of the section name. */\n.uic_ab51daef_titleLabel {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.uic_ab51daef_titleLabel svg {\n  width: 14px;\n  height: 14px;\n  flex: none;\n}\n\n.uic_ab51daef_details {\n  display: grid;\n  grid-template-columns: minmax(76px, auto) minmax(0, 1fr);\n  gap: 6px 16px;\n  margin: 0;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.uic_ab51daef_details dt,\n.uic_ab51daef_details dd {\n  min-width: 0;\n  margin: 0;\n}\n\n.uic_ab51daef_details dd {\n  color: var(--dsw-alias-label-secondary);\n  font-variant-numeric: tabular-nums;\n  text-align: right;\n}\n\n.uic_ab51daef_details .uic_ab51daef_route {\n  overflow-wrap: anywhere;\n}\n\n.uic_ab51daef_reasoning {\n  color: var(--dsw-alias-label-tertiary);\n  white-space: nowrap;\n}\n\n@position-try --dsh-stat-window {\n  position-area: none;\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: calc(anchor(top) + 8px);\n  left: 12px;\n  right: 12px;\n  margin: 0;\n  align-self: safe end;\n  justify-self: safe end;\n}\n\n@position-try --dsh-stat-opposite {\n  top: calc(anchor(bottom) + 8px);\n  bottom: 12px;\n  align-self: start;\n}\n\n@position-try --dsh-stat-wide-opposite {\n  top: calc(anchor(bottom) + 8px);\n  bottom: 12px;\n  left: 12px;\n  right: 12px;\n  align-self: start;\n  justify-self: safe end;\n}\n\n@position-try --dsh-stat-tall {\n  position-area: none;\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: 12px;\n  left: anchor(left);\n  right: 12px;\n  margin: 0;\n  align-self: safe start;\n  justify-self: start;\n}\n\n@position-try --dsh-stat-viewport {\n  position-area: none;\n  inset: max(12px, var(--dsh-frame-overlay-top, 12px)) 12px 12px;\n  margin: 0;\n  align-self: safe start;\n  justify-self: safe end;\n}\n"},"ui-chat/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  flex: 1 1 auto;\n  /* Floating controls query this frame outside the clipped transcript. */\n  container-type: inline-size;\n}\n\n.uic_fc09df10_root {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  flex: 1 1 auto;\n\n  overflow-x: visible;\n  overflow-y: clip;\n  /* The transcript reads none of the live lengths the Conversation publishes\n     for floating chrome: the composer and viewport heights and the end\n     inset. The turn rail, the aside layer and the back-to-bottom control are\n     siblings of this box and are handled where they are styled. Resetting\n     them here keeps a measurement or a docking request from restyling the\n     transcript. */\n  --dsh-composer-height: initial;\n  --dsh-conversation-viewport-height: initial;\n  --dsh-chat-end-inset: initial;\n}\n\n.uic_fc09df10_scroll {\n  flex: 1 1 auto;\n  min-height: 0;\n  /* Never expose horizontal scrollable overflow: the absolutely positioned\n     text-interaction surface adds it transiently, and the changing scroll range\n     makes the transcript jitter while the tail is pinned. */\n  overflow-x: clip;\n  overflow-y: auto;\n  /* Sides = composer clearance + 16px: on narrow viewports the transcript\n     stays exactly 32px narrower than the input card (the shared width rule). */\n  padding: 16px calc(var(--dsh-composer-side-clearance) + 16px);\n}\n\n.uic_fc09df10_scroll {\n  overscroll-behavior-y: none;\n}\n\n/* The transcript receives focus when the turn rail hides, but is not a control. */\n.uic_fc09df10_scroll:focus {\n  outline: none;\n}\n\n.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll {\n  overflow-anchor: none;\n}\n\n/* Inside a Conversation scrollport the root asks that scrollport for the same\n   two behaviors with ui-conversation's data-conversation-overscroll and\n   data-conversation-scroll-anchor marks, and the transcript grows with it. */\n.uic_fc09df10_frame:is([data-conversation-scroll] *),\n.uic_fc09df10_root:is([data-conversation-scroll] *) {\n  flex: 0 0 auto;\n  min-height: auto;\n  height: auto;\n}\n\n.uic_fc09df10_scroll:is([data-conversation-scroll] *) {\n  /* A host scrollport still owns vertical overflow; horizontal overflow is\n     clipped for the same reason as the self-scrolled case above. */\n  overflow-x: clip;\n  overflow-y: visible;\n  flex: 0 0 auto;\n  min-height: auto;\n}\n\n/* Message column: shared chat width (ConversationRoot --dsh-chat-content-width),\n   centered on the same axis as the input box (which caps at chat + 16px); the\n   scroller itself stays full-bleed. */\n.uic_fc09df10_column {\n  position: relative;\n  max-width: var(--dsh-chat-content-width);\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n}\n\n/* The spacing a flow row takes above itself. Every rule that sets it and the\n   margin-top that reads it apply to the same row, so it is registered without\n   inheritance: when a neighbour's state changes the gap, only that row is\n   restyled, never its subtree. */\n@property --dsh-chat-flow-gap {\n  syntax: '<length>';\n  inherits: false;\n  initial-value: 4px;\n}\n\n/* The flow slot's display:contents anchor preserves layout but not selector ancestry.\n   `hidden=\"until-found\"` retains a searchable zero-height box; hidden and empty\n   Seats do not contribute spacing. The older-history control precedes the anchor;\n   an ancestor :has() here also invalidates the history on unrelated descendant edits. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)))\n  ~ :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))),\n.uic_fc09df10_column > .uic_fc09df10_older + [data-slot=\"conversation.chat.flow\"]\n  > :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))) {\n  margin-top: var(--dsh-chat-flow-gap, 4px);\n}\n\n/* Process rows sit 4px apart; an Assistant response is separated from its\n   neighbours by 12px. */\n.uic_fc09df10_flowItem[data-chat-group-part=\"response\"] {\n  --dsh-chat-flow-gap: 12px;\n}\n\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-group-part=\"response\"]:not([hidden]):not(:empty)\n  + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])) {\n  --dsh-chat-flow-gap: 12px;\n}\n\n/* A message bubble below a process row takes the 12px response gap. The\n   listed process rows always render content, so none of them is an empty\n   Seat. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-group-key], .uic_fc09df10_flowItem:is([data-chat-flow-kind=\"compaction\"], [data-chat-flow-kind=\"manual-compaction\"], [data-chat-flow-kind=\"command\"], [data-chat-flow-kind=\"context\"], [data-chat-flow-kind=\"model-retry\"], [data-chat-flow-kind=\"turn-error\"], [data-chat-flow-kind=\"turn-max-tokens\"])):not([hidden])\n  + .uic_fc09df10_flowItem[data-chat-flow-kind=\"user\"] {\n  --dsh-chat-flow-gap: 12px;\n}\n\n/* Below a message's actions row, whose 28px height separates the two, the\n   next question reply or response takes the 4px process gap. These rules\n   override the 12px set above and by the response rule; in a folded Turn a\n   hidden process group sits between the two rows. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-flow-kind=\"user\"], [data-chat-flow-kind=\"steering\"], [data-chat-flow-kind=\"question-reply\"]) + .uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-flow-kind=\"user\"], [data-chat-flow-kind=\"steering\"], [data-chat-flow-kind=\"question-reply\"]) + [hidden] + .uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"question-reply\"] + .uic_fc09df10_flowItem[data-chat-group-part=\"response\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"question-reply\"] + [hidden] + .uic_fc09df10_flowItem[data-chat-group-part=\"response\"] {\n  --dsh-chat-flow-gap: 4px;\n}\n\n/* Settled-flow identity boundary. It is neutral until it becomes the natural\n   measurement/mount unit for a virtualizer without changing the column gap. */\n.uic_fc09df10_flowItem {\n  min-width: 0;\n}\n\n/* Bottom room: sized by the viewport owner while rows above the reader close,\n   given back only as later content grows into it. */\n.uic_fc09df10_turnSpacer {\n  height: 0;\n}\n\n/* While a Turn folds, spacing changes share the closing rows' timing. */\n.uic_fc09df10_column[data-chat-motion] > :not([data-chat-motion]),\n.uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n  transition: margin-top 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n.uic_fc09df10_column[data-input-fold] > :not([data-chat-motion]),\n.uic_fc09df10_column[data-input-fold] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n  transition: none;\n}\n\n/* A Turn's duration control renders empty until the Turn closes; its gap appears with it in the same\n   frame, so the layout below changes once instead of sliding after the control's own height. */\n.uic_fc09df10_column[data-chat-motion] > [data-chat-flow-kind=\"turn-process\"],\n.uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > [data-chat-flow-kind=\"turn-process\"] {\n  transition: none;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_fc09df10_column[data-chat-motion] > :not([data-chat-motion]),\n  .uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n    transition: none;\n  }\n}\n\n/* The Turn header has 16px clearance from its input and following content. A\n   running Turn's control renders empty until the Turn closes; an echo after it\n   is still an opening input of that Turn, so it keeps the input gap. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"turn-process\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"turn-process\"]:not(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)) + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])),\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"turn-process\"] + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo], [data-pending-steering]):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])) {\n  --dsh-chat-flow-gap: 16px;\n}\n\n/* Tail slot: the running status and a completed Turn's actions row both take\n   a 16px offset plus a 28px row. The steering renderer marks the first\n   steering row of each claim that Chat orders after the Turn's process\n   control; that row keeps the slot above it, the way a completed Turn's\n   actions row precedes the next user message, while rows claimed together\n   stay 4px apart and opening inputs keep ordinary spacing. The first waiting\n   echo sits directly below the running status, so admission swaps the two\n   without moving any bubble. Neighbour gap rules exclude the batch start so\n   this slot always applies. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > .uic_fc09df10_flowItem:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch=\"start\"]) {\n  --dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fc09df10_running + [data-pending-steering] {\n  --dsh-chat-flow-gap: 0px;\n}\n\n/* A completed Turn's actions row owns the tail slot; the status can trail it\n   for one frame before the Session stops running, or between queued Turns. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"turn-tail\"] + .uic_fc09df10_running {\n  display: none;\n}\n\n/* Steering rows keep their full layout from insertion. Only the status moves:\n   it enters its new slot below them from one slot higher, independent of how\n   many admitted rows it passes or how tall they are. The start therefore sits\n   below the status's previous position by the admitted rows' height; the\n   fade-in covers that difference, so this entrance approximates the move. */\n@media (prefers-reduced-motion: no-preference) {\n  :where(.uic_fc09df10_column > [data-slot=\"conversation.chat.flow\"] > .uic_fc09df10_flowItem[data-chat-flow-kind=\"steering\"]) + .uic_fc09df10_running {\n    animation: running-enters-slot 140ms cubic-bezier(0.2, 0.8, 0.2, 1);\n  }\n\n  /* An input fold runs the entrance at zero duration. The switch only changes\n     the duration of an entrance its structural change already created, as if\n     the entrance had it from its start: lifting the switch never replays an\n     entrance older than its duration, and setting it completes a running one.\n     The structural rule is wrapped in :where() so this rule outranks it. */\n  .uic_fc09df10_column[data-input-fold] .uic_fc09df10_running {\n    animation-duration: 0s;\n  }\n}\n\n@keyframes running-enters-slot {\n  from {\n    opacity: 0;\n    translate: 0 calc(-44px - var(--dsh-content-font-delta, 0px));\n  }\n  40% {\n    opacity: 1;\n  }\n}\n\n/* Empty Seats, including retained empty slot anchors, preserve Turn lookup\n   without contributing height or the sibling gap. */\n.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)) {\n  height: 0;\n}\n\n.uic_fc09df10_callRow {\n  border-radius: var(--dsw-radius-sm);\n}\n\n/* Selection still sets data-selected for details linkage; no outline —\n   tool rows match Think chrome (no selected ring). */\n\n.uic_fc09df10_hint {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_fc09df10_running {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  --dsh-chat-flow-gap: 12px;\n  --dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);\n  color: var(--dsw-alias-label-deep-diving);\n  font-size: calc(var(--dsh-content-font-size, 14px) - 2px);\n  line-height: calc(22px + var(--dsh-content-font-delta, 0px));\n  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* After the Session stops running and before the Turn's actions row arrives, the status keeps its slot\n   unseen so the tail does not shrink for that interval. */\n.uic_fc09df10_running[data-holding] {\n  visibility: hidden;\n  opacity: 0;\n}\n\n/* The last visible row before the status must contain output, not an input.\n   Hidden and empty seats do not separate a user message from the status, and\n   the steering/Inbox echoes after the status are outside the count. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :nth-last-child(2 of :not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)))):is(\n  .uic_fc09df10_flowItem:not([data-chat-flow-kind=\"user\"]):not([data-chat-flow-kind=\"steering\"]):not([data-chat-flow-kind=\"turn-trigger\"]),\n  [data-chat-group-key]\n) ~ .uic_fc09df10_running > .uic_fc09df10_runningDivider {\n  opacity: 1;\n}\n\n/* Drawn inside the 16px offset above the status row, so showing or hiding it\n   never changes the tail slot's height. */\n.uic_fc09df10_runningDivider {\n  position: absolute;\n  top: -4px;\n  left: 0;\n  right: 0;\n  height: 0.5px;\n  background: color-mix(in srgb, var(--dsw-alias-border-l1) 75%, var(--dsw-alias-border-l2));\n  opacity: 0;\n  pointer-events: none;\n}\n\n@media (prefers-reduced-motion: no-preference) {\n  .uic_fc09df10_runningDivider {\n    transition: opacity 160ms ease;\n  }\n}\n\n/* Same offset and height as the completed Turn's tail actions row. */\n.uic_fc09df10_runningContent {\n  display: inline-flex;\n  align-items: center;\n  min-width: 0;\n  gap: 6px;\n  margin-top: 4px;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fc09df10_runningText {\n  min-width: 0;\n  font-variant-numeric: tabular-nums;\n}\n\n.uic_fc09df10_runningIcon {\n  position: relative;\n  display: inline-flex;\n  flex: none;\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n  /* The fixed footprint contains the animation's layout and paint. */\n  contain: strict;\n  overflow: hidden;\n}\n\n.uic_fc09df10_runningWhaleAnimated {\n  display: none;\n  position: absolute;\n  inset: 0;\n}\n\n.uic_fc09df10_runningWhaleStill {\n  display: initial;\n}\n\n@supports (mask-mode: alpha) and (mask-image: url('')) {\n  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {\n    .uic_fc09df10_runningWhaleAnimated {\n      display: block;\n      background: currentColor;\n      mask: url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;\n      mask-mode: alpha;\n      /* Keep animated-mask repaints on an icon-sized composited layer. */\n      will-change: transform;\n    }\n\n    .uic_fc09df10_runningWhaleStill {\n      display: none;\n    }\n  }\n}\n\n.uic_fc09df10_openError {\n  color: var(--dsw-alias-state-error-primary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_fc09df10_older {\n  overflow-anchor: none;\n  display: flex;\n  justify-content: center;\n}\n\n.uic_fc09df10_older button {\n  display: grid;\n  line-height: 18px;\n  white-space: nowrap;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  padding: 4px 12px;\n  font-size: 12px;\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-interactive-bg-hover-solid);\n  cursor: pointer;\n}\n\n.uic_fc09df10_older button > span {\n  grid-area: 1 / 1;\n}\n\n.uic_fc09df10_historyHidden {\n  visibility: hidden;\n}\n\n.uic_fc09df10_older button:disabled {\n  cursor: default;\n  opacity: 0.6;\n}\n\n/* Floating controls sit outside the clipped transcript. A standalone Chat\n   anchors them to its frame; the shared host supplies the sticky scrollport. */\n/* The aside layer: zero height at the frame's top, sticky in a shared\n   scrollport so its occupant stays put while the transcript scrolls and\n   inherits the scrollport's --dsh-composer-height and\n   --dsh-conversation-viewport-height. Above the turn rail (7) and the\n   back-to-bottom control (8). It publishes the end gutter, the inline space\n   between the transcript column and the frame's end edge, for the\n   occupant's inline sizes: the percentage resolves against the layer in an\n   element whose containing block is the layer, as it does in the\n   back-to-bottom control's padding below. The Conversation body's end\n   reserve narrows the frame by --dsh-chat-end-inset; the layer reaches back\n   across it to the scrollport's end edge, and the gutter counts it. While\n   the Session panel's entrance or exit plays, the probe inside this layer\n   carries the moving mark and the margin follows it, as the scrollport's\n   padding does, so the layer's end edge stays put while the inset\n   animates. The layer is also the inline-size query container of that probe:\n   its width is the frame's content width plus the end inset its negative\n   margin reaches across. At rest that is the scrollport's clientWidth before\n   DOM rounds it to a whole pixel (its padding box less the vertical\n   scrollbar); while the frame and the margin animate they change by equal and\n   opposite amounts, so it stays that width throughout. The probe reads it as\n   100cqw. */\n.uic_fc09df10_asideSlot {\n  position: absolute;\n  top: 0;\n  right: 0;\n  left: 0;\n  z-index: 9;\n  height: 0;\n  margin-inline-end: calc(-1 * var(--dsh-chat-end-inset, 0px));\n  pointer-events: none;\n  container-type: inline-size;\n  --dsh-chat-aside-gutter: calc(\n    var(--dsh-chat-end-inset, 0px)\n    + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2)\n  );\n}\n\n.uic_fc09df10_asideSlot:has([data-session-panel-moving]) {\n  transition: margin-inline-end 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n.uic_fc09df10_asideSlot:is([data-conversation-scroll] *) {\n  position: sticky;\n}\n\n.uic_fc09df10_toBottomSlot {\n  position: absolute;\n  right: 0;\n  bottom: 16px;\n  left: 0;\n  /* Above transcript sticky chrome (CodeBlock banners 6, the pinned compaction\n     header and turn rail 7) and below the composer seat (9, ui-conversation\n     ConversationRoot), so menus the composer opens upward cover this control.\n     At rest the control sits 16px above the input card. */\n  z-index: 8;\n  height: 0;\n  display: flex;\n  justify-content: flex-end;\n  padding-right: max(\n    calc(var(--dsh-composer-side-clearance) + 16px),\n    calc((100% - var(--dsh-chat-content-width)) / 2)\n  );\n  pointer-events: none;\n}\n\n.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *) {\n  position: sticky;\n  /* Clears the sticky composer stack (docks + input card + stats): the live\n     height rides --dsh-composer-height (ConversationRoot's seat observer) so\n     the control follows a growing textarea; the fallback covers the first\n     paint before the observer fires. */\n  bottom: calc(var(--dsh-composer-height, 152px) + 16px);\n}\n\n.uic_fc09df10_toBottom {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 34px;\n  height: 34px;\n  margin-top: -34px;\n  padding: 0;\n  border: 0;\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);\n  border-radius: 100px;\n  corner-shape: round;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-button-floating-fill);\n  box-shadow: var(--dsw-elevation-panel);\n  cursor: pointer;\n  pointer-events: auto;\n}\n\n@media (hover: hover) {\n  .uic_fc09df10_toBottom:hover {\n    background: var(--dsw-alias-button-floating-hover);\n  }\n}\n\n/* Host open-path refusal: same dialog family as the workspace folder error. */\n.uic_fc09df10_modalAction {\n  min-width: 72px;\n}\n\n/* Local surfaces do not contribute flex spacing or selected message text. */\n.uic_fc09df10_column > .uic_fc09df10_textInteraction {\n  position: absolute;\n  /* Remain below the sticky composer while scroll placement catches up. */\n  z-index: 6;\n  visibility: hidden;\n  margin: 0;\n  width: max-content;\n}\n"},"ui-chat/client/chat/StatsPills.module.css":{text:context=>"/* Composer statistics use compact controls; their click-open panels share\n   stat-dialog.module.css. */\n\n/* Entry root and dialog anchor: shrink-wraps its pill so the panel clamp\n   measures the pill. */\n.uic_420d59bc_anchor {\n  display: inline-flex;\n  min-width: 0;\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_420d59bc_pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  box-sizing: border-box;\n  max-width: 100%;\n  padding: 1px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-variant-numeric: tabular-nums;\n  line-height: inherit;\n  white-space: nowrap;\n}\n\n.uic_420d59bc_pill svg {\n  width: 14px;\n  height: 14px;\n  flex: none;\n}\n\n/* Only the button form (a pill with dialog rows to open) invites interaction;\n   the static span form keeps the resting tertiary reading. */\nbutton.pill {\n  cursor: pointer;\n}\n\nbutton.pill[aria-expanded='true'] {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-secondary);\n}\n\n@media (hover: hover) {\n  button.pill:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n.uic_420d59bc_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_420d59bc_sep {\n  color: var(--dsw-alias-separator-primary);\n  margin: 0 6px;\n}\n"},"ui-chat/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root {\n  min-width: 0;\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-xl);\n  background: var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));\n  transition: background-color 100ms ease;\n}\n@media (hover: hover) {\n  .uic_78bd8b90_root:hover { background: var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover)); }\n}\n.uic_78bd8b90_header {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  width: 100%;\n  padding: 12px 16px;\n  border: 0;\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  transition: color 100ms ease;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n@media (hover: hover) {\n  .uic_78bd8b90_header:hover { color: var(--dsw-alias-label-secondary); }\n}\n.uic_78bd8b90_icon { display: inline-flex; flex: none; color: inherit; }\n.uic_78bd8b90_continuation {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  padding: 2px 0;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n  overflow-wrap: anywhere;\n}\n.uic_78bd8b90_title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--dsh-content-font-size, 14px); }\n.uic_78bd8b90_time { flex: none; margin-left: auto; color: inherit; font: var(--dsw-font-xxs-12); }\n.uic_78bd8b90_chevron, .uic_78bd8b90_openChevron { flex: none; color: inherit; }\n.uic_78bd8b90_openChevron { transform: rotate(180deg); }\n.uic_78bd8b90_body { padding: 0 16px 12px 40px; }\n.uic_78bd8b90_explanation { margin: 8px 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-font-xxs-12); }\n.uic_78bd8b90_content { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--dsw-font-xxs-12); }\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_78bd8b90_root, .uic_78bd8b90_header { transition: none; }\n}\n"},"ui-chat/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.uic_76ab278d_actions {\n  /* With tail content, this adds to the root gap; without it, the Chat flow's\n     preceding-item offset supplies the other 16px. */\n  margin-top: 4px;\n  margin-left: -6px;\n}\n"},"ui-chat/client/chat/ContextInjectionRow.module.css":{text:context=>"/* Figma 10:2482: 24px Tool calls header, 4px gap, 141px code block cap.\n   SystemPromptRow reuses this sheet so both disclosures share one body. */\n\n.uic_a7810207_root {\n  min-width: 0;\n}\n\n.uic_a7810207_root[data-open] {\n  padding-bottom: 4px;\n}\n\n.uic_a7810207_chevron {\n  color: var(--dsw-alias-label-secondary);\n}\n\n/* Separator and producer name beside the role title: ToolRow's summary geometry,\n   so the two disclosure rows keep one 24px rhythm and one separator shape. */\n.uic_a7810207_sep {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_a7810207_source {\n  flex: none;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* A notice's one-line account: the reason it rarely needs expanding. */\n.uic_a7810207_summary {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_a7810207_body {\n  box-sizing: border-box;\n  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */\n  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));\n  max-height: 141px;\n  margin: 4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));\n  overflow: auto;\n  padding: 10px 16px 12px 12px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-markdown-code-block);\n  color: var(--dsw-alias-label-tertiary);\n  /* Figma 10:2482 code text: the form bodies inherit it from the scrollport. */\n  font: 400 11px/16px var(--ds-font-family-code);\n}\n\n.uic_a7810207_toolChanges {\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root {\n  box-sizing: border-box;\n  display: flex;\n  align-items: center;\n  width: 100%;\n  min-width: 0;\n  height: calc(33px + var(--dsh-content-font-delta, 0px));\n  padding: 0 0 8px;\n  border: none;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l2);\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-size: var(--dsh-content-font-size, 14px);\n  cursor: pointer;\n  text-align: left;\n  transition: color 100ms ease;\n}\n\n.uic_2dda1d43_root:disabled {\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .uic_2dda1d43_root:hover:not(:disabled) {\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n.uic_2dda1d43_chevron {\n  flex: none;\n  width: 14px;\n  height: 14px;\n  margin-left: 4px;\n  color: inherit;\n  transition: transform 100ms ease;\n}\n\n.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron {\n  transform: rotate(180deg);\n}\n\n.uic_2dda1d43_label {\n  min-width: 0;\n  overflow: hidden;\n  font-size: inherit;\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_2dda1d43_durationNumber {\n  font-family: var(--ds-font-family-code);\n  font-variant-numeric: tabular-nums;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_2dda1d43_root,\n  .uic_2dda1d43_chevron {\n    transition: none;\n  }\n}\n"},"ui-chat/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/TurnNavigator.module.css":{text:context=>"/* The rail is a sibling of the clipped transcript, not its descendant. */\n.uic_2b5afd56_slot {\n  /* The rail reads the composer and viewport heights below, never the end\n     inset, so a docking request stops at this layer. */\n  --dsh-chat-end-inset: initial;\n  position: absolute;\n  top: 0;\n  left: 0;\n  /* Above transcript CodeBlock banners (z-index 6). The rail band excludes\n     the composer, so its preview never needs to cross the footer. */\n  z-index: 7;\n  height: 0;\n  /* The Chat frame already excludes the space reserved for the Session panel.\n     Transcript padding alone is too narrow for the rail. */\n  width: max(0px, calc((100% - var(--dsh-chat-content-width, 100%)) / 2));\n  container-type: inline-size;\n  pointer-events: none;\n}\n\n.uic_2b5afd56_slot:is([data-conversation-scroll] *) {\n  position: sticky;\n}\n\n.uic_2b5afd56_frame {\n  /* The band a reader actually sees: the scrollport minus the sticky composer\n     stack covering its floor. ConversationRoot publishes both measurements on\n     the scrollport; the fallbacks carry the first paint before its observer\n     fires. */\n  --turn-rail-band: calc(\n    var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px)\n  );\n  --turn-preview-height: 100px;\n\n  position: absolute;\n  top: calc(var(--turn-rail-band) / 2);\n  /* The start edge: the end gutter belongs to the Session panel. */\n  left: 12px;\n  width: 28px;\n  /* Fixed-pitch marks never compress: a ladder taller than the band scrolls\n     inside this frame instead of pushing marks under the composer or above\n     the scrollport. */\n  max-height: min(\n    max(0px, calc(var(--turn-rail-band) - 64px)),\n    420px\n  );\n  contain: layout;\n  cursor: pointer;\n  pointer-events: auto;\n  transform: translateY(-50%);\n}\n\n/* The frame's inner scroller: no visible scrollbar, no scroll chaining into\n   the transcript, and gradient fades over the ends that can still scroll. */\n.uic_2b5afd56_scroller {\n  /* The marks read none of the lengths the frame measures its band with, so\n     a composer or scrollport height change restyles the frame, not every\n     mark. */\n  --dsh-composer-height: initial;\n  --dsh-conversation-viewport-height: initial;\n  --turn-rail-band: initial;\n  position: relative;\n  max-height: inherit;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: none;\n}\n\n.uic_2b5afd56_scroller::-webkit-scrollbar {\n  display: none;\n}\n\n.uic_2b5afd56_fadeTop {\n  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);\n}\n\n.uic_2b5afd56_fadeBottom {\n  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);\n}\n\n.uic_2b5afd56_fadeTop.fadeBottom {\n  mask-image: linear-gradient(\n    to bottom,\n    transparent 0,\n    #000 24px,\n    #000 calc(100% - 24px),\n    transparent 100%\n  );\n}\n\n.uic_2b5afd56_marks {\n  position: relative;\n}\n\n.uic_2b5afd56_mark {\n  position: absolute;\n  top: 0;\n  right: 0;\n  left: 0;\n  height: 10px;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: pointer;\n}\n\n.uic_2b5afd56_mark::before {\n  position: absolute;\n  top: 50%;\n  left: 0;\n  width: 20px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--dsw-alias-border-l4);\n  content: '';\n  transform: translateY(-50%) scaleX(0.6);\n  transform-origin: left center;\n  transition: transform 140ms ease, background-color 140ms ease;\n}\n\n/* Ordered before hover/active so those states keep their stronger tick. */\n.uic_2b5afd56_markUnloaded::before {\n  transform: translateY(-50%) scaleX(0.4);\n  opacity: 0.6;\n}\n\n.uic_2b5afd56_markPreview::before {\n  transform: translateY(-50%) scaleX(0.9);\n  background: var(--dsw-alias-label-tertiary);\n}\n\n.uic_2b5afd56_markBusy::before {\n  animation: dsh-turn-mark-busy 1s ease-in-out infinite;\n}\n\n.uic_2b5afd56_markActive::before {\n  transform: translateY(-50%) scaleX(1);\n  background: var(--dsw-alias-label-primary);\n}\n\n/* Keyboard focus outranks both resting states: the tick takes the brand color\n   the rest of the rail never uses, and a hairline ring keeps it legible\n   against a busy transcript. */\n.uic_2b5afd56_mark:focus-visible::before {\n  transform: translateY(-50%) scaleX(1);\n  background: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n}\n\n.uic_2b5afd56_mark:focus-visible {\n  outline: none;\n}\n\n.uic_2b5afd56_mark:focus-visible::after {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 20px;\n  border-radius: inherit;\n  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  /* The scroller clips the left edge; keep the marker's ring inside it. */\n  outline-offset: -1px;\n  content: '';\n}\n\n.uic_2b5afd56_preview {\n  position: absolute;\n  top: clamp(\n    0px,\n    calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),\n    calc(100% - var(--turn-preview-height))\n  );\n  left: calc(100% + 10px);\n  box-sizing: border-box;\n  width: 300px;\n  max-height: var(--turn-preview-height);\n  overflow: hidden;\n  padding: 10px 12px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: var(--dsw-elevation-panel);\n  pointer-events: none;\n  animation: dsh-turn-preview-enter 120ms ease-out;\n  transition: top 140ms cubic-bezier(0.2, 0.8, 0.2, 1);\n}\n\n.uic_2b5afd56_previewPrompt,\n.uic_2b5afd56_previewResponse {\n  display: -webkit-box;\n  overflow: hidden;\n  -webkit-box-orient: vertical;\n}\n\n.uic_2b5afd56_previewPrompt {\n  font: var(--dsw-font-xs-strong-13);\n  -webkit-line-clamp: 1;\n}\n\n.uic_2b5afd56_previewResponse {\n  margin-top: 4px;\n  color: var(--dsw-alias-label-caption);\n  font: var(--dsw-font-xxs-12);\n  -webkit-line-clamp: 3;\n}\n\n@keyframes dsh-turn-preview-enter {\n  from { opacity: 0; transform: translateX(-4px); }\n  to { opacity: 1; transform: translateX(0); }\n}\n\n@keyframes dsh-turn-mark-busy {\n  0%,\n  100% { opacity: 1; }\n  50% { opacity: 0.35; }\n}\n\n/* 12px edge inset, 28px hit area, and 8px clear of the transcript. */\n@container (width < 48px) {\n  .uic_2b5afd56_frame {\n    display: none;\n  }\n}\n\n/* Main Chat also clears the width handle in ConversationRoot.module.css:\n   up to 10px wide, with 24px between the handle and the transcript. */\n@container (width < 74px) {\n  .uic_2b5afd56_frame:is([data-conversation-variant='main'] *) {\n    display: none;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_2b5afd56_frame,\n  .uic_2b5afd56_scroller,\n  .uic_2b5afd56_mark::before,\n  .uic_2b5afd56_markBusy::before,\n  .uic_2b5afd56_preview {\n    transition: none;\n    animation: none;\n    scroll-behavior: auto;\n  }\n}\n"},"ui-chat/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member {\n  box-sizing: border-box;\n  padding-left: 16px;\n  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));\n  margin-left: 4px;\n}\n\n.uic_0edb307f_entry,\n.uic_0edb307f_process {\n  --resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));\n  --resident-ink: var(--dsw-alias-label-primary, inherit);\n  --resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));\n  --resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));\n  --resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));\n  --resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));\n  --resident-step: var(--dsh-claude-duration-step, 160ms);\n  --resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));\n  font: inherit;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: 20px;\n  text-align: left;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_entry {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: auto;\n  min-width: 0;\n  margin: 0 -8px;\n  padding: 4px 8px;\n  border: 0;\n  border-radius: 7px;\n  background: none;\n  cursor: pointer;\n  transition:\n    background-color var(--resident-step) var(--resident-ease),\n    color var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_entry:disabled {\n  cursor: default;\n}\n\n.uic_0edb307f_entry:hover:not(:disabled),\n.uic_0edb307f_process:hover:not(:disabled) {\n  background: var(--resident-chip);\n  color: var(--resident-ink);\n}\n\n.uic_0edb307f_entry:focus-visible,\n.uic_0edb307f_process:focus-visible {\n  outline: 2px solid var(--resident-accent);\n  outline-offset: 1px;\n}\n\n.uic_0edb307f_chevron {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  width: 14px;\n  height: 14px;\n  color: inherit;\n  opacity: 0.72;\n  transition:\n    transform var(--resident-step) var(--resident-ease),\n    opacity var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_entry:hover .uic_0edb307f_chevron,\n.uic_0edb307f_process:hover .uic_0edb307f_chevron {\n  opacity: 1;\n}\n\n.uic_0edb307f_entry[data-resident-entry-open=\"true\"] .uic_0edb307f_chevron,\n.uic_0edb307f_process[data-resident-process-open=\"true\"] .uic_0edb307f_chevron {\n  transform: rotate(180deg);\n}\n\n.uic_0edb307f_source {\n  flex: none;\n  font-weight: 500;\n  color: var(--resident-ink);\n}\n\n.uic_0edb307f_summary,\n.uic_0edb307f_preview {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--resident-faint);\n}\n\n.uic_0edb307f_preview {\n  flex: 1 1 auto;\n}\n\n.uic_0edb307f_time,\n.uic_0edb307f_status {\n  flex: none;\n  color: var(--resident-faint);\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  font-variant-numeric: tabular-nums;\n}\n\n.uic_0edb307f_status[data-status=\"running\"] {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_status[data-status=\"running\"]::before {\n  content: \"\";\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  background: currentColor;\n  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;\n}\n\n.uic_0edb307f_status[data-status=\"interrupted\"] {\n  color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit));\n}\n\n.uic_0edb307f_process {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: auto;\n  min-width: 0;\n  margin: 0 -8px;\n  padding: 6px 8px;\n  border: 0;\n  border-bottom: 0.5px solid var(--resident-rule);\n  border-radius: 7px 7px 0 0;\n  background: none;\n  color: var(--resident-faint);\n  cursor: pointer;\n  transition:\n    background-color var(--resident-step) var(--resident-ease),\n    color var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_process:disabled {\n  cursor: default;\n}\n\n.uic_0edb307f_processLabel {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_count {\n  flex: none;\n  color: var(--resident-faint);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n}\n\n@keyframes resident-breathe {\n  0%,\n  100% {\n    opacity: 0.32;\n    transform: scale(0.84);\n  }\n\n  50% {\n    opacity: 0.88;\n    transform: scale(1);\n  }\n}\n\n@media (max-width: 767px) {\n  .uic_0edb307f_member {\n    padding-left: 10px;\n    margin-left: 2px;\n  }\n\n  .uic_0edb307f_preview {\n    display: none;\n  }\n}\n\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_chevron,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_entry,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_process,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_status[data-status=\"running\"]::before {\n  transition: none !important;\n  animation: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_0edb307f_chevron,\n  .uic_0edb307f_entry,\n  .uic_0edb307f_process,\n  .uic_0edb307f_status[data-status=\"running\"]::before {\n    transition: none !important;\n    animation: none !important;\n  }\n}\n\n\n.uic_0edb307f_degraded {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding: 8px 10px;\n  margin: 4px 0;\n  border-left: 2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));\n  border-radius: var(--dsw-radius-sm, 4px);\n  background: var(--dsw-alias-bg-layer-2, transparent);\n  color: var(--dsw-alias-label-primary, inherit);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n}\n\n.uic_0edb307f_degradedTitle {\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary, inherit);\n}\n\n.uic_0edb307f_degradedBody {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.uic_0edb307f_degradedText {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  color: var(--dsw-alias-label-secondary, inherit);\n}\n"},"ui-chat/client/chat/ContextBody.module.css":{text:context=>"/* Expanded context bodies: one code-block surface shared by every form, so the\n   disclosure keeps the Figma 10:2482 geometry whichever form renders inside. */\n\n.uic_2269cd51_text {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n  font: inherit;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* Source fields beneath the text: dimmer than the content they describe. */\n.uic_2269cd51_fields {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 8px 0 0;\n  padding-top: 8px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_2269cd51_field {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_fieldKey {\n  flex: none;\n  min-width: 96px;\n  color: var(--dsw-alias-label-caption);\n}\n\n.uic_2269cd51_fieldValue {\n  flex: 1 1 auto;\n  min-width: 0;\n  margin: 0;\n  color: var(--dsw-alias-label-tertiary);\n  overflow-wrap: anywhere;\n}\n\n/* instructions: the reconciled files, above their text. */\n.uic_2269cd51_files {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin: 0 0 8px;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_file {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n}\n\n.uic_2269cd51_filePath {\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n}\n\n.uic_2269cd51_fileAction {\n  color: var(--dsw-alias-label-caption);\n}\n\n/* catalog: a replacement notice above one row per published entry. */\n.uic_2269cd51_catalogNotice {\n  margin: 0 0 6px;\n  color: var(--dsw-alias-label-caption);\n}\n\n\n.uic_2269cd51_entries {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_entry {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_entryName {\n  flex: none;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_2269cd51_entryDescription {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* snapshot: one titled block per contributing subsystem. */\n.uic_2269cd51_sections {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n}\n\n.uic_2269cd51_section {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.uic_2269cd51_sectionName {\n  color: var(--dsw-alias-label-caption);\n}\n\n.uic_2269cd51_sectionText {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* system update: a notice the message attaches to one source, above that source's text. */\n.uic_2269cd51_sectionNotice {\n  margin: 0;\n  color: var(--dsw-alias-label-caption);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* relay: who sent this, above what they said. */\n.uic_2269cd51_relaySender {\n  margin: 0 0 6px;\n  color: var(--dsw-alias-label-caption);\n  overflow-wrap: anywhere;\n}\n\n/* recall: one row per source session, with how much of it survived. */\n.uic_2269cd51_recalls {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 8px;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_recall {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_recallLabel {\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n}\n\n.uic_2269cd51_recallCounts {\n  flex: none;\n  color: var(--dsw-alias-label-caption);\n}\n"},"ui-chat/client/chat/MessageIconActions.module.css":{text:context=>"/* Shared message IconActions row (user + assistant). Parent modules own\n   layout offsets via the composed className. Row containers gate visibility\n   by recency through data-actions-reveal. */\n\n.uic_f20d57cf_actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n}\n\n/* The user clock keeps the secondary tier. */\n.uic_f20d57cf_timeStart {\n  padding-right: 12px;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-tertiary);\n  white-space: nowrap;\n}\n\n/* Assistant-tail metadata keeps the smaller information size while sharing\n   the action icons' resting color. */\n.uic_f20d57cf_timeEnd {\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n  white-space: nowrap;\n}\n\n.uic_f20d57cf_endInfo {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  margin-left: 8px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n/* Earlier user-authored flow rows and opted-in turn tails reveal the complete\n   actions row on hover or focus-within. Opacity keeps layout stable, and\n   devices without hover keep every row visible. */\n@media (hover: hover) {\n  [data-actions-reveal='hover'] .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ) .uic_f20d57cf_actions {\n    opacity: 0;\n    transition: opacity 80ms ease;\n  }\n\n  [data-actions-reveal='hover']:hover .uic_f20d57cf_actions,\n  [data-actions-reveal='hover']:focus-within .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ):hover .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ):focus-within .uic_f20d57cf_actions {\n    opacity: 1;\n  }\n\n  /* A slot entry marks an action in progress with data-action-ongoing, such as\n     a reply being read aloud. Its row stays revealed so the action can be\n     stopped without hovering the row first. */\n  [data-actions-reveal='hover'] .uic_f20d57cf_actions:has([data-action-ongoing]) {\n    opacity: 1;\n  }\n}\n\n.uic_f20d57cf_action {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: calc(28px + var(--dsh-content-font-delta, 0px));\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n  padding: 6px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  cursor: pointer;\n}\n\n/* Action glyphs follow the content font-size delta. */\n.uic_f20d57cf_action svg {\n  width: calc(15px + var(--dsh-content-font-delta, 0px));\n  height: calc(15px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_f20d57cf_actions[data-clock='end'] .uic_f20d57cf_action svg {\n  flex: none;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n}\n\n@media (hover: hover) {\n  .uic_f20d57cf_action:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n/* Unavailable stays focusable and hoverable so Tooltip can explain why. */\n.uic_f20d57cf_action[data-unavailable] {\n  cursor: default;\n  opacity: 0.4;\n}\n\n@media (hover: hover) {\n  .uic_f20d57cf_action[data-unavailable]:hover {\n    background: transparent;\n    color: var(--dsw-alias-label-tertiary);\n  }\n}\n\n.uic_f20d57cf_visuallyHidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root {\n  min-width: 0;\n}\n\n.uic_fb0a3e15_title {\n  display: flex;\n  max-width: 100%;\n  align-items: center;\n  gap: 6px;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-size: var(--dsh-content-font-size, 14px);\n  /* One process-row height, so a header fills the slot the running status keeps for it. */\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-align: left;\n  cursor: pointer;\n  transition: color 100ms ease;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover {\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n/* The leading box and its glyph ride the body font-size delta so the icon\n   keeps its optical share of the row at every Settings size. */\n.uic_fb0a3e15_leading {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n}\n\n.uic_fb0a3e15_leading svg {\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fb0a3e15_leading svg[width=\"16\"] {\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fb0a3e15_activityIcon,\n.uic_fb0a3e15_chevron {\n  position: absolute;\n  inset: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: opacity 100ms ease;\n}\n\n.uic_fb0a3e15_activityIcon {\n  opacity: 1;\n}\n\n.uic_fb0a3e15_chevron {\n  opacity: 0;\n}\n\n.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon {\n  opacity: 0;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon {\n    opacity: 0;\n  }\n}\n\n.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron {\n  opacity: 1;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron {\n    opacity: 1;\n  }\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] .uic_fb0a3e15_activityIcon {\n  opacity: 0;\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] .uic_fb0a3e15_chevron {\n  opacity: 1;\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] {\n  padding-bottom: 8px;\n}\n\n.uic_fb0a3e15_body {\n  max-height: min(400px, 50vh);\n  overflow-y: auto;\n  overscroll-behavior-y: auto;\n  scrollbar-gutter: stable;\n}\n\n.uic_fb0a3e15_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_fb0a3e15_fadeTop {\n  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);\n}\n\n.uic_fb0a3e15_fadeBottom {\n  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);\n}\n\n.uic_fb0a3e15_fadeTop.fadeBottom {\n  mask-image: linear-gradient(\n    to bottom,\n    transparent 0,\n    #000 24px,\n    #000 calc(100% - 24px),\n    transparent 100%\n  );\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_fb0a3e15_title,\n  .uic_fb0a3e15_activityIcon,\n  .uic_fb0a3e15_chevron {\n    transition: none;\n  }\n}\n\n.uic_fb0a3e15_content {\n  display: flex;\n  flex-direction: column;\n}\n.uic_fb0a3e15_content > * { flex-shrink: 0; }\n/* Members of a group take the process-row gap, the same 4px a flow row takes\n   by default. Rows here sit below the flow row's own registered gap property,\n   which does not inherit, so the gap is stated where it applies. */\n.uic_fb0a3e15_content > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {\n  margin-top: 4px;\n}\n.uic_fb0a3e15_expandedBody {\n  max-height: none;\n  overflow: visible;\n  scrollbar-gutter: auto;\n}\n\n/* Member spacing changes share the closing body's timing. */\n[data-chat-motion] .uic_fb0a3e15_content > [data-chat-flow-key]:not([data-chat-motion]) {\n  transition: margin-top 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-chat-motion] .uic_fb0a3e15_content > [data-chat-flow-key]:not([data-chat-motion]) {\n    transition: none;\n  }\n}\n"},"ui-chat/client/chat/TurnUsagePanel.module.css":{text:context=>"/* Icon-row Turn-usage pill (data icon + turn total); its click-open dialog\n   wears the shared stat-dialog.module.css skin. */\n\n.uic_8ff8731b_root {\n  display: inline-flex;\n  min-width: 0;\n}\n\n/* Adjacent stat pills (usage then time) rebate part of their combined internal\n   padding so the pair reads as one cluster inside the row's 8px flex gap,\n   while keeping 2px clear between their hover backgrounds. */\n.uic_8ff8731b_root + .uic_8ff8731b_root {\n  margin-left: -6px;\n}\n\n/* The information pills use the action icons' resting color. */\n.uic_8ff8731b_trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  font-variant-numeric: tabular-nums;\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n/* A narrow column trims the label to an ellipsis instead of overflowing the\n   pill; the data glyph never shrinks. */\n.uic_8ff8731b_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_8ff8731b_trigger svg {\n  width: calc(15px + var(--dsh-content-font-delta, 0px));\n  height: calc(15px + var(--dsh-content-font-delta, 0px));\n  flex: none;\n}\n\n.uic_8ff8731b_trigger[aria-expanded='true'] {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-tertiary);\n}\n\n@media (hover: hover) {\n  .uic_8ff8731b_trigger:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-tertiary);\n  }\n}\n\n/* Narrow viewport: the pills collapse to bare icons with the sibling\n   `.uic_8ff8731b_action` geometry (28px circle, 6px padding, centered glyph); the\n   label-padding rebate no longer applies, so the pair keeps the row's plain\n   8px rhythm. The dialogs keep the words. */\n@media (max-width: 480px) {\n  .uic_8ff8731b_trigger {\n    justify-content: center;\n    width: calc(28px + var(--dsh-content-font-delta, 0px));\n    padding: 6px;\n  }\n\n  .uic_8ff8731b_trigger .uic_8ff8731b_label {\n    display: none;\n  }\n\n  .uic_8ff8731b_root + .uic_8ff8731b_root {\n    margin-left: 0;\n  }\n}\n"},"ui-chat/client/chat/AssistantMarkdown.module.css":{text:context=>"/* Assistant flow body: full-width narration (figma 16/28 scaled 0.875 → 14/24\n   with the markdown token ladder), block gap 16. The Settings font-size\n   preference rides the body-published axis: size follows\n   --dsh-content-font-size and the line height keeps the 10px leading via the\n   shared px delta. IconActions sit below the body with an explicit 16px top\n   margin (figma 43:32997) — separate from the body's internal gap so the\n   footer spacing stays fixed when the body is a single block. */\n\n.uic_c37a53db_root {\n  display: flex;\n  flex-direction: column;\n  font-size: var(--dsh-content-font-size, 14px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-primary);\n}\n\n.uic_c37a53db_body {\n  --dsh-assistant-block-gap: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: var(--dsh-assistant-block-gap);\n}\n\n/* A step-group reasoning part (its Chat seat carries data-chat-group-part)\n   holds only reasoning rows, which are process rows: they sit 4px apart, like\n   rows of different steps. */\n[data-chat-group-part=\"reasoning\"] .uic_c37a53db_body {\n  --dsh-assistant-block-gap: 4px;\n}\n\n/* Replies override MarkdownText's hover reveal and its resting padding so\n   native scrolling stays available without changing table height on hover. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide {\n  overflow-x: auto;\n  padding-bottom: 0;\n}\n\n/* Auto sizing preserves the natural width of short tables and wraps long\n   cells before their minimum widths require horizontal scrolling. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide > table {\n  width: auto;\n  max-width: none;\n}\n\n/* Match the last body cell's right inset so header padding alone cannot\n   make an otherwise fitting table scroll. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide > table th:last-child {\n  padding-right: 0;\n}\n\n/* hidden=\"until-found\" keeps a zero-height reasoning box in flex layout, and\n   so does the wrapper of a reasoning block whose row renders nothing\n   (signature-only reasoning has no display text). Cancel the one gap each box\n   would otherwise leave. The class lets Chromium test this rule only on\n   reasoning wrappers; a subject without a class, id, attribute or tag is\n   tested on every element whose style is recalculated, which slows streaming\n   into a long history. */\n.uic_c37a53db_body > [data-turn-process-inline][hidden],\n.uic_c37a53db_body > .uic_c37a53db_reasoning:empty {\n  margin-bottom: calc(-1 * var(--dsh-assistant-block-gap));\n}\n\n/* Interrupted-turn terminal marker: quiet inline tag, no animation. Fixed\n   size like the small/code token variants — 11px is dense secondary text\n   that would fall to an illegible 9px at the 12px floor. */\n.uic_c37a53db_stopped {\n  align-self: flex-start;\n  padding: 0 6px;\n  border-radius: var(--dsw-radius-sm);\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 18px;\n}\n\n/* Finalized footer offset (figma 43:32997); chrome lives in MessageIconActions. */\n.uic_c37a53db_actions {\n  margin-top: 16px;\n  /* Optical align with the 28px action hit targets. */\n  margin-left: -6px;\n}\n"},"ui-chat/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root {\n  display: flex;\n  flex-direction: column;\n}\n\n.uic_af2e82a8_leading {\n  flex-shrink: 0;\n}\n\n.uic_af2e82a8_title {\n  font-weight: 400;\n}\n\n.uic_af2e82a8_separator {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_af2e82a8_summary {\n  min-width: 0;\n  overflow: hidden;\n  flex: 1 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_af2e82a8_summary[data-error],\n.uic_af2e82a8_body[data-error] {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.uic_af2e82a8_body {\n  max-height: 260px;\n  margin: 4px 0 4px 4px;\n  padding: 12px 16px;\n  overflow: auto;\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-alias-markdown-code-block);\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-markdown-code-block-small);\n  white-space: pre-wrap;\n}\n"},"ui-chat/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root {\n  display: flex;\n  flex-direction: column;\n}\n\n.uic_68a9ac30_root:not([data-expanded]) {\n  contain: size layout;\n  height: calc(24px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_68a9ac30_row {\n  overflow: hidden;\n}\n\n/* The uncapped body scrolls with the conversation; keep its collapse toggle\n   reachable. Compact Markdown code banners stay in flow below this header. */\n.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header] {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  background: var(--dsw-alias-bg-base);\n}\n\n.uic_68a9ac30_leading {\n  flex-shrink: 0;\n}\n\n.uic_68a9ac30_title {\n  font-weight: 400;\n}\n\n.uic_68a9ac30_separator {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n/* Think text reads the secondary tier — one step under the body size\n   (setting −1 at ≤14, setting −2 above), shared with every flow-row title\n   and summary. */\n.uic_68a9ac30_summary {\n  min-width: 0;\n  overflow: hidden;\n  flex: 1 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n  white-space: nowrap;\n}\n\n.uic_68a9ac30_summaryText {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_68a9ac30_summary[data-streaming] {\n  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);\n}\n\n.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText {\n  overflow: visible;\n  text-overflow: clip;\n}\n\n.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,\n.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary {\n  display: none;\n}\n\n.uic_68a9ac30_thinkBody {\n  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */\n  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));\n  min-width: 0;\n}\n"}}})});
+;return module.exports},meta:()=>({stylesheets:{"ui-chat/client/chat/MessageItem.module.css":{text:context=>"/* User messages align their bubble and action row to the right. */\n\n.uic_76b56425_userRow {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 6px;\n}\n\n.uic_76b56425_userStack {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 8px;\n  min-width: 0;\n  /* The figma 525px cap held as a share of the width axis (525/748 ≈ 0.702):\n     resolves to the original 525px on the default column and widens with a\n     dragged or adaptive column. The 748px fallback covers mounts outside the\n     conversation column, where the axis variable is absent. */\n  max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%);\n}\n.uic_76b56425_referenceSummary {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n.uic_76b56425_contextRow {\n  padding: 2px 0;\n}\n\n/* Inherited-history divider: a hairline split by a centered caption. The\n   bottom padding approaches the inter-turn space above it, so the divider\n   does not read as the next message's header. */\n.uic_76b56425_inheritedHistoryRow {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 2px 0 20px;\n}\n\n.uic_76b56425_inheritedHistoryLine {\n  flex: 1 1 0;\n  min-width: 16px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n/* Glyph and label share one caption and its tertiary ink. The 6px gap matches\n   a flow row's glyph-to-label gap; without the flow row's 16px leading box the\n   label starts 20px in rather than 22px. */\n.uic_76b56425_inheritedHistoryCaption {\n  flex: 0 1 auto;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n/* The 14px flow-row glyph edge shared with DisclosureRow's leading icon: the\n   CSS edge overrides the svg's own width/height so the glyph follows the font\n   delta. */\n.uic_76b56425_inheritedHistoryIcon {\n  flex: none;\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_inheritedHistoryLabel {\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* Compaction marker: one 24px row with a context icon at rest and a\n   hover/focus chevron for opening the checkpoint in the right Sidebar. */\n.uic_76b56425_compactionRow {\n  padding: 2px 0;\n}\n\n.uic_76b56425_compactionButton {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  height: calc(24px + var(--dsh-content-font-delta, 0px));\n  min-width: 0;\n  padding: 0;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  transition: color 100ms ease;\n  font: inherit;\n  text-align: left;\n}\n\n.uic_76b56425_compactionButton:not(:disabled) {\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:hover {\n    color: var(--dsw-alias-label-secondary);\n  }\n\n  .uic_76b56425_compactionButton:not(:disabled):hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.uic_76b56425_compactionLeading {\n  flex: none;\n  display: inline-grid;\n  place-items: center;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n  margin-right: 6px;\n  color: inherit;\n}\n\n/* Same glyph-scaling rule as DisclosureRow's leading: the CSS edge overrides\n   the svg attributes so the 14px glyphs follow the font-size delta. */\n.uic_76b56425_compactionLeading svg {\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_compactionContextIcon,\n.uic_76b56425_compactionOpenIcon {\n  display: inline-flex;\n  grid-area: 1 / 1;\n  align-items: center;\n  justify-content: center;\n}\n\n.uic_76b56425_compactionOpenIcon {\n  opacity: 0;\n}\n\n.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon {\n  opacity: 0;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon {\n    opacity: 0;\n  }\n}\n\n.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon {\n  opacity: 1;\n}\n\n@media (hover: hover) {\n  .uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon {\n    opacity: 1;\n  }\n}\n\n.uic_76b56425_compactionTitle {\n  flex: none;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n}\n\n.uic_76b56425_compactionSep {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_76b56425_compactionSummary {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: inherit;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_76b56425_compactionButton {\n    transition: none;\n  }\n}\n\n/* The retry row matches its neighbours: step rows (secondary size) when the\n   Turn shows its step runs flat, and group headers (body size) when it shows\n   them grouped. It keeps the 24px line, but its status wraps in a narrow column\n   instead of clipping: the row grows from its single-line height and the glyph\n   stays on the first line. */\n[data-disclosure-row].uic_76b56425_retryRow {\n  height: auto;\n  min-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  align-items: flex-start;\n}\n\n[data-disclosure-row] .uic_76b56425_retryLeading {\n  margin-top: 4px;\n}\n\n[data-disclosure-row] .uic_76b56425_retryTitle {\n  flex: 0 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  min-width: 0;\n  white-space: normal;\n  overflow-wrap: anywhere;\n}\n\n/* Title (attempt/maximum) · countdown, with the tool-row separator dot and summary type. */\n.uic_76b56425_retrySeparator {\n  flex: none;\n  align-self: center;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_76b56425_retryProgress {\n  min-width: 0;\n  overflow-wrap: anywhere;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,\n.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress {\n  font-size: var(--dsh-content-font-size, 14px);\n}\n\n/* Retry delay and failure under the expanded retry row, aligned with its title text. */\n.uic_76b56425_retryDetails {\n  display: grid;\n  gap: 2px;\n  margin-top: 2px;\n  padding-left: calc(22px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-tertiary);\n  overflow-wrap: anywhere;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_76b56425_retryDetailLabel {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_76b56425_turnErrorRow {\n  display: grid;\n  grid-template-columns: 10px minmax(0, 1fr) auto;\n  gap: 8px;\n  align-items: start;\n  padding: 2px 0;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_76b56425_turnErrorDot {\n  margin-top: 5px;\n}\n\n.uic_76b56425_turnErrorCopy {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.uic_76b56425_turnErrorTitle {\n  margin-right: 6px;\n  color: var(--dsw-alias-state-error-primary);\n  font-weight: 600;\n}\n\n.uic_76b56425_turnErrorMessage {\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_76b56425_turnErrorCode {\n  color: var(--dsw-alias-label-tertiary);\n  font: var(--dsw-font-markdown-code-block-small);\n}\n\n.uic_76b56425_maxTokensTitle {\n  margin-right: 6px;\n  color: var(--dsw-alias-state-warn-primary);\n  font-weight: 600;\n}\n\n.uic_76b56425_attachmentRow {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  max-width: 100%;\n  gap: 8px;\n}\n\n.uic_76b56425_fileCard {\n  display: inline-flex;\n  flex: 0 0 240px;\n  align-items: center;\n  gap: 10px;\n  width: 240px;\n  min-height: 64px;\n  padding: 8px 12px;\n  border: 0.5px solid var(--dsw-alias-border-l2);\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-specific-input-major, transparent);\n  box-sizing: border-box;\n}\n\n.uic_76b56425_fileIcon {\n  flex: none;\n  width: 28px;\n  height: 28px;\n}\n\n.uic_76b56425_fileContent {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.uic_76b56425_fileName {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--dsw-alias-label-primary);\n  font-size: 14px;\n  font-weight: 500;\n  line-height: 22px;\n}\n\n.uic_76b56425_fileMeta {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 12px;\n  line-height: 15px;\n}\n"},"ui-chat/client/chat/stat-dialog.module.css":{text:context=>"/* Shared surface for TurnUsagePanel and the session statistics pills.\n   CSS anchors place the portaled panel above its trigger, with a 12px window inset. */\n.uic_ab51daef_panel {\n  position: fixed;\n  z-index: 1100;\n  box-sizing: border-box;\n  /* Size to the widest row so provider/model stays on one line, within a cap.\n     Both bounds yield to a viewport narrower than themselves (12px margins),\n     so a fixed floor cannot push the panel past the placement clamp. */\n  width: max-content;\n  min-width: min(300px, calc(100vw - 24px));\n  max-width: min(440px, calc(100vw - 24px));\n  padding: 16px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-specific-menu);\n  backdrop-filter: var(--dsw-menu-backdrop-filter);\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);\n  box-shadow: var(--dsw-elevation-prominent);\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-secondary);\n  cursor: default;\n  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));\n  overflow-x: hidden;\n  overflow-y: auto;\n  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);\n  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);\n  position-area: none;\n  /* Anchor insets stay linear because scroll compensation runs after layout;\n     a clamp would drift from a sticky trigger while the transcript grows. */\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: calc(anchor(top) + 8px);\n  left: anchor(left);\n  right: 12px;\n  position-try-fallbacks: --dsh-stat-window, --dsh-stat-opposite, --dsh-stat-wide-opposite, --dsh-stat-tall, --dsh-stat-viewport;\n  align-self: end;\n  justify-self: start;\n  height: fit-content;\n  min-height: 0;\n  margin: 0;\n}\n\n/* Dialog heading row: the section name left, the section's headline value\n   right, both at the primary weight. */\n.uic_ab51daef_title {\n  display: flex;\n  justify-content: space-between;\n  gap: 16px;\n  margin-bottom: 8px;\n  color: var(--dsw-alias-label-primary);\n  font-weight: 500;\n}\n\n/* Rule under each section heading, above its rows. */\n.uic_ab51daef_titleRule {\n  margin-bottom: 10px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_ab51daef_titleValue {\n  font-variant-numeric: tabular-nums;\n}\n\n/* Section-heading glyph seated left of the section name. */\n.uic_ab51daef_titleLabel {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.uic_ab51daef_titleLabel svg {\n  width: 14px;\n  height: 14px;\n  flex: none;\n}\n\n.uic_ab51daef_details {\n  display: grid;\n  grid-template-columns: minmax(76px, auto) minmax(0, 1fr);\n  gap: 6px 16px;\n  margin: 0;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.uic_ab51daef_details dt,\n.uic_ab51daef_details dd {\n  min-width: 0;\n  margin: 0;\n}\n\n.uic_ab51daef_details dd {\n  color: var(--dsw-alias-label-secondary);\n  font-variant-numeric: tabular-nums;\n  text-align: right;\n}\n\n.uic_ab51daef_details .uic_ab51daef_route {\n  overflow-wrap: anywhere;\n}\n\n.uic_ab51daef_reasoning {\n  color: var(--dsw-alias-label-tertiary);\n  white-space: nowrap;\n}\n\n@position-try --dsh-stat-window {\n  position-area: none;\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: calc(anchor(top) + 8px);\n  left: 12px;\n  right: 12px;\n  margin: 0;\n  align-self: safe end;\n  justify-self: safe end;\n}\n\n@position-try --dsh-stat-opposite {\n  top: calc(anchor(bottom) + 8px);\n  bottom: 12px;\n  align-self: start;\n}\n\n@position-try --dsh-stat-wide-opposite {\n  top: calc(anchor(bottom) + 8px);\n  bottom: 12px;\n  left: 12px;\n  right: 12px;\n  align-self: start;\n  justify-self: safe end;\n}\n\n@position-try --dsh-stat-tall {\n  position-area: none;\n  top: max(12px, var(--dsh-frame-overlay-top, 12px));\n  bottom: 12px;\n  left: anchor(left);\n  right: 12px;\n  margin: 0;\n  align-self: safe start;\n  justify-self: start;\n}\n\n@position-try --dsh-stat-viewport {\n  position-area: none;\n  inset: max(12px, var(--dsh-frame-overlay-top, 12px)) 12px 12px;\n  margin: 0;\n  align-self: safe start;\n  justify-self: safe end;\n}\n"},"ui-chat/client/chat/StatsPills.module.css":{text:context=>"/* Composer statistics use compact controls; their click-open panels share\n   stat-dialog.module.css. */\n\n/* Entry root and dialog anchor: shrink-wraps its pill so the panel clamp\n   measures the pill. */\n.uic_420d59bc_anchor {\n  display: inline-flex;\n  min-width: 0;\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_420d59bc_pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  box-sizing: border-box;\n  max-width: 100%;\n  padding: 1px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-variant-numeric: tabular-nums;\n  line-height: inherit;\n  white-space: nowrap;\n}\n\n.uic_420d59bc_pill svg {\n  width: 14px;\n  height: 14px;\n  flex: none;\n}\n\n/* Only the button form (a pill with dialog rows to open) invites interaction;\n   the static span form keeps the resting tertiary reading. */\nbutton.pill {\n  cursor: pointer;\n}\n\nbutton.pill[aria-expanded='true'] {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-secondary);\n}\n\n@media (hover: hover) {\n  button.pill:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n.uic_420d59bc_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_420d59bc_sep {\n  color: var(--dsw-alias-separator-primary);\n  margin: 0 6px;\n}\n"},"ui-chat/client/settings/PreferenceRow.module.css":{text:context=>"/* Chat preference row: label plus selector pill. */\n\n.uic_4f514a19_row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 16px 0;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_4f514a19_rowText {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-right: 48px;\n}\n\n/* Narrow settings panel: the 48px gutter separates the label from its control\n   across a wide row and only squeezes the label here. */\n@media (max-width: 767px) {\n  html:not([data-windows-titlebar]):not([data-platform='darwin']) .uic_4f514a19_rowText {\n    padding-right: 16px;\n  }\n}\n\n.uic_4f514a19_title {\n  font-size: 14px;\n  font-weight: 400;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n}\n\n.uic_4f514a19_desc {\n  font-size: 12px;\n  font-weight: 400;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n.uic_4f514a19_selector {\n  display: inline-flex;\n  align-items: center;\n  gap: 12px;\n  height: 36px;\n  padding: 0 14px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-bg-module-platform);\n  font: inherit;\n  font-size: 14px;\n  line-height: 22px;\n  color: var(--dsw-alias-label-primary);\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .uic_4f514a19_selector:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n  }\n}\n\n.uic_4f514a19_chevron {\n  flex: none;\n}\n"},"ui-chat/client/chat/ContextInjectionRow.module.css":{text:context=>"/* Figma 10:2482: 24px Tool calls header, 4px gap, 141px code block cap.\n   SystemPromptRow reuses this sheet so both disclosures share one body. */\n\n.uic_a7810207_root {\n  min-width: 0;\n}\n\n.uic_a7810207_root[data-open] {\n  padding-bottom: 4px;\n}\n\n.uic_a7810207_chevron {\n  color: var(--dsw-alias-label-secondary);\n}\n\n/* Separator and producer name beside the role title: ToolRow's summary geometry,\n   so the two disclosure rows keep one 24px rhythm and one separator shape. */\n.uic_a7810207_sep {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_a7810207_source {\n  flex: none;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* A notice's one-line account: the reason it rarely needs expanding. */\n.uic_a7810207_summary {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_a7810207_body {\n  box-sizing: border-box;\n  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */\n  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));\n  max-height: 141px;\n  margin: 4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));\n  overflow: auto;\n  padding: 10px 16px 12px 12px;\n  border: none;\n  border-radius: var(--dsw-radius-md);\n  background: var(--dsw-alias-markdown-code-block);\n  color: var(--dsw-alias-label-tertiary);\n  /* Figma 10:2482 code text: the form bodies inherit it from the scrollport. */\n  font: 400 11px/16px var(--ds-font-family-code);\n}\n\n.uic_a7810207_toolChanges {\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.uic_76ab278d_actions {\n  /* With tail content, this adds to the root gap; without it, the Chat flow's\n     preceding-item offset supplies the other 16px. */\n  margin-top: 4px;\n  margin-left: -6px;\n}\n"},"ui-chat/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root {\n  box-sizing: border-box;\n  display: flex;\n  align-items: center;\n  width: 100%;\n  min-width: 0;\n  height: calc(33px + var(--dsh-content-font-delta, 0px));\n  padding: 0 0 8px;\n  border: none;\n  border-bottom: 0.5px solid var(--dsw-alias-border-l2);\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-size: var(--dsh-content-font-size, 14px);\n  cursor: pointer;\n  text-align: left;\n  transition: color 100ms ease;\n}\n\n.uic_2dda1d43_root:disabled {\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .uic_2dda1d43_root:hover:not(:disabled) {\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n.uic_2dda1d43_chevron {\n  flex: none;\n  width: 14px;\n  height: 14px;\n  margin-left: 4px;\n  color: inherit;\n  transition: transform 100ms ease;\n}\n\n.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron {\n  transform: rotate(180deg);\n}\n\n.uic_2dda1d43_label {\n  min-width: 0;\n  overflow: hidden;\n  font-size: inherit;\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_2dda1d43_durationNumber {\n  font-family: var(--ds-font-family-code);\n  font-variant-numeric: tabular-nums;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_2dda1d43_root,\n  .uic_2dda1d43_chevron {\n    transition: none;\n  }\n}\n"},"ui-chat/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member {\n  box-sizing: border-box;\n  padding-left: 16px;\n  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));\n  margin-left: 4px;\n}\n\n.uic_0edb307f_entry,\n.uic_0edb307f_process {\n  --resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));\n  --resident-ink: var(--dsw-alias-label-primary, inherit);\n  --resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));\n  --resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));\n  --resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));\n  --resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));\n  --resident-step: var(--dsh-claude-duration-step, 160ms);\n  --resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));\n  font: inherit;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: 20px;\n  text-align: left;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_entry {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: auto;\n  min-width: 0;\n  margin: 0 -8px;\n  padding: 4px 8px;\n  border: 0;\n  border-radius: 7px;\n  background: none;\n  cursor: pointer;\n  transition:\n    background-color var(--resident-step) var(--resident-ease),\n    color var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_entry:disabled {\n  cursor: default;\n}\n\n.uic_0edb307f_entry:hover:not(:disabled),\n.uic_0edb307f_process:hover:not(:disabled) {\n  background: var(--resident-chip);\n  color: var(--resident-ink);\n}\n\n.uic_0edb307f_entry:focus-visible,\n.uic_0edb307f_process:focus-visible {\n  outline: 2px solid var(--resident-accent);\n  outline-offset: 1px;\n}\n\n.uic_0edb307f_chevron {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  width: 14px;\n  height: 14px;\n  color: inherit;\n  opacity: 0.72;\n  transition:\n    transform var(--resident-step) var(--resident-ease),\n    opacity var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_entry:hover .uic_0edb307f_chevron,\n.uic_0edb307f_process:hover .uic_0edb307f_chevron {\n  opacity: 1;\n}\n\n.uic_0edb307f_entry[data-resident-entry-open=\"true\"] .uic_0edb307f_chevron,\n.uic_0edb307f_process[data-resident-process-open=\"true\"] .uic_0edb307f_chevron {\n  transform: rotate(180deg);\n}\n\n.uic_0edb307f_source {\n  flex: none;\n  font-weight: 500;\n  color: var(--resident-ink);\n}\n\n.uic_0edb307f_summary,\n.uic_0edb307f_preview {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--resident-faint);\n}\n\n.uic_0edb307f_preview {\n  flex: 1 1 auto;\n}\n\n.uic_0edb307f_time,\n.uic_0edb307f_status {\n  flex: none;\n  color: var(--resident-faint);\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  font-variant-numeric: tabular-nums;\n}\n\n.uic_0edb307f_status[data-status=\"running\"] {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_status[data-status=\"running\"]::before {\n  content: \"\";\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  background: currentColor;\n  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;\n}\n\n.uic_0edb307f_status[data-status=\"interrupted\"] {\n  color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit));\n}\n\n.uic_0edb307f_process {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: auto;\n  min-width: 0;\n  margin: 0 -8px;\n  padding: 6px 8px;\n  border: 0;\n  border-bottom: 0.5px solid var(--resident-rule);\n  border-radius: 7px 7px 0 0;\n  background: none;\n  color: var(--resident-faint);\n  cursor: pointer;\n  transition:\n    background-color var(--resident-step) var(--resident-ease),\n    color var(--resident-step) var(--resident-ease);\n}\n\n.uic_0edb307f_process:disabled {\n  cursor: default;\n}\n\n.uic_0edb307f_processLabel {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n  color: var(--resident-mute);\n}\n\n.uic_0edb307f_count {\n  flex: none;\n  color: var(--resident-faint);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n}\n\n@keyframes resident-breathe {\n  0%,\n  100% {\n    opacity: 0.32;\n    transform: scale(0.84);\n  }\n\n  50% {\n    opacity: 0.88;\n    transform: scale(1);\n  }\n}\n\n@media (max-width: 767px) {\n  .uic_0edb307f_member {\n    padding-left: 10px;\n    margin-left: 2px;\n  }\n\n  .uic_0edb307f_preview {\n    display: none;\n  }\n}\n\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_chevron,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_entry,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_process,\nbody[data-dsh-claude-motion=\"reduced\"] .uic_0edb307f_status[data-status=\"running\"]::before {\n  transition: none !important;\n  animation: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_0edb307f_chevron,\n  .uic_0edb307f_entry,\n  .uic_0edb307f_process,\n  .uic_0edb307f_status[data-status=\"running\"]::before {\n    transition: none !important;\n    animation: none !important;\n  }\n}\n\n\n.uic_0edb307f_degraded {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding: 8px 10px;\n  margin: 4px 0;\n  border-left: 2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));\n  border-radius: var(--dsw-radius-sm, 4px);\n  background: var(--dsw-alias-bg-layer-2, transparent);\n  color: var(--dsw-alias-label-primary, inherit);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n}\n\n.uic_0edb307f_degradedTitle {\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary, inherit);\n}\n\n.uic_0edb307f_degradedBody {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.uic_0edb307f_degradedText {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  color: var(--dsw-alias-label-secondary, inherit);\n}\n"},"ui-chat/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  flex: 1 1 auto;\n  /* Floating controls query this frame outside the clipped transcript. */\n  container-type: inline-size;\n}\n\n.uic_fc09df10_root {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  flex: 1 1 auto;\n\n  overflow-x: visible;\n  overflow-y: clip;\n  /* The transcript reads none of the live lengths the Conversation publishes\n     for floating chrome: the composer and viewport heights and the end\n     inset. The turn rail, the aside layer and the back-to-bottom control are\n     siblings of this box and are handled where they are styled. Resetting\n     them here keeps a measurement or a docking request from restyling the\n     transcript. */\n  --dsh-composer-height: initial;\n  --dsh-conversation-viewport-height: initial;\n  --dsh-chat-end-inset: initial;\n}\n\n.uic_fc09df10_scroll {\n  flex: 1 1 auto;\n  min-height: 0;\n  /* Never expose horizontal scrollable overflow: the absolutely positioned\n     text-interaction surface adds it transiently, and the changing scroll range\n     makes the transcript jitter while the tail is pinned. */\n  overflow-x: clip;\n  overflow-y: auto;\n  /* Sides = composer clearance + 16px: on narrow viewports the transcript\n     stays exactly 32px narrower than the input card (the shared width rule). */\n  padding: 16px calc(var(--dsh-composer-side-clearance) + 16px);\n}\n\n.uic_fc09df10_scroll {\n  overscroll-behavior-y: none;\n}\n\n/* The transcript receives focus when the turn rail hides, but is not a control. */\n.uic_fc09df10_scroll:focus {\n  outline: none;\n}\n\n.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll {\n  overflow-anchor: none;\n}\n\n/* Inside a Conversation scrollport the root asks that scrollport for the same\n   two behaviors with ui-conversation's data-conversation-overscroll and\n   data-conversation-scroll-anchor marks, and the transcript grows with it. */\n.uic_fc09df10_frame:is([data-conversation-scroll] *),\n.uic_fc09df10_root:is([data-conversation-scroll] *) {\n  flex: 0 0 auto;\n  min-height: auto;\n  height: auto;\n}\n\n.uic_fc09df10_scroll:is([data-conversation-scroll] *) {\n  /* A host scrollport still owns vertical overflow; horizontal overflow is\n     clipped for the same reason as the self-scrolled case above. */\n  overflow-x: clip;\n  overflow-y: visible;\n  flex: 0 0 auto;\n  min-height: auto;\n}\n\n/* Message column: shared chat width (ConversationRoot --dsh-chat-content-width),\n   centered on the same axis as the input box (which caps at chat + 16px); the\n   scroller itself stays full-bleed. */\n.uic_fc09df10_column {\n  position: relative;\n  max-width: var(--dsh-chat-content-width);\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n}\n\n/* The spacing a flow row takes above itself. Every rule that sets it and the\n   margin-top that reads it apply to the same row, so it is registered without\n   inheritance: when a neighbour's state changes the gap, only that row is\n   restyled, never its subtree. */\n@property --dsh-chat-flow-gap {\n  syntax: '<length>';\n  inherits: false;\n  initial-value: 4px;\n}\n\n/* The flow slot's display:contents anchor preserves layout but not selector ancestry.\n   `hidden=\"until-found\"` retains a searchable zero-height box; hidden and empty\n   Seats do not contribute spacing. The older-history control precedes the anchor;\n   an ancestor :has() here also invalidates the history on unrelated descendant edits. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)))\n  ~ :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))),\n.uic_fc09df10_column > .uic_fc09df10_older + [data-slot=\"conversation.chat.flow\"]\n  > :not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))) {\n  margin-top: var(--dsh-chat-flow-gap, 4px);\n}\n\n/* Process rows sit 4px apart; an Assistant response is separated from its\n   neighbours by 12px. */\n.uic_fc09df10_flowItem[data-chat-group-part=\"response\"] {\n  --dsh-chat-flow-gap: 12px;\n}\n\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-group-part=\"response\"]:not([hidden]):not(:empty)\n  + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])) {\n  --dsh-chat-flow-gap: 12px;\n}\n\n/* A message bubble below a process row takes the 12px response gap. The\n   listed process rows always render content, so none of them is an empty\n   Seat. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-group-key], .uic_fc09df10_flowItem:is([data-chat-flow-kind=\"compaction\"], [data-chat-flow-kind=\"manual-compaction\"], [data-chat-flow-kind=\"command\"], [data-chat-flow-kind=\"context\"], [data-chat-flow-kind=\"model-retry\"], [data-chat-flow-kind=\"turn-error\"], [data-chat-flow-kind=\"turn-max-tokens\"])):not([hidden])\n  + .uic_fc09df10_flowItem[data-chat-flow-kind=\"user\"] {\n  --dsh-chat-flow-gap: 12px;\n}\n\n/* Below a message's actions row, whose 28px height separates the two, the\n   next question reply or response takes the 4px process gap. These rules\n   override the 12px set above and by the response rule; in a folded Turn a\n   hidden process group sits between the two rows. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-flow-kind=\"user\"], [data-chat-flow-kind=\"steering\"], [data-chat-flow-kind=\"question-reply\"]) + .uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :is([data-chat-flow-kind=\"user\"], [data-chat-flow-kind=\"steering\"], [data-chat-flow-kind=\"question-reply\"]) + [hidden] + .uic_fc09df10_flowItem[data-chat-flow-kind=\"question-reply\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"question-reply\"] + .uic_fc09df10_flowItem[data-chat-group-part=\"response\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"question-reply\"] + [hidden] + .uic_fc09df10_flowItem[data-chat-group-part=\"response\"] {\n  --dsh-chat-flow-gap: 4px;\n}\n\n/* Settled-flow identity boundary. It is neutral until it becomes the natural\n   measurement/mount unit for a virtualizer without changing the column gap. */\n.uic_fc09df10_flowItem {\n  min-width: 0;\n}\n\n/* Bottom room: sized by the viewport owner while rows above the reader close,\n   given back only as later content grows into it. */\n.uic_fc09df10_turnSpacer {\n  height: 0;\n}\n\n/* While a Turn folds, spacing changes share the closing rows' timing. */\n.uic_fc09df10_column[data-chat-motion] > :not([data-chat-motion]),\n.uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n  transition: margin-top 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n.uic_fc09df10_column[data-input-fold] > :not([data-chat-motion]),\n.uic_fc09df10_column[data-input-fold] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n  transition: none;\n}\n\n/* A Turn's duration control renders empty until the Turn closes; its gap appears with it in the same\n   frame, so the layout below changes once instead of sliding after the control's own height. */\n.uic_fc09df10_column[data-chat-motion] > [data-chat-flow-kind=\"turn-process\"],\n.uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > [data-chat-flow-kind=\"turn-process\"] {\n  transition: none;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_fc09df10_column[data-chat-motion] > :not([data-chat-motion]),\n  .uic_fc09df10_column[data-chat-motion] > [data-slot=\"conversation.chat.flow\"] > :not([data-chat-motion]) {\n    transition: none;\n  }\n}\n\n/* The Turn header has 16px clearance from its input and following content. A\n   running Turn's control renders empty until the Turn closes; an echo after it\n   is still an opening input of that Turn, so it keeps the input gap. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"turn-process\"],\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"turn-process\"]:not(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)) + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])),\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > [data-chat-flow-kind=\"turn-process\"] + :not([hidden]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo], [data-pending-steering]):not(:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch])) {\n  --dsh-chat-flow-gap: 16px;\n}\n\n/* Tail slot: the running status and a completed Turn's actions row both take\n   a 16px offset plus a 28px row. The steering renderer marks the first\n   steering row of each claim that Chat orders after the Turn's process\n   control; that row keeps the slot above it, the way a completed Turn's\n   actions row precedes the next user message, while rows claimed together\n   stay 4px apart and opening inputs keep ordinary spacing. The first waiting\n   echo sits directly below the running status, so admission swaps the two\n   without moving any bubble. Neighbour gap rules exclude the batch start so\n   this slot always applies. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > .uic_fc09df10_flowItem:has(> [data-slot=\"conversation.chat.node\"] > [data-chat-steering-batch=\"start\"]) {\n  --dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fc09df10_running + [data-pending-steering] {\n  --dsh-chat-flow-gap: 0px;\n}\n\n/* A completed Turn's actions row owns the tail slot; the status can trail it\n   for one frame before the Session stops running, or between queued Turns. */\n.uic_fc09df10_flowItem[data-chat-flow-kind=\"turn-tail\"] + .uic_fc09df10_running {\n  display: none;\n}\n\n/* Steering rows keep their full layout from insertion. Only the status moves:\n   it enters its new slot below them from one slot higher, independent of how\n   many admitted rows it passes or how tall they are. The start therefore sits\n   below the status's previous position by the admitted rows' height; the\n   fade-in covers that difference, so this entrance approximates the move. */\n@media (prefers-reduced-motion: no-preference) {\n  :where(.uic_fc09df10_column > [data-slot=\"conversation.chat.flow\"] > .uic_fc09df10_flowItem[data-chat-flow-kind=\"steering\"]) + .uic_fc09df10_running {\n    animation: running-enters-slot 140ms cubic-bezier(0.2, 0.8, 0.2, 1);\n  }\n\n  /* An input fold runs the entrance at zero duration. The switch only changes\n     the duration of an entrance its structural change already created, as if\n     the entrance had it from its start: lifting the switch never replays an\n     entrance older than its duration, and setting it completes a running one.\n     The structural rule is wrapped in :where() so this rule outranks it. */\n  .uic_fc09df10_column[data-input-fold] .uic_fc09df10_running {\n    animation-duration: 0s;\n  }\n}\n\n@keyframes running-enters-slot {\n  from {\n    opacity: 0;\n    translate: 0 calc(-44px - var(--dsh-content-font-delta, 0px));\n  }\n  40% {\n    opacity: 1;\n  }\n}\n\n/* Empty Seats, including retained empty slot anchors, preserve Turn lookup\n   without contributing height or the sibling gap. */\n.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)) {\n  height: 0;\n}\n\n.uic_fc09df10_callRow {\n  border-radius: var(--dsw-radius-sm);\n}\n\n/* Selection still sets data-selected for details linkage; no outline —\n   tool rows match Think chrome (no selected ring). */\n\n.uic_fc09df10_hint {\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_fc09df10_running {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  --dsh-chat-flow-gap: 12px;\n  --dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);\n  color: var(--dsw-alias-label-deep-diving);\n  font-size: calc(var(--dsh-content-font-size, 14px) - 2px);\n  line-height: calc(22px + var(--dsh-content-font-delta, 0px));\n  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* After the Session stops running and before the Turn's actions row arrives, the status keeps its slot\n   unseen so the tail does not shrink for that interval. */\n.uic_fc09df10_running[data-holding] {\n  visibility: hidden;\n  opacity: 0;\n}\n\n/* The last visible row before the status must contain output, not an input.\n   Hidden and empty seats do not separate a user message from the status, and\n   the steering/Inbox echoes after the status are outside the count. */\n:is(.uic_fc09df10_column, [data-slot=\"conversation.chat.flow\"]) > :nth-last-child(2 of :not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty, :has(> [data-slot=\"conversation.chat.node\"]:empty)))):is(\n  .uic_fc09df10_flowItem:not([data-chat-flow-kind=\"user\"]):not([data-chat-flow-kind=\"steering\"]):not([data-chat-flow-kind=\"turn-trigger\"]),\n  [data-chat-group-key]\n) ~ .uic_fc09df10_running > .uic_fc09df10_runningDivider {\n  opacity: 1;\n}\n\n/* Drawn inside the 16px offset above the status row, so showing or hiding it\n   never changes the tail slot's height. */\n.uic_fc09df10_runningDivider {\n  position: absolute;\n  top: -4px;\n  left: 0;\n  right: 0;\n  height: 0.5px;\n  background: color-mix(in srgb, var(--dsw-alias-border-l1) 75%, var(--dsw-alias-border-l2));\n  opacity: 0;\n  pointer-events: none;\n}\n\n@media (prefers-reduced-motion: no-preference) {\n  .uic_fc09df10_runningDivider {\n    transition: opacity 160ms ease;\n  }\n}\n\n/* Same offset and height as the completed Turn's tail actions row. */\n.uic_fc09df10_runningContent {\n  display: inline-flex;\n  align-items: center;\n  min-width: 0;\n  gap: 6px;\n  margin-top: 4px;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fc09df10_runningText {\n  min-width: 0;\n  font-variant-numeric: tabular-nums;\n}\n\n.uic_fc09df10_runningIcon {\n  position: relative;\n  display: inline-flex;\n  flex: none;\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n  /* The fixed footprint contains the animation's layout and paint. */\n  contain: strict;\n  overflow: hidden;\n}\n\n.uic_fc09df10_runningWhaleAnimated {\n  display: none;\n  position: absolute;\n  inset: 0;\n}\n\n.uic_fc09df10_runningWhaleStill {\n  display: initial;\n}\n\n@supports (mask-mode: alpha) and (mask-image: url('')) {\n  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {\n    .uic_fc09df10_runningWhaleAnimated {\n      display: block;\n      background: currentColor;\n      mask: url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;\n      mask-mode: alpha;\n      /* Keep animated-mask repaints on an icon-sized composited layer. */\n      will-change: transform;\n    }\n\n    .uic_fc09df10_runningWhaleStill {\n      display: none;\n    }\n  }\n}\n\n.uic_fc09df10_openError {\n  color: var(--dsw-alias-state-error-primary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));\n}\n\n.uic_fc09df10_older {\n  overflow-anchor: none;\n  display: flex;\n  justify-content: center;\n}\n\n.uic_fc09df10_older button {\n  display: grid;\n  line-height: 18px;\n  white-space: nowrap;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  padding: 4px 12px;\n  font-size: 12px;\n  color: var(--dsw-alias-label-secondary);\n  background: var(--dsw-alias-interactive-bg-hover-solid);\n  cursor: pointer;\n}\n\n.uic_fc09df10_older button > span {\n  grid-area: 1 / 1;\n}\n\n.uic_fc09df10_historyHidden {\n  visibility: hidden;\n}\n\n.uic_fc09df10_older button:disabled {\n  cursor: default;\n  opacity: 0.6;\n}\n\n/* Floating controls sit outside the clipped transcript. A standalone Chat\n   anchors them to its frame; the shared host supplies the sticky scrollport. */\n/* The aside layer: zero height at the frame's top, sticky in a shared\n   scrollport so its occupant stays put while the transcript scrolls and\n   inherits the scrollport's --dsh-composer-height and\n   --dsh-conversation-viewport-height. Above the turn rail (7) and the\n   back-to-bottom control (8). It publishes the end gutter, the inline space\n   between the transcript column and the frame's end edge, for the\n   occupant's inline sizes: the percentage resolves against the layer in an\n   element whose containing block is the layer, as it does in the\n   back-to-bottom control's padding below. The Conversation body's end\n   reserve narrows the frame by --dsh-chat-end-inset; the layer reaches back\n   across it to the scrollport's end edge, and the gutter counts it. While\n   the Session panel's entrance or exit plays, the probe inside this layer\n   carries the moving mark and the margin follows it, as the scrollport's\n   padding does, so the layer's end edge stays put while the inset\n   animates. The layer is also the inline-size query container of that probe:\n   its width is the frame's content width plus the end inset its negative\n   margin reaches across. At rest that is the scrollport's clientWidth before\n   DOM rounds it to a whole pixel (its padding box less the vertical\n   scrollbar); while the frame and the margin animate they change by equal and\n   opposite amounts, so it stays that width throughout. The probe reads it as\n   100cqw. */\n.uic_fc09df10_asideSlot {\n  position: absolute;\n  top: 0;\n  right: 0;\n  left: 0;\n  z-index: 9;\n  height: 0;\n  margin-inline-end: calc(-1 * var(--dsh-chat-end-inset, 0px));\n  pointer-events: none;\n  container-type: inline-size;\n  --dsh-chat-aside-gutter: calc(\n    var(--dsh-chat-end-inset, 0px)\n    + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2)\n  );\n}\n\n.uic_fc09df10_asideSlot:has([data-session-panel-moving]) {\n  transition: margin-inline-end 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n.uic_fc09df10_asideSlot:is([data-conversation-scroll] *) {\n  position: sticky;\n}\n\n.uic_fc09df10_toBottomSlot {\n  position: absolute;\n  right: 0;\n  bottom: 16px;\n  left: 0;\n  /* Above transcript sticky chrome (CodeBlock banners 6, the pinned compaction\n     header and turn rail 7) and below the composer seat (9, ui-conversation\n     ConversationRoot), so menus the composer opens upward cover this control.\n     At rest the control sits 16px above the input card. */\n  z-index: 8;\n  height: 0;\n  display: flex;\n  justify-content: flex-end;\n  padding-right: max(\n    calc(var(--dsh-composer-side-clearance) + 16px),\n    calc((100% - var(--dsh-chat-content-width)) / 2)\n  );\n  pointer-events: none;\n}\n\n.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *) {\n  position: sticky;\n  /* Clears the sticky composer stack (docks + input card + stats): the live\n     height rides --dsh-composer-height (ConversationRoot's seat observer) so\n     the control follows a growing textarea; the fallback covers the first\n     paint before the observer fires. */\n  bottom: calc(var(--dsh-composer-height, 152px) + 16px);\n}\n\n.uic_fc09df10_toBottom {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 34px;\n  height: 34px;\n  margin-top: -34px;\n  padding: 0;\n  border: 0;\n  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);\n  border-radius: 100px;\n  corner-shape: round;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-button-floating-fill);\n  box-shadow: var(--dsw-elevation-panel);\n  cursor: pointer;\n  pointer-events: auto;\n}\n\n@media (hover: hover) {\n  .uic_fc09df10_toBottom:hover {\n    background: var(--dsw-alias-button-floating-hover);\n  }\n}\n\n/* Host open-path refusal: same dialog family as the workspace folder error. */\n.uic_fc09df10_modalAction {\n  min-width: 72px;\n}\n\n/* Local surfaces do not contribute flex spacing or selected message text. */\n.uic_fc09df10_column > .uic_fc09df10_textInteraction {\n  position: absolute;\n  /* Remain below the sticky composer while scroll placement catches up. */\n  z-index: 6;\n  visibility: hidden;\n  margin: 0;\n  width: max-content;\n}\n"},"ui-chat/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root {\n  min-width: 0;\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-xl);\n  background: var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));\n  transition: background-color 100ms ease;\n}\n@media (hover: hover) {\n  .uic_78bd8b90_root:hover { background: var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover)); }\n}\n.uic_78bd8b90_header {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  width: 100%;\n  padding: 12px 16px;\n  border: 0;\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  transition: color 100ms ease;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n@media (hover: hover) {\n  .uic_78bd8b90_header:hover { color: var(--dsw-alias-label-secondary); }\n}\n.uic_78bd8b90_icon { display: inline-flex; flex: none; color: inherit; }\n.uic_78bd8b90_continuation {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  padding: 2px 0;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n  overflow-wrap: anywhere;\n}\n.uic_78bd8b90_title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--dsh-content-font-size, 14px); }\n.uic_78bd8b90_time { flex: none; margin-left: auto; color: inherit; font: var(--dsw-font-xxs-12); }\n.uic_78bd8b90_chevron, .uic_78bd8b90_openChevron { flex: none; color: inherit; }\n.uic_78bd8b90_openChevron { transform: rotate(180deg); }\n.uic_78bd8b90_body { padding: 0 16px 12px 40px; }\n.uic_78bd8b90_explanation { margin: 8px 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-font-xxs-12); }\n.uic_78bd8b90_content { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--dsw-font-xxs-12); }\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_78bd8b90_root, .uic_78bd8b90_header { transition: none; }\n}\n"},"ui-chat/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root {\n  min-width: 0;\n}\n\n.uic_fb0a3e15_title {\n  display: flex;\n  max-width: 100%;\n  align-items: center;\n  gap: 6px;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--dsw-alias-label-tertiary);\n  font: inherit;\n  font-size: var(--dsh-content-font-size, 14px);\n  /* One process-row height, so a header fills the slot the running status keeps for it. */\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-align: left;\n  cursor: pointer;\n  transition: color 100ms ease;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover {\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n/* The leading box and its glyph ride the body font-size delta so the icon\n   keeps its optical share of the row at every Settings size. */\n.uic_fb0a3e15_leading {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n}\n\n.uic_fb0a3e15_leading svg {\n  width: calc(14px + var(--dsh-content-font-delta, 0px));\n  height: calc(14px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fb0a3e15_leading svg[width=\"16\"] {\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_fb0a3e15_activityIcon,\n.uic_fb0a3e15_chevron {\n  position: absolute;\n  inset: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: opacity 100ms ease;\n}\n\n.uic_fb0a3e15_activityIcon {\n  opacity: 1;\n}\n\n.uic_fb0a3e15_chevron {\n  opacity: 0;\n}\n\n.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon {\n  opacity: 0;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon {\n    opacity: 0;\n  }\n}\n\n.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron {\n  opacity: 1;\n}\n\n@media (hover: hover) {\n  .uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron {\n    opacity: 1;\n  }\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] .uic_fb0a3e15_activityIcon {\n  opacity: 0;\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] .uic_fb0a3e15_chevron {\n  opacity: 1;\n}\n\n.uic_fb0a3e15_title[aria-expanded=\"true\"] {\n  padding-bottom: 8px;\n}\n\n.uic_fb0a3e15_body {\n  max-height: min(400px, 50vh);\n  overflow-y: auto;\n  overscroll-behavior-y: auto;\n  scrollbar-gutter: stable;\n}\n\n.uic_fb0a3e15_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_fb0a3e15_fadeTop {\n  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);\n}\n\n.uic_fb0a3e15_fadeBottom {\n  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);\n}\n\n.uic_fb0a3e15_fadeTop.fadeBottom {\n  mask-image: linear-gradient(\n    to bottom,\n    transparent 0,\n    #000 24px,\n    #000 calc(100% - 24px),\n    transparent 100%\n  );\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_fb0a3e15_title,\n  .uic_fb0a3e15_activityIcon,\n  .uic_fb0a3e15_chevron {\n    transition: none;\n  }\n}\n\n.uic_fb0a3e15_content {\n  display: flex;\n  flex-direction: column;\n}\n.uic_fb0a3e15_content > * { flex-shrink: 0; }\n/* Members of a group take the process-row gap, the same 4px a flow row takes\n   by default. Rows here sit below the flow row's own registered gap property,\n   which does not inherit, so the gap is stated where it applies. */\n.uic_fb0a3e15_content > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {\n  margin-top: 4px;\n}\n.uic_fb0a3e15_expandedBody {\n  max-height: none;\n  overflow: visible;\n  scrollbar-gutter: auto;\n}\n\n/* Member spacing changes share the closing body's timing. */\n[data-chat-motion] .uic_fb0a3e15_content > [data-chat-flow-key]:not([data-chat-motion]) {\n  transition: margin-top 160ms cubic-bezier(0.4, 0, 0.2, 1);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-chat-motion] .uic_fb0a3e15_content > [data-chat-flow-key]:not([data-chat-motion]) {\n    transition: none;\n  }\n}\n"},"ui-chat/client/chat/MessageIconActions.module.css":{text:context=>"/* Shared message IconActions row (user + assistant). Parent modules own\n   layout offsets via the composed className. Row containers gate visibility\n   by recency through data-actions-reveal. */\n\n.uic_f20d57cf_actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n}\n\n/* The user clock keeps the secondary tier. */\n.uic_f20d57cf_timeStart {\n  padding-right: 12px;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-tertiary);\n  white-space: nowrap;\n}\n\n/* Assistant-tail metadata keeps the smaller information size while sharing\n   the action icons' resting color. */\n.uic_f20d57cf_timeEnd {\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: inherit;\n  white-space: nowrap;\n}\n\n.uic_f20d57cf_endInfo {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  margin-left: 8px;\n  color: var(--dsw-alias-label-tertiary);\n}\n\n/* Earlier user-authored flow rows and opted-in turn tails reveal the complete\n   actions row on hover or focus-within. Opacity keeps layout stable, and\n   devices without hover keep every row visible. */\n@media (hover: hover) {\n  [data-actions-reveal='hover'] .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ) .uic_f20d57cf_actions {\n    opacity: 0;\n    transition: opacity 80ms ease;\n  }\n\n  [data-actions-reveal='hover']:hover .uic_f20d57cf_actions,\n  [data-actions-reveal='hover']:focus-within .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ):hover .uic_f20d57cf_actions,\n  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(\n    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])\n  ):focus-within .uic_f20d57cf_actions {\n    opacity: 1;\n  }\n\n  /* A slot entry marks an action in progress with data-action-ongoing, such as\n     a reply being read aloud. Its row stays revealed so the action can be\n     stopped without hovering the row first. */\n  [data-actions-reveal='hover'] .uic_f20d57cf_actions:has([data-action-ongoing]) {\n    opacity: 1;\n  }\n}\n\n.uic_f20d57cf_action {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: calc(28px + var(--dsh-content-font-delta, 0px));\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n  padding: 6px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  cursor: pointer;\n}\n\n/* Action glyphs follow the content font-size delta. */\n.uic_f20d57cf_action svg {\n  width: calc(15px + var(--dsh-content-font-delta, 0px));\n  height: calc(15px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_f20d57cf_actions[data-clock='end'] .uic_f20d57cf_action svg {\n  flex: none;\n  width: calc(16px + var(--dsh-content-font-delta, 0px));\n  height: calc(16px + var(--dsh-content-font-delta, 0px));\n}\n\n@media (hover: hover) {\n  .uic_f20d57cf_action:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-secondary);\n  }\n}\n\n/* Unavailable stays focusable and hoverable so Tooltip can explain why. */\n.uic_f20d57cf_action[data-unavailable] {\n  cursor: default;\n  opacity: 0.4;\n}\n\n@media (hover: hover) {\n  .uic_f20d57cf_action[data-unavailable]:hover {\n    background: transparent;\n    color: var(--dsw-alias-label-tertiary);\n  }\n}\n\n.uic_f20d57cf_visuallyHidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n}\n"},"ui-chat/client/chat/TurnNavigator.module.css":{text:context=>"/* The rail is a sibling of the clipped transcript, not its descendant. */\n.uic_2b5afd56_slot {\n  /* The rail reads the composer and viewport heights below, never the end\n     inset, so a docking request stops at this layer. */\n  --dsh-chat-end-inset: initial;\n  position: absolute;\n  top: 0;\n  left: 0;\n  /* Above transcript CodeBlock banners (z-index 6). The rail band excludes\n     the composer, so its preview never needs to cross the footer. */\n  z-index: 7;\n  height: 0;\n  /* The Chat frame already excludes the space reserved for the Session panel.\n     Transcript padding alone is too narrow for the rail. */\n  width: max(0px, calc((100% - var(--dsh-chat-content-width, 100%)) / 2));\n  container-type: inline-size;\n  pointer-events: none;\n}\n\n.uic_2b5afd56_slot:is([data-conversation-scroll] *) {\n  position: sticky;\n}\n\n.uic_2b5afd56_frame {\n  /* The band a reader actually sees: the scrollport minus the sticky composer\n     stack covering its floor. ConversationRoot publishes both measurements on\n     the scrollport; the fallbacks carry the first paint before its observer\n     fires. */\n  --turn-rail-band: calc(\n    var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px)\n  );\n  --turn-preview-height: 100px;\n\n  position: absolute;\n  top: calc(var(--turn-rail-band) / 2);\n  /* The start edge: the end gutter belongs to the Session panel. */\n  left: 12px;\n  width: 28px;\n  /* Fixed-pitch marks never compress: a ladder taller than the band scrolls\n     inside this frame instead of pushing marks under the composer or above\n     the scrollport. */\n  max-height: min(\n    max(0px, calc(var(--turn-rail-band) - 64px)),\n    420px\n  );\n  contain: layout;\n  cursor: pointer;\n  pointer-events: auto;\n  transform: translateY(-50%);\n}\n\n/* The frame's inner scroller: no visible scrollbar, no scroll chaining into\n   the transcript, and gradient fades over the ends that can still scroll. */\n.uic_2b5afd56_scroller {\n  /* The marks read none of the lengths the frame measures its band with, so\n     a composer or scrollport height change restyles the frame, not every\n     mark. */\n  --dsh-composer-height: initial;\n  --dsh-conversation-viewport-height: initial;\n  --turn-rail-band: initial;\n  position: relative;\n  max-height: inherit;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: none;\n}\n\n.uic_2b5afd56_scroller::-webkit-scrollbar {\n  display: none;\n}\n\n.uic_2b5afd56_fadeTop {\n  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);\n}\n\n.uic_2b5afd56_fadeBottom {\n  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);\n}\n\n.uic_2b5afd56_fadeTop.fadeBottom {\n  mask-image: linear-gradient(\n    to bottom,\n    transparent 0,\n    #000 24px,\n    #000 calc(100% - 24px),\n    transparent 100%\n  );\n}\n\n.uic_2b5afd56_marks {\n  position: relative;\n}\n\n.uic_2b5afd56_mark {\n  position: absolute;\n  top: 0;\n  right: 0;\n  left: 0;\n  height: 10px;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: pointer;\n}\n\n.uic_2b5afd56_mark::before {\n  position: absolute;\n  top: 50%;\n  left: 0;\n  width: 20px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--dsw-alias-border-l4);\n  content: '';\n  transform: translateY(-50%) scaleX(0.6);\n  transform-origin: left center;\n  transition: transform 140ms ease, background-color 140ms ease;\n}\n\n/* Ordered before hover/active so those states keep their stronger tick. */\n.uic_2b5afd56_markUnloaded::before {\n  transform: translateY(-50%) scaleX(0.4);\n  opacity: 0.6;\n}\n\n.uic_2b5afd56_markPreview::before {\n  transform: translateY(-50%) scaleX(0.9);\n  background: var(--dsw-alias-label-tertiary);\n}\n\n.uic_2b5afd56_markBusy::before {\n  animation: dsh-turn-mark-busy 1s ease-in-out infinite;\n}\n\n.uic_2b5afd56_markActive::before {\n  transform: translateY(-50%) scaleX(1);\n  background: var(--dsw-alias-label-primary);\n}\n\n/* Keyboard focus outranks both resting states: the tick takes the brand color\n   the rest of the rail never uses, and a hairline ring keeps it legible\n   against a busy transcript. */\n.uic_2b5afd56_mark:focus-visible::before {\n  transform: translateY(-50%) scaleX(1);\n  background: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n}\n\n.uic_2b5afd56_mark:focus-visible {\n  outline: none;\n}\n\n.uic_2b5afd56_mark:focus-visible::after {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 20px;\n  border-radius: inherit;\n  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  /* The scroller clips the left edge; keep the marker's ring inside it. */\n  outline-offset: -1px;\n  content: '';\n}\n\n.uic_2b5afd56_preview {\n  position: absolute;\n  top: clamp(\n    0px,\n    calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),\n    calc(100% - var(--turn-preview-height))\n  );\n  left: calc(100% + 10px);\n  box-sizing: border-box;\n  width: 300px;\n  max-height: var(--turn-preview-height);\n  overflow: hidden;\n  padding: 10px 12px;\n  border: 0;\n  border-radius: var(--dsw-radius-lg);\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: var(--dsw-elevation-panel);\n  pointer-events: none;\n  animation: dsh-turn-preview-enter 120ms ease-out;\n  transition: top 140ms cubic-bezier(0.2, 0.8, 0.2, 1);\n}\n\n.uic_2b5afd56_previewPrompt,\n.uic_2b5afd56_previewResponse {\n  display: -webkit-box;\n  overflow: hidden;\n  -webkit-box-orient: vertical;\n}\n\n.uic_2b5afd56_previewPrompt {\n  font: var(--dsw-font-xs-strong-13);\n  -webkit-line-clamp: 1;\n}\n\n.uic_2b5afd56_previewResponse {\n  margin-top: 4px;\n  color: var(--dsw-alias-label-caption);\n  font: var(--dsw-font-xxs-12);\n  -webkit-line-clamp: 3;\n}\n\n@keyframes dsh-turn-preview-enter {\n  from { opacity: 0; transform: translateX(-4px); }\n  to { opacity: 1; transform: translateX(0); }\n}\n\n@keyframes dsh-turn-mark-busy {\n  0%,\n  100% { opacity: 1; }\n  50% { opacity: 0.35; }\n}\n\n/* 12px edge inset, 28px hit area, and 8px clear of the transcript. */\n@container (width < 48px) {\n  .uic_2b5afd56_frame {\n    display: none;\n  }\n}\n\n/* Main Chat also clears the width handle in ConversationRoot.module.css:\n   up to 10px wide, with 24px between the handle and the transcript. */\n@container (width < 74px) {\n  .uic_2b5afd56_frame:is([data-conversation-variant='main'] *) {\n    display: none;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .uic_2b5afd56_frame,\n  .uic_2b5afd56_scroller,\n  .uic_2b5afd56_mark::before,\n  .uic_2b5afd56_markBusy::before,\n  .uic_2b5afd56_preview {\n    transition: none;\n    animation: none;\n    scroll-behavior: auto;\n  }\n}\n"},"ui-chat/client/chat/TurnUsagePanel.module.css":{text:context=>"/* Icon-row Turn-usage pill (data icon + turn total); its click-open dialog\n   wears the shared stat-dialog.module.css skin. */\n\n.uic_8ff8731b_root {\n  display: inline-flex;\n  min-width: 0;\n}\n\n/* Adjacent stat pills (usage then time) rebate part of their combined internal\n   padding so the pair reads as one cluster inside the row's 8px flex gap,\n   while keeping 2px clear between their hover backgrounds. */\n.uic_8ff8731b_root + .uic_8ff8731b_root {\n  margin-left: -6px;\n}\n\n/* The information pills use the action icons' resting color. */\n.uic_8ff8731b_trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  height: calc(28px + var(--dsh-content-font-delta, 0px));\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--dsw-radius-sm);\n  background: transparent;\n  color: var(--dsw-alias-label-tertiary);\n  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);\n  font-variant-numeric: tabular-nums;\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n/* A narrow column trims the label to an ellipsis instead of overflowing the\n   pill; the data glyph never shrinks. */\n.uic_8ff8731b_label {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_8ff8731b_trigger svg {\n  width: calc(15px + var(--dsh-content-font-delta, 0px));\n  height: calc(15px + var(--dsh-content-font-delta, 0px));\n  flex: none;\n}\n\n.uic_8ff8731b_trigger[aria-expanded='true'] {\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-tertiary);\n}\n\n@media (hover: hover) {\n  .uic_8ff8731b_trigger:hover {\n    background: var(--dsw-alias-interactive-bg-hover);\n    color: var(--dsw-alias-label-tertiary);\n  }\n}\n\n/* Narrow viewport: the pills collapse to bare icons with the sibling\n   `.uic_8ff8731b_action` geometry (28px circle, 6px padding, centered glyph); the\n   label-padding rebate no longer applies, so the pair keeps the row's plain\n   8px rhythm. The dialogs keep the words. */\n@media (max-width: 480px) {\n  .uic_8ff8731b_trigger {\n    justify-content: center;\n    width: calc(28px + var(--dsh-content-font-delta, 0px));\n    padding: 6px;\n  }\n\n  .uic_8ff8731b_trigger .uic_8ff8731b_label {\n    display: none;\n  }\n\n  .uic_8ff8731b_root + .uic_8ff8731b_root {\n    margin-left: 0;\n  }\n}\n"},"ui-chat/client/chat/AssistantMarkdown.module.css":{text:context=>"/* Assistant flow body: full-width narration (figma 16/28 scaled 0.875 → 14/24\n   with the markdown token ladder), block gap 16. The Settings font-size\n   preference rides the body-published axis: size follows\n   --dsh-content-font-size and the line height keeps the 10px leading via the\n   shared px delta. IconActions sit below the body with an explicit 16px top\n   margin (figma 43:32997) — separate from the body's internal gap so the\n   footer spacing stays fixed when the body is a single block. */\n\n.uic_c37a53db_root {\n  display: flex;\n  flex-direction: column;\n  font-size: var(--dsh-content-font-size, 14px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  color: var(--dsw-alias-label-primary);\n}\n\n.uic_c37a53db_body {\n  --dsh-assistant-block-gap: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: var(--dsh-assistant-block-gap);\n}\n\n/* A step-group reasoning part (its Chat seat carries data-chat-group-part)\n   holds only reasoning rows, which are process rows: they sit 4px apart, like\n   rows of different steps. */\n[data-chat-group-part=\"reasoning\"] .uic_c37a53db_body {\n  --dsh-assistant-block-gap: 4px;\n}\n\n/* Replies override MarkdownText's hover reveal and its resting padding so\n   native scrolling stays available without changing table height on hover. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide {\n  overflow-x: auto;\n  padding-bottom: 0;\n}\n\n/* Auto sizing preserves the natural width of short tables and wraps long\n   cells before their minimum widths require horizontal scrolling. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide > table {\n  width: auto;\n  max-width: none;\n}\n\n/* Match the last body cell's right inset so header padding alone cannot\n   make an otherwise fitting table scroll. */\n.uic_c37a53db_body > :where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide > table th:last-child {\n  padding-right: 0;\n}\n\n/* hidden=\"until-found\" keeps a zero-height reasoning box in flex layout, and\n   so does the wrapper of a reasoning block whose row renders nothing\n   (signature-only reasoning has no display text). Cancel the one gap each box\n   would otherwise leave. The class lets Chromium test this rule only on\n   reasoning wrappers; a subject without a class, id, attribute or tag is\n   tested on every element whose style is recalculated, which slows streaming\n   into a long history. */\n.uic_c37a53db_body > [data-turn-process-inline][hidden],\n.uic_c37a53db_body > .uic_c37a53db_reasoning:empty {\n  margin-bottom: calc(-1 * var(--dsh-assistant-block-gap));\n}\n\n/* Interrupted-turn terminal marker: quiet inline tag, no animation. Fixed\n   size like the small/code token variants — 11px is dense secondary text\n   that would fall to an illegible 9px at the 12px floor. */\n.uic_c37a53db_stopped {\n  align-self: flex-start;\n  padding: 0 6px;\n  border-radius: var(--dsw-radius-sm);\n  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-tertiary);\n  font-size: 11px;\n  line-height: 18px;\n}\n\n/* Finalized footer offset (figma 43:32997); chrome lives in MessageIconActions. */\n.uic_c37a53db_actions {\n  margin-top: 16px;\n  /* Optical align with the 28px action hit targets. */\n  margin-left: -6px;\n}\n"},"ui-chat/client/chat/ContextBody.module.css":{text:context=>"/* Expanded context bodies: one code-block surface shared by every form, so the\n   disclosure keeps the Figma 10:2482 geometry whichever form renders inside. */\n\n.uic_2269cd51_text {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n  font: inherit;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* Source fields beneath the text: dimmer than the content they describe. */\n.uic_2269cd51_fields {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 8px 0 0;\n  padding-top: 8px;\n  border-top: 0.5px solid var(--dsw-alias-border-l2);\n}\n\n.uic_2269cd51_field {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_fieldKey {\n  flex: none;\n  min-width: 96px;\n  color: var(--dsw-alias-label-caption);\n}\n\n.uic_2269cd51_fieldValue {\n  flex: 1 1 auto;\n  min-width: 0;\n  margin: 0;\n  color: var(--dsw-alias-label-tertiary);\n  overflow-wrap: anywhere;\n}\n\n/* instructions: the reconciled files, above their text. */\n.uic_2269cd51_files {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin: 0 0 8px;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_file {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n}\n\n.uic_2269cd51_filePath {\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n}\n\n.uic_2269cd51_fileAction {\n  color: var(--dsw-alias-label-caption);\n}\n\n/* catalog: a replacement notice above one row per published entry. */\n.uic_2269cd51_catalogNotice {\n  margin: 0 0 6px;\n  color: var(--dsw-alias-label-caption);\n}\n\n\n.uic_2269cd51_entries {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_entry {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_entryName {\n  flex: none;\n  color: var(--dsw-alias-label-secondary);\n}\n\n.uic_2269cd51_entryDescription {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  color: var(--dsw-alias-label-tertiary);\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* snapshot: one titled block per contributing subsystem. */\n.uic_2269cd51_sections {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n}\n\n.uic_2269cd51_section {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.uic_2269cd51_sectionName {\n  color: var(--dsw-alias-label-caption);\n}\n\n.uic_2269cd51_sectionText {\n  margin: 0;\n  color: var(--dsw-alias-label-secondary);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* system update: a notice the message attaches to one source, above that source's text. */\n.uic_2269cd51_sectionNotice {\n  margin: 0;\n  color: var(--dsw-alias-label-caption);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n/* relay: who sent this, above what they said. */\n.uic_2269cd51_relaySender {\n  margin: 0 0 6px;\n  color: var(--dsw-alias-label-caption);\n  overflow-wrap: anywhere;\n}\n\n/* recall: one row per source session, with how much of it survived. */\n.uic_2269cd51_recalls {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 8px;\n  padding: 0;\n  list-style: none;\n}\n\n.uic_2269cd51_recall {\n  display: flex;\n  gap: 8px;\n  min-width: 0;\n}\n\n.uic_2269cd51_recallLabel {\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;\n}\n\n.uic_2269cd51_recallCounts {\n  flex: none;\n  color: var(--dsw-alias-label-caption);\n}\n"},"ui-chat/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root {\n  display: flex;\n  flex-direction: column;\n}\n\n.uic_af2e82a8_leading {\n  flex-shrink: 0;\n}\n\n.uic_af2e82a8_title {\n  font-weight: 400;\n}\n\n.uic_af2e82a8_separator {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n.uic_af2e82a8_summary {\n  min-width: 0;\n  overflow: hidden;\n  flex: 1 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(24px + var(--dsh-content-font-delta, 0px));\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.uic_af2e82a8_summary[data-error],\n.uic_af2e82a8_body[data-error] {\n  color: var(--dsw-alias-state-error-primary);\n}\n\n.uic_af2e82a8_body {\n  max-height: 260px;\n  margin: 4px 0 4px 4px;\n  padding: 12px 16px;\n  overflow: auto;\n  border: 0.5px solid var(--dsw-alias-border-l1);\n  border-radius: var(--dsw-radius-lg);\n  background: var(--dsw-alias-markdown-code-block);\n  color: var(--dsw-alias-label-primary);\n  font: var(--dsw-font-markdown-code-block-small);\n  white-space: pre-wrap;\n}\n"},"ui-chat/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root {\n  display: flex;\n  flex-direction: column;\n}\n\n.uic_68a9ac30_root:not([data-expanded]) {\n  contain: size layout;\n  height: calc(24px + var(--dsh-content-font-delta, 0px));\n}\n\n.uic_68a9ac30_row {\n  overflow: hidden;\n}\n\n/* The uncapped body scrolls with the conversation; keep its collapse toggle\n   reachable. Compact Markdown code banners stay in flow below this header. */\n.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header] {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  background: var(--dsw-alias-bg-base);\n}\n\n.uic_68a9ac30_leading {\n  flex-shrink: 0;\n}\n\n.uic_68a9ac30_title {\n  font-weight: 400;\n}\n\n.uic_68a9ac30_separator {\n  flex: none;\n  width: 2px;\n  height: 2px;\n  margin: 0 8px;\n  border-radius: 1px;\n  background: var(--dsw-alias-label-caption);\n}\n\n/* Think text reads the secondary tier — one step under the body size\n   (setting −1 at ≤14, setting −2 above), shared with every flow-row title\n   and summary. */\n.uic_68a9ac30_summary {\n  min-width: 0;\n  overflow: hidden;\n  flex: 1 1 auto;\n  font-size: var(--dsh-content-font-size-secondary, 13px);\n  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));\n  white-space: nowrap;\n}\n\n.uic_68a9ac30_summaryText {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.uic_68a9ac30_summary[data-streaming] {\n  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);\n}\n\n.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText {\n  overflow: visible;\n  text-overflow: clip;\n}\n\n.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,\n.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary {\n  display: none;\n}\n\n.uic_68a9ac30_thinkBody {\n  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */\n  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));\n  min-width: 0;\n}\n"}}})});
