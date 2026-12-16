@@ -1,11 +1,11 @@
 /**
- * dsh-longer-turn Host core (DSH 0.3.0-rc.2).
+ * dsh-turn-resident Host core (DSH 0.3.0-rc.3).
  *
- * Pairs with the minimal agent-loop park patch in payload/kernel. Keeps one
+ * Pairs with the minimal agent-loop park patch (work/core/kernel). Keeps one
  * turn open across event-driven waits, records durable plugin:turn-resident/*
  * receipts, and runs the explicit finish -> final report protocol.
  *
- * Part of the dsh-longer-turn bundle package.
+ * Contract: work/shared/CONTRACT.md (v1).
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
@@ -18,6 +18,8 @@ const RECORD_TURN = 'plugin:turn-resident/turn'
 const RECORD_REPORT = 'plugin:turn-resident/final-report'
 const RECORD_EVENT = 'plugin:turn-resident/event'
 const RECORD_DEGRADED = 'plugin:turn-resident/degraded'
+const RECORD_SETTING = 'plugin:turn-resident/setting'
+const DEFAULT_ENABLED = true
 
 function previewOf(content) {
   const texts = []
@@ -84,12 +86,17 @@ export function apply(ctx, config = {}) {
     try {
       ctx.emit('turn-resident/state', {
         sessionId: state.sessionId,
+        enabled: state.enabled,
         phase: state.phase,
         mode: state.mode,
         turn: state.turn,
         ...(state.reason ? { reason: state.reason } : {}),
         ...(state.lastExit ? { lastExit: state.lastExit } : {}),
         ...(state.parkedSince !== undefined ? { parkedSince: state.parkedSince } : {}),
+        ...(state.turnStartedAt != null ? { turnStartedAt: state.turnStartedAt } : {}),
+        ...(state.turnEndedAt != null ? { turnEndedAt: state.turnEndedAt } : {}),
+        ...(state.turnEndReason != null ? { turnEndReason: state.turnEndReason } : {}),
+        ...(durationOf(state) != null ? { durationMs: durationOf(state) } : {}),
       })
     } catch (error) {
       ctx.logger?.warn?.(`turn-resident: state emit failed: ${String(error)}`)
@@ -128,13 +135,63 @@ export function apply(ctx, config = {}) {
   }
 
   function appendRecordSafe(state, type, data) {
+    return appendSessionRecordSafe(state.session, type, data, state)
+  }
+
+  function appendSessionRecordSafe(session, type, data, state = null) {
     try {
       const safeData = jsonSafe(data)
-      return appendPluginRecord(state.session, type, safeData)
+      return appendPluginRecord(session, type, safeData)
     } catch (error) {
       ctx.logger?.warn?.(`turn-resident: record ${type} failed: ${String(error)}`)
       return undefined
     }
+  }
+
+  function readSetting(session) {
+    const result = { enabled: DEFAULT_ENABLED, enabledSource: 'default', settingTime: null, settingSeq: null }
+    if (!session || typeof session.snapshotEvents !== 'function') return result
+    try {
+      for (const event of session.snapshotEvents()) {
+        if (event.type !== RECORD_SETTING || !event.data || typeof event.data.enabled !== 'boolean') continue
+        result.enabled = event.data.enabled
+        result.enabledSource = 'session'
+        result.settingTime = typeof event.data.time === 'number' ? event.data.time : event.time
+        result.settingSeq = event.seq
+      }
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: setting scan failed: ${String(error)}`)
+    }
+    return result
+  }
+
+  function durationOf(state) {
+    if (state.turnStartedAt == null) return null
+    if (state.turnEndedAt != null) return Math.max(0, state.turnEndedAt - state.turnStartedAt)
+    if (state.turnOpen) return Math.max(0, Date.now() - state.turnStartedAt)
+    return null
+  }
+
+  function outerStatusOf(state) {
+    if (state.turnStartedAt == null) return null
+    if (state.turnOpen) {
+      return state.phase === 'parked' || state.parkedSince !== undefined ? 'waiting' : 'running'
+    }
+    if (state.turnEndReason === 'completed') {
+      if (state.turnResident === true) {
+        const qualified = state.finalReport?.status === 'qualified' && state.finalReport?.turn === state.turn
+        if (qualified) return 'completed'
+        if (state.lastExit === 'disabled' || state.lastExit === 'cancelled') return 'stopped'
+        return 'failed'
+      }
+      return 'completed'
+    }
+    if (state.turnEndReason === 'aborted' || state.turnEndReason === 'cancelled'
+      || state.turnEndReason === 'interrupted' || state.turnEndReason === 'stopped') return 'stopped'
+    if (state.turnEndReason != null) return 'failed'
+    if (state.lastExit === 'disabled' || state.lastExit === 'cancelled') return 'stopped'
+    if (state.lastExit === 'error') return 'failed'
+    return null
   }
 
   function setPhase(state, phase, fields = {}) {
@@ -150,7 +207,13 @@ export function apply(ctx, config = {}) {
     state.mode = 'off'
     state.pendingSubmission = null
     state.reportDraft = null
+    state.finalizingLedger = null
+    state.reportAttemptSteps = new Set()
+    state.attempts = 0
     state.turnOpen = false
+    state.openTurn = null
+    state.openStep = null
+    state.parkedSince = undefined
     setPhase(state, 'off', { lastExit, ...extra })
   }
 
@@ -160,20 +223,47 @@ export function apply(ctx, config = {}) {
     try {
       const events = session.snapshotEvents()
       let lastResidentTurn = null
+      let lastStart = null
+      let lastSetting = null
       const reportByTurn = new Map()
       const endByTurn = new Map()
+      const endEventByTurn = new Map()
       for (const event of events) {
         if (event.type === RECORD_EVENT && event.data && typeof event.data.eventId === 'string') {
           state.delivered.set(event.data.eventId, event.data)
+        } else if (event.type === RECORD_SETTING && event.data && typeof event.data.enabled === 'boolean') {
+          lastSetting = event
         } else if (event.type === RECORD_TURN && event.data && typeof event.data.turn === 'number') {
           if (event.data.resident === true) lastResidentTurn = event.data.turn
         } else if (event.type === RECORD_REPORT && event.data && typeof event.data.turn === 'number') {
           reportByTurn.set(event.data.turn, event.data)
+        } else if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
+          lastStart = event
         } else if (event.type === 'turn/end' && event.data && typeof event.data.turn === 'number') {
           endByTurn.set(event.data.turn, event.data.reason)
+          endEventByTurn.set(event.data.turn, event)
         }
       }
-      if (source === 'resume' && lastResidentTurn !== null) {
+      if (lastSetting) {
+        state.enabled = lastSetting.data.enabled
+        state.enabledSource = 'session'
+        state.settingTime = typeof lastSetting.data.time === 'number' ? lastSetting.data.time : lastSetting.time
+        state.settingSeq = lastSetting.seq
+      }
+      if (lastStart) {
+        const lastTurn = lastStart.data.turn
+        state.turn = lastTurn
+        state.turnStartedAt = lastStart.time
+        state.turnResident = lastTurn === lastResidentTurn
+        const lastEndEvent = endEventByTurn.get(lastTurn)
+        state.turnEndedAt = lastEndEvent ? lastEndEvent.time : null
+        state.turnEndReason = lastEndEvent
+          ? (lastEndEvent.data?.reason?.kind ?? 'unknown')
+          : null
+        const lastReport = reportByTurn.get(lastTurn)
+        if (lastReport) state.finalReport = lastReport
+      }
+      if (source === 'resume' && lastResidentTurn !== null && state.enabled !== false) {
         const ended = endByTurn.get(lastResidentTurn)
         const report = reportByTurn.get(lastResidentTurn)
         const lost = ended === undefined || ended?.kind === 'interrupted'
@@ -215,6 +305,9 @@ export function apply(ctx, config = {}) {
       reportStep: previous.reportStep ?? null,
       reportSeq: null,
       reportMessageId: null,
+      submitStep: previous.submitStep ?? null,
+      submitSeq: previous.submitSeq ?? null,
+      submitMessageId: previous.submitMessageId ?? null,
       supersedesReportSeq: previous.reportSeq ?? null,
       supersedesReportMessageId: previous.reportMessageId ?? null,
       terminalReason,
@@ -266,12 +359,21 @@ export function apply(ctx, config = {}) {
       delivered: new Map(),
       pendingDegraded: null,
       turnMarkerFor: null,
+      enabled: DEFAULT_ENABLED,
+      enabledSource: 'default',
+      settingTime: null,
+      settingSeq: null,
+      turnStartedAt: null,
+      turnEndedAt: null,
+      turnEndReason: null,
+      turnResident: false,
+      deliveredSkipped: 0,
     }
     byAgent.set(agent, state)
     bySession.set(state.sessionId, state)
     resumeScan(state, source)
 
-    if (autoEnable) {
+    if (autoEnable && state.enabled !== false) {
       enableAgent(agent, { reason: 'auto-enable' })
     }
     return state
@@ -280,6 +382,11 @@ export function apply(ctx, config = {}) {
   function enableAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return false
+    if (state.enabled === false) {
+      state.mode = 'off'
+      setPhase(state, 'off', { lastExit: 'disabled', reason: 'session-disabled' })
+      return false
+    }
     if (typeof agent.enableTurnResidency !== 'function') {
       state.mode = 'off'
       setPhase(state, 'off', { lastExit: 'kernel-patch-missing', reason: opts.reason ?? 'enable' })
@@ -340,9 +447,9 @@ export function apply(ctx, config = {}) {
 
   // F9: the final-report ledger is recomputed on every validation/revision
   // from all response steps that produced content in this turn, excluding
-  // steps that were final-report attempts themselves (they called
-  // turn_resident_report_submit). Non-report responses during finalizing
-  // (e.g. a genui fence-repair correction ack) are included.
+  // both steps of the two-step final-report attempt (the coverage submission
+  // step and the pure-text report step). Non-report responses during
+  // finalizing (e.g. a genui fence-repair correction ack) are included.
   function computeReportLedger(state) {
     return state.ledger
       .filter(entry => !state.reportAttemptSteps.has(entry.step))
@@ -356,9 +463,11 @@ export function apply(ctx, config = {}) {
     return {
       steps,
       text: [
-        '[turn-resident final report] The task finish was explicitly requested. Write ONE visible assistant response (TextBlock, not only reasoning) as the final report that summarizes the whole turn, including the result of every step below, and list unresolved items.',
+        '[turn-resident final report] The task finish was explicitly requested. Finish with the TWO-STEP final-report protocol in this same turn.',
+        `Step 1 (your next assistant response): call the tool turn_resident_report_submit with {"coveredSteps": [${steps.join(', ')}], "unresolved": [...]}. Do not write the final report in this step; do not call any other tools.`,
+        'Step 2 (the assistant response AFTER the submit tool result): write the complete visible final report as a PURE-TEXT assistant response (TextBlock, not only reasoning) summarizing the whole turn, including the result of every step below, and list unresolved items. You MUST call NO tools in that response (no tool-call blocks). That text-only response is the final answer; the Host validates and seals it at its stop boundary.',
         `You MUST cover every response step in this turn's output ledger: ${steps.length > 0 ? steps.join(', ') : '(none)'}.`,
-        `In the SAME assistant response, after the visible report text, call the tool turn_resident_report_submit with {"coveredSteps": [${steps.join(', ')}], "unresolved": [...]}. The report is qualified only when coveredSteps includes every ledger step.`,
+        'The report is qualified only when turn_resident_report_submit coveredSteps includes every ledger step and the following assistant response is pure text with NO tool calls. Do not write report text and call turn_resident_report_submit in the same step.',
         'Ledger:',
         ...(lines.length > 0 ? lines : ['- (no prior response steps produced content)']),
         `LEDGER_JSON: ${JSON.stringify(ledger)}`,
@@ -369,6 +478,7 @@ export function apply(ctx, config = {}) {
   function finishAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
+    if (state.enabled === false) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
     if (state.mode !== 'resident') return { accepted: false, turn: state.turn, reason: 'not-resident' }
     if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
     if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
@@ -394,12 +504,13 @@ export function apply(ctx, config = {}) {
       failOpen(state, 'error', { reason: `final-report-inject-failed: ${String(error)}` })
       return { accepted: false, turn: state.turn, reason: 'inject-failed' }
     }
-    return { accepted: true, turn: state.turn, ledgerSteps: instruction.steps, messageId: message.id }
+    return { accepted: true, turn: state.turn, ledgerSteps: instruction.steps, messageId: message.id, protocol: 'two-step' }
   }
 
   function submitReport(agent, args) {
     const state = byAgent.get(agent)
     if (!state) return { recorded: false, reason: 'unknown-agent' }
+    if (state.enabled === false) return { recorded: false, reason: 'session-disabled' }
     if (state.phase !== 'finalizing') return { recorded: false, reason: 'not-finalizing' }
     const coveredSteps = Array.isArray(args?.coveredSteps)
       ? [...new Set(args.coveredSteps.filter(value => Number.isInteger(value)))]
@@ -410,41 +521,68 @@ export function apply(ctx, config = {}) {
     state.reportAttemptSteps.add(state.openStep)
     const ledgerSteps = computeReportLedger(state).map(entry => entry.step)
     const missingSteps = ledgerSteps.filter(step => !coveredSteps.includes(step))
+    const submitEntry = state.ledger.find(entry => entry.step === state.openStep)
+    const draft = state.reportDraft
+    const sameStepText = draft != null && draft.step === state.openStep && draft.hasVisibleText === true
     state.pendingSubmission = {
       turn: state.turn,
       step: state.openStep,
+      seq: submitEntry?.assistantSeq ?? null,
+      messageId: submitEntry?.assistantMessageId ?? null,
       coveredSteps,
       unresolved,
       missingSteps,
+      time: Date.now(),
     }
     return {
       recorded: true,
       turn: state.turn,
       step: state.openStep,
+      protocol: 'two-step',
       coveredSteps,
       missingSteps,
-      hint: missingSteps.length === 0
-        ? 'Coverage recorded; it will be qualified at the stop boundary if the report has visible text.'
-        : `Missing ledger steps: ${missingSteps.join(', ')}. Add them in a revision step.`,
+      ...(sameStepText && missingSteps.length === 0 ? { sameStepReportRejected: true } : {}),
+      next: missingSteps.length === 0 ? 'write-final-report-pure-text' : 'resubmit-coverage',
+      hint: missingSteps.length > 0
+        ? `Coverage recorded, but coveredSteps is missing ledger steps: ${missingSteps.join(', ')}. In the NEXT assistant response call turn_resident_report_submit again with complete coveredSteps, then in the assistant response after that write the pure-text final report with NO tool calls.`
+        : sameStepText
+          ? 'Coverage recorded. Report text in this submit step is NOT accepted as the final report (the report must be a separate pure-text assistant response). In the NEXT assistant response write ONLY the complete visible final report as pure text; call NO tools in that step.'
+          : 'Coverage recorded. In the NEXT assistant response write the complete visible final report as pure text (TextBlock, no tool calls). Do NOT call any tools in that step; it is validated and sealed at its stop boundary.',
     }
   }
 
   function validateFinalReport(agent, signal) {
     const state = byAgent.get(agent)
     if (!state || state.phase !== 'finalizing') return
+    if (state.enabled === false) return
     // A cancelled/aborted turn must never be recorded as qualified or rejected.
     if (signal?.aborted === true) return
+    const draft = state.reportDraft
+    const submission = state.pendingSubmission
+    const reportSourceKinds = new Set(['turn-resident-final-report', 'turn-resident-report-revision'])
+    const isReportTextStep = draft != null
+      && Number.isInteger(draft.step)
+      && ((submission != null && Number.isInteger(submission.step) && draft.step > submission.step
+          && (draft.sourceKind == null || reportSourceKinds.has(draft.sourceKind)))
+        || (submission == null && draft.sourceKind != null && reportSourceKinds.has(draft.sourceKind)))
+    // Both steps of the two-step report attempt are excluded from coverage:
+    // the coverage submission step (added when report_submit ran) and the
+    // pure-text final report step being validated now. A response to leftover
+    // external input (e.g. human steer during finalizing) is a correction step
+    // and stays in the coverage ledger.
+    if (isReportTextStep) state.reportAttemptSteps.add(draft.step)
     // Recompute before every validation/revision: every non-report-attempt
     // response step that produced output in this turn is in the ledger,
     // including finalizing-period correction steps.
     const ledger = computeReportLedger(state)
     const ledgerSteps = ledger.map(entry => entry.step)
-    const draft = state.reportDraft
-    const submission = state.pendingSubmission
     const coveredSteps = submission?.coveredSteps ?? []
     const missingSteps = ledgerSteps.filter(step => !coveredSteps.includes(step))
     const visible = draft?.hasVisibleText === true
-    const sameStep = submission != null && draft != null && submission.step === draft.step
+    const pureText = draft != null && draft.toolCallCount === 0
+    const afterSubmit = submission != null && draft != null
+      && Number.isInteger(submission.step) && Number.isInteger(draft.step)
+      && draft.step > submission.step
     // A qualified final report must be the true terminal: no non-Host input
     // (e.g. a dsh-genui fence-repair steer, human steer, watcher/sentinel event)
     // may remain in next-step/next-turn at this boundary. Host-owned notice
@@ -455,7 +593,8 @@ export function apply(ctx, config = {}) {
     const leftoverInput = externalNextStep.length > 0 || externalNextTurn.length > 0
     const leftover = [...externalNextStep, ...externalNextTurn]
     const leftoverSourceKinds = [...new Set(leftover.map(message => message?.source?.kind ?? 'unknown'))]
-    const qualified = visible && sameStep && missingSteps.length === 0 && !leftoverInput
+    const qualified = visible && pureText && afterSubmit && missingSteps.length === 0 && !leftoverInput
+    const coverageIntact = submission != null && missingSteps.length === 0
     state.attempts += 1
     if (qualified) {
       const record = jsonSafe({
@@ -466,6 +605,9 @@ export function apply(ctx, config = {}) {
         reportStep: draft.step,
         reportSeq: draft.seq,
         reportMessageId: draft.messageId,
+        submitStep: submission.step,
+        submitSeq: submission.seq ?? null,
+        submitMessageId: submission.messageId ?? null,
         missingSteps: [],
         coveredSteps,
         unresolved: submission.unresolved ?? [],
@@ -488,20 +630,31 @@ export function apply(ctx, config = {}) {
       }
       return
     }
+    let reason
+    if (leftoverInput) reason = 'leftover-input'
+    else if (submission == null) reason = 'missing-submit'
+    else if (missingSteps.length > 0) reason = 'missing-coverage'
+    else if (!afterSubmit) reason = 'same-step-submit'
+    else if (!pureText) reason = 'tool-calls-in-report'
+    else if (!visible) reason = 'no-visible-text'
+    else reason = 'unknown'
     const rejected = jsonSafe({
       v: 1,
       turn: state.turn,
       status: 'rejected',
       attempt: state.attempts,
+      reason,
       reportStep: draft?.step ?? null,
       reportSeq: null,
       reportMessageId: null,
+      submitStep: submission?.step ?? null,
+      submitSeq: submission?.seq ?? null,
+      submitMessageId: submission?.messageId ?? null,
       missingSteps,
       coveredSteps,
       unresolved: submission?.unresolved ?? [],
       ledger: ledger.map(entry => jsonSafe(entry)),
       ...(leftoverInput ? {
-        reason: 'leftover-input',
         leftoverCount: leftover.length,
         leftoverSourceKinds,
       } : {}),
@@ -509,33 +662,46 @@ export function apply(ctx, config = {}) {
     })
     appendRecordSafe(state, RECORD_REPORT, rejected)
     try { ctx.emit('turn-resident/final-report', { sessionId: state.sessionId, ...rejected }) } catch { /* contained */ }
-    state.pendingSubmission = null
     state.reportDraft = null
     if (leftoverInput) {
+      state.pendingSubmission = null
       // Let the pending non-Host input (e.g. genui fence repair) run in this
       // same turn first. At the next stop boundary this validator runs again
       // and either accepts a clean report or steers a fresh final-report
       // revision; we never qualify while leftover input exists.
       return
     }
+    // Keep a complete coverage submission across a pure-text/tool-call report
+    // timing mistake so the revision only needs the pure-text report step.
+    // Missing coverage must be resubmitted from scratch.
+    state.pendingSubmission = coverageIntact ? submission : null
     if (state.attempts >= maxReportAttempts) {
       failOpen(state, 'error', { reason: `final-report-not-qualified:${state.attempts}` })
       return
     }
     const reasons = []
-    if (!visible) reasons.push('the final report response has no visible text (TextBlock)')
-    if (!submission) reasons.push('turn_resident_report_submit was not called in the final report step')
-    else if (!sameStep) reasons.push('turn_resident_report_submit was not called in the same step as the visible report')
+    if (!submission) reasons.push('turn_resident_report_submit was not called before the final report step')
+    else if (!afterSubmit) reasons.push('turn_resident_report_submit and the report text were in the same step; the report must be a separate pure-text assistant response after the submit step')
     if (missingSteps.length > 0) reasons.push(`coveredSteps is missing ledger steps: ${missingSteps.join(', ')}`)
+    if (!pureText) reasons.push('the final report response contains tool calls; it must be pure text with no tool calls')
+    if (!visible) reasons.push('the final report response has no visible text (TextBlock)')
     const instruction = ledgerInstruction(ledger)
+    const ledgerPart = instruction.text.slice(instruction.text.indexOf('Ledger:'))
+    const revisionText = coverageIntact
+      ? [
+          `[turn-resident report rejected, attempt ${state.attempts}/${maxReportAttempts}] ${reasons.join('; ')}.`,
+          'Coverage is already recorded. In the NEXT assistant response, write ONLY the complete visible final report as a PURE-TEXT response (TextBlock, not only reasoning) with NO tool calls. Do not call turn_resident_report_submit or any other tool in that step; the Host validates and seals it at its stop boundary.',
+          ledgerPart,
+        ].join('\n')
+      : [
+          `[turn-resident report rejected, attempt ${state.attempts}/${maxReportAttempts}] ${reasons.join('; ')}.`,
+          'Revise using the TWO-STEP final-report protocol in this same turn: (1) in the NEXT assistant response call turn_resident_report_submit with coveredSteps covering every ledger step and unresolved; do not write the final report in that step; (2) in the assistant response AFTER the submit tool result, write ONLY the complete visible final report as a pure-text response (TextBlock, not only reasoning) with NO tool calls. Do not combine report text and report_submit in one step.',
+          ledgerPart,
+        ].join('\n')
     const message = createUserMessage({
       content: [{
         type: 'text',
-        text: [
-          `[turn-resident report rejected, attempt ${state.attempts}/${maxReportAttempts}] ${reasons.join('; ')}.`,
-          'Revise the final report in this same turn: write the complete visible final report and call turn_resident_report_submit in the same step.',
-          instruction.text.slice(instruction.text.indexOf('Ledger:')),
-        ].join('\n'),
+        text: revisionText,
       }],
       source: { kind: 'turn-resident-report-revision', form: 'notice', missingSteps, attempt: state.attempts },
     })
@@ -551,6 +717,10 @@ export function apply(ctx, config = {}) {
       ? byAgent.get(target)
       : bySession.get(typeof target === 'string' ? target : target?.id)
     if (!state) return { delivered: false, duplicate: false, reason: 'unknown-session' }
+    if (state.enabled === false) {
+      state.deliveredSkipped = (state.deliveredSkipped ?? 0) + 1
+      return { delivered: false, duplicate: false, skipped: true, reason: 'session-disabled' }
+    }
     if (!event || typeof event.id !== 'string' || event.id.length === 0) {
       return { delivered: false, duplicate: false, reason: 'missing-event-id' }
     }
@@ -594,26 +764,114 @@ export function apply(ctx, config = {}) {
   function statusOf(sessionId) {
     const state = bySession.get(sessionId)
     if (!state) {
+      const session = ctx.sessions?.get?.(sessionId)
+      const setting = readSetting(session)
       return jsonSafe({
         sessionId,
+        enabled: setting.enabled,
+        enabledSource: setting.enabledSource,
         mode: 'off',
         phase: 'off',
         turn: null,
         ledger: [],
       })
     }
+    const durationMs = durationOf(state)
+    const outerStatus = outerStatusOf(state)
     return jsonSafe({
       sessionId,
+      enabled: state.enabled,
+      enabledSource: state.enabledSource ?? 'default',
       mode: state.mode,
       phase: state.phase,
       turn: state.turn,
       ...(state.reason != null ? { reason: state.reason } : {}),
       ...(state.lastExit != null ? { lastExit: state.lastExit } : {}),
       ...(state.parkedSince !== undefined ? { parkedSince: state.parkedSince } : {}),
+      ...(state.turnStartedAt != null ? { turnStartedAt: state.turnStartedAt } : {}),
+      ...(state.turnEndedAt != null ? { turnEndedAt: state.turnEndedAt } : {}),
+      ...(state.turnEndReason != null ? { turnEndReason: state.turnEndReason } : {}),
+      ...(durationMs != null ? { durationMs } : {}),
+      ...(outerStatus != null ? { outerStatus } : {}),
       ledger: currentLedger(state),
       ...(state.finalReport ? { finalReport: { ...state.finalReport } } : {}),
       ...(state.lastAgentError ? { lastAgentError: { ...state.lastAgentError } } : {}),
     })
+  }
+
+  function sessionIdOf(target) {
+    if (typeof target === 'string') return target
+    if (target && typeof target === 'object') {
+      if (target.session && typeof target.session.id === 'string') return target.session.id
+      if (target.agent && typeof target.agent.session?.id === 'string') return target.agent.session.id
+    }
+    return null
+  }
+
+  function applySettingRecord(state, event) {
+    const enabled = event.data?.enabled === true
+    state.enabled = enabled
+    state.enabledSource = 'session'
+    state.settingTime = typeof event.data?.time === 'number' ? event.data.time : event.time
+    state.settingSeq = event.seq
+    if (!enabled) {
+      if (state.mode === 'resident' || state.phase !== 'off') {
+        failOpen(state, 'disabled', { reason: 'session-disabled' })
+      } else {
+        emitState(state)
+      }
+      return
+    }
+    // ON only opens the feature gate; it never auto-enables residency or finish.
+    emitState(state)
+  }
+
+  function setEnabledInternal(agentOrSessionId, enabled, opts = {}) {
+    const sid = sessionIdOf(agentOrSessionId)
+    let state = sid ? bySession.get(sid) : null
+    if (!state && agentOrSessionId && typeof agentOrSessionId === 'object') {
+      const agent = agentOrSessionId.agent ?? agentOrSessionId
+      state = byAgent.get(agent) ?? null
+    }
+    if (!state && sid) {
+      const liveAgent = ctx.agents?.get?.(sid)
+      if (liveAgent && !byAgent.has(liveAgent)) {
+        attach(liveAgent, 'manual')
+        state = bySession.get(sid) ?? null
+      }
+    }
+    const sessionId = state?.sessionId ?? sid ?? ''
+    if (typeof enabled !== 'boolean') {
+      const current = state?.enabled ?? readSetting(ctx.sessions?.get?.(sessionId)).enabled
+      return jsonSafe({ ok: false, sessionId, enabled: current, reason: 'invalid-enabled' })
+    }
+    const session = state?.session ?? (sessionId ? ctx.sessions?.get?.(sessionId) : undefined)
+    if (!session) {
+      return jsonSafe({ ok: false, sessionId, enabled: DEFAULT_ENABLED, reason: 'session-not-live' })
+    }
+    const current = state ? state.enabled : readSetting(session).enabled
+    if (current === enabled) {
+      return jsonSafe({ ok: true, sessionId, enabled, changed: false, ...statusOf(sessionId) })
+    }
+    const record = jsonSafe({
+      v: 1,
+      enabled,
+      time: Date.now(),
+      source: typeof opts.source === 'string' ? opts.source : 'ui',
+    })
+    let seq
+    try {
+      seq = appendPluginRecord(session, RECORD_SETTING, record)
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: setting append failed: ${String(error)}`)
+      return jsonSafe({ ok: false, sessionId, enabled: current, reason: 'persist-failed', detail: String(error) })
+    }
+    // A tracked state normally receives the record synchronously through
+    // session/event; apply defensively if the event hook did not observe it.
+    if (state && state.enabled !== enabled) {
+      applySettingRecord(state, { type: RECORD_SETTING, seq, time: Date.now(), data: record })
+    }
+    return jsonSafe({ ok: true, sessionId, enabled, changed: true, seq, ...statusOf(sessionId) })
   }
 
   function listDelivered(sessionId) {
@@ -622,31 +880,56 @@ export function apply(ctx, config = {}) {
     return [...state.delivered.values()].map(record => ({ ...record }))
   }
 
-  const service = {
-    enable: (agentOrSessionId, opts) => {
+  const serviceProto = {
+    enable(agentOrSessionId, opts) {
       const found = typeof agentOrSessionId === 'string' ? ctx.agents.get(agentOrSessionId) : agentOrSessionId
       const agent = found?.agent ?? found
       if (!agent) return false
       if (!byAgent.has(agent)) attach(agent, 'manual')
       return enableAgent(agent, opts)
     },
-    disable: (agentOrSessionId, reason) => {
+    disable(agentOrSessionId, reason) {
       const state = typeof agentOrSessionId === 'string' ? bySession.get(agentOrSessionId) : byAgent.get(agentOrSessionId)
       if (!state) return false
       return disableAgent(state.agent, reason)
     },
-    finish: (agentOrSessionId, opts) => {
+    finish(agentOrSessionId, opts) {
       const found = typeof agentOrSessionId === 'string' ? ctx.agents.get(agentOrSessionId) : agentOrSessionId
       const agent = found?.agent ?? found
       if (!agent) return { accepted: false, turn: null, reason: 'unknown-agent' }
       return finishAgent(agent, opts)
     },
     status: statusOf,
+    state(sessionId) {
+      const sid = sessionIdOf(sessionId) ?? (typeof sessionId === 'string' ? sessionId : '')
+      return statusOf(sid)
+    },
+    setEnabled(sessionId, enabled) {
+      return setEnabledInternal(sessionId, enabled, { source: 'ui' })
+    },
     deliverEvent,
     listDelivered,
     /** Snapshot helper used by tests/diagnostics; unload uses the same cleanup. */
-    shutdown: () => cleanup(),
+    shutdown() {
+      cleanup()
+    },
   }
+  // Source-mode Typert Remote markers: expose only the session switch read/write
+  // methods (`turnResident/state`, `turnResident/setEnabled`) to browser clients.
+  // The parameter names `sessionId`/`enabled` are wire fields; `sessionId` is
+  // also the default Session resource identity used by Remote access control.
+  Object.defineProperty(serviceProto, '@deepseek-ai/dsh-typert-protocol/remote-methods', {
+    configurable: true,
+    value: Object.freeze({
+      version: 1,
+      methods: Object.freeze([
+        Object.freeze({ method: 'state', invocation: Object.freeze({ kind: 'direct' }) }),
+        Object.freeze({ method: 'setEnabled', invocation: Object.freeze({ kind: 'direct' }) }),
+      ]),
+    }),
+  })
+  const service = Object.create(serviceProto)
+  service.typertRemote = Object.freeze({ service, serviceKey: 'turnResident', namespace: 'turnResident' })
 
   // ---- event wiring -------------------------------------------------------
 
@@ -729,12 +1012,40 @@ export function apply(ctx, config = {}) {
   }))
 
   function handleSessionEvent(state, event) {
+    if (event.type === RECORD_SETTING) {
+      applySettingRecord(state, event)
+      return
+    }
+    if (state.enabled === false) {
+      // OFF is fail-open for the plugin: keep only minimal turn timing
+      // bookkeeping for status/RPC readers; never build ledgers, write
+      // resident records, arm parking, or run final-report validation.
+      if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
+        state.turn = event.data.turn
+        state.turnStartedAt = event.time
+        state.turnEndedAt = null
+        state.turnEndReason = null
+        state.turnResident = false
+        state.turnOpen = true
+      } else if (event.type === 'turn/end' && event.data && typeof event.data.turn === 'number') {
+        state.turn = event.data.turn
+        state.turnEndedAt = event.time
+        state.turnEndReason = event.data?.reason?.kind ?? 'unknown'
+        state.turnOpen = false
+        state.parkedSince = undefined
+      }
+      return
+    }
     switch (event.type) {
       case 'turn/start': {
         const turn = event.data.turn
         state.turn = turn
         state.openTurn = turn
         state.turnOpen = true
+        state.turnStartedAt = event.time
+        state.turnEndedAt = null
+        state.turnEndReason = null
+        state.turnResident = state.mode === 'resident'
         state.ledger = []
         state.stepSources = new Map()
         state.finalReport = null
@@ -841,12 +1152,15 @@ export function apply(ctx, config = {}) {
             hasReasoning,
             toolCallCount,
             time: event.time,
+            ...(sourceKind !== undefined ? { sourceKind } : {}),
           }
         }
         return
       }
       case 'turn/end': {
         const reason = event.data.reason
+        state.turnEndedAt = event.time
+        state.turnEndReason = typeof reason?.kind === 'string' ? reason.kind : 'unknown'
         // If a qualified report was sealed/recorded but the turn still ends in
         // a non-completed terminal state (e.g. async cancel/error after the
         // Host turn-stopping listener), supersede it with an invalidated
@@ -898,7 +1212,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish the turn-resident task. Call only when all work is truly complete. This enters the final report phase in the same turn: the next step writes the visible final report covering every response step, then calls turn_resident_report_submit in the same response.',
+      description: 'Explicitly finish the turn-resident task. Call only when all work is truly complete. This enters finalizing in the same turn and starts the TWO-STEP final-report protocol: (1) in the next assistant response call turn_resident_report_submit with coveredSteps/unresolved (no report body); (2) in the assistant response AFTER the submit tool result write the complete visible final report as PURE TEXT with NO tool calls. Do not combine report text and report_submit in one step.',
       parameters: {
         summary: {
           type: 'string',
@@ -917,6 +1231,7 @@ export function apply(ctx, config = {}) {
             accepted: { type: 'boolean', required: true },
             turn: { type: 'number' },
             reason: { type: 'string' },
+            protocol: { type: 'string' },
           },
         },
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -931,7 +1246,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_report_submit',
       host: 'independent',
-      description: 'Submit coverage for the final report. Call it in the same assistant response as the visible final report text, listing every response step from the output ledger in coveredSteps.',
+      description: 'Record final-report coverage (step 1 of the two-step final-report protocol). Call this in the assistant response BEFORE the final report, listing every response step from the output ledger in coveredSteps; no report body is needed here. After it succeeds, the NEXT assistant response must be the complete visible final report as PURE TEXT with NO tool calls (no tool-call blocks); that text-only step is validated and sealed as the terminal final answer. Do not write the report text and call this tool in the same step.',
       parameters: {
         coveredSteps: {
           type: 'array',
@@ -956,6 +1271,9 @@ export function apply(ctx, config = {}) {
             coveredSteps: { type: 'array', items: { type: 'number' } },
             missingSteps: { type: 'array', items: { type: 'number' } },
             hint: { type: 'string' },
+            next: { type: 'string' },
+            protocol: { type: 'string' },
+            sameStepReportRejected: { type: 'boolean' },
             reason: { type: 'string' },
           },
         },
@@ -964,10 +1282,16 @@ export function apply(ctx, config = {}) {
       async execute(args, exec) {
         const agent = exec?.agent
         if (!agent) return { recorded: false, reason: 'no-agent' }
+        // Do NOT call exec.concludeTurn() here: the submit step is step 1 of
+        // the two-step protocol. The kernel must naturally continue to the
+        // next model step, where the model writes the pure-text final report;
+        // validation/sealing happens at THAT step's turn-stopping boundary.
         const result = submitReport(agent, args ?? {})
-        if (result.recorded === true && typeof exec.concludeTurn === 'function') {
-          // Make the stop boundary run right after this step so Host validation
-          // (qualify/reject + revision steer) happens before any extra model step.
+        if (result.recorded === true && result.sameStepReportRejected === true
+          && typeof exec.concludeTurn === 'function') {
+          // Legacy same-step report+submit: force the stop boundary so Host
+          // validation records a clear same-step rejection and steers the
+          // required pure-text report step next.
           exec.concludeTurn()
         }
         return jsonSafe(result)

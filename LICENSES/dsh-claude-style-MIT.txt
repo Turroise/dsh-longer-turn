@@ -1,0 +1,31 @@
+MIT License
+
+Copyright (c) 2026 Nwflower
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+This notice covers only the MIT-licensed portions of dsh-claude-style 0.23.2/0.23.3.
+dsh-longer-turn does not redistribute dsh-claude-style source code; it uses the
+theme's public CSS custom properties when installed and references its
+interaction/visual conventions. The Sodium rendering engine under
+packages/client/src/features/sodium/ and packages/engine/src/sheet-rewrite.ts,
+the Sodium feature code in lib/client.js, the bundled fonts and the artwork
+are not MIT-licensed and are not copied, used or redistributed by this project.

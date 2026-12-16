@@ -42,6 +42,7 @@ import { ActivityPill, UsagePill } from './chat/StatsPills.tsx'
 import { registerConversationNodes } from './conversation-nodes/register.ts'
 import { registerFenceLayers } from './fence/register.ts'
 import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
+import { ResidentSessionSwitch } from './chat/ResidentSessionSwitch.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
 import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
 import { createChatStore } from './stores.ts'
@@ -54,6 +55,7 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+import { setResidentSessionGate } from './resident/resident-turn.ts'
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -123,6 +125,68 @@ export const inject = [
 export function apply(ctx: Context): void {
   const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
   let quotaNoticeSeq = 0
+  // Session-level longer-turn switch: Host setting record + RPC, default ON.
+  interface ResidentSwitchEntry {
+    readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
+    stop?: () => void
+    refresh: () => Promise<void>
+  }
+  const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
+  let activeResidentSession: SessionId | undefined
+  const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
+    const id = String(sessionId)
+    const existing = residentSwitchStores.get(id)
+    if (existing !== undefined && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
+    if (activeResidentSession === sessionId) setResidentSessionGate(enabled)
+  }
+  const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
+    try {
+      const result = await ctx.connection.rpc.call('/api', 'turnResident/state', { args: { sessionId } })
+      if (!result.ok) return
+      const value = result.value as any
+      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : undefined
+      if (typeof enabled === 'boolean') applyResidentSwitchValue(sessionId, enabled)
+    } catch { /* keep the default/current value */ }
+  }
+  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
+    const id = String(sessionId)
+    let entry = residentSwitchStores.get(id)
+    if (entry !== undefined) return entry
+    const enabled = createSnapshotStore<boolean>(true)
+    const binding = ctx.sessions.binding(sessionId)
+    const stop = binding?.eventSource.subscribe(() => {
+      const { change } = binding.eventSource.getSnapshot()
+      if (change.kind !== 'append') return
+      for (const { event } of change.entries) {
+        if (event.type !== 'plugin:turn-resident/setting') continue
+        const value = (event.data as { enabled?: unknown } | undefined)?.enabled
+        if (typeof value === 'boolean') applyResidentSwitchValue(sessionId, value)
+      }
+    })
+    entry = { enabled, ...(stop === undefined ? {} : { stop }), refresh: () => readResidentSwitch(sessionId) }
+    residentSwitchStores.set(id, entry)
+    return entry
+  }
+  const activateResidentSwitch = (sessionId: SessionId): void => {
+    activeResidentSession = sessionId
+    const entry = ensureResidentSwitch(sessionId)
+    setResidentSessionGate(entry.enabled.getSnapshot())
+    void entry.refresh()
+  }
+  const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
+    const result = await ctx.connection.rpc.call('/api', 'turnResident/setEnabled', { args: { sessionId, enabled } })
+    if (!result.ok) throw new Error(result.error?.message ?? 'turnResident/setEnabled failed')
+    const value = result.value as any
+    if (value?.ok === false || value?.value?.ok === false) {
+      throw new Error(String(value?.reason ?? value?.value?.reason ?? 'turnResident/setEnabled rejected'))
+    }
+    const next = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : enabled
+    applyResidentSwitchValue(sessionId, next)
+  }
+  ctx.effect(() => () => {
+    for (const entry of residentSwitchStores.values()) entry.stop?.()
+    residentSwitchStores.clear()
+  }, 'ui-chat: resident session switch subscriptions')
   // Each hold is its own token, so a release can only drop the hold it was
   // issued for: one arriving after a dismissal or a later acquisition leaves
   // that newer hold alone.
@@ -283,6 +347,7 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId): ChatFlowDataInjected => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
+      activateResidentSwitch(sessionId)
       return { ...nodeSources(binding), hooks: { presentation, connectionState } }
     },
   }, ChatFlow))
@@ -304,6 +369,7 @@ export function apply(ctx: Context): void {
       inject: (sessionId: SessionId): ChatViewInjected => {
         const binding = ctx.sessions.binding(sessionId)
         if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
+        activateResidentSwitch(sessionId)
         const session = binding.session
         const chat = chatSource(binding)
         return {
@@ -399,6 +465,18 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({
       name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
     }, UsagePill)
+    yield ctx.slots.register({
+      name: 'conversation.composer.dock', id: 'resident-switch', order: 20, locale: NS,
+      inject: (sessionId: SessionId) => {
+        const entry = ensureResidentSwitch(sessionId)
+        return {
+          residentSwitch: {
+            enabled: entry.enabled,
+            setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
+          },
+        }
+      },
+    }, ResidentSessionSwitch)
   })
 
   ctx.slots.inject('conversation.approval.detail', () =>

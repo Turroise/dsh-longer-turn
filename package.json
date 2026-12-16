@@ -1,6 +1,6 @@
 {
   "name": "dsh-longer-turn",
-  "version": "1.0.0",
+  "version": "0.0.3",
   "private": true,
   "description": "Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness",
   "license": "MIT",

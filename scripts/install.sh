@@ -26,7 +26,7 @@
 #                              every other profile change), then install this
 #                              version. The legacy root stays on disk so a
 #                              rollback restores a usable previous install.
-#   --with-theme               mount real dsh-claude-style 0.23.2 read-only
+#   --with-theme               mount real dsh-claude-style 0.23.2/0.23.3 read-only
 #   --with-genui               mount real @changfenhuang/dsh-genui read-only
 #   --with-workspace-changes   mount official @deepseek-ai/dsh-workspace-changes
 #   --deterministic            scripted-model oriented isolated profile: disable
@@ -34,7 +34,7 @@
 #                              log, agent-default-model = scripted/scripted-model
 #   --scripted-adapter <path>  insert a scripted LLM adapter Host plugin
 #   --extra-insert <id>=<path> insert an extra Host plugin (repeatable)
-#   --dsh-install <dir>        DSH 0.3.0-rc.2 install (default env DSH_INSTALL_DIR)
+#   --dsh-install <dir>        DSH 0.3.0-rc.3 install (default env DSH_INSTALL_DIR)
 #   --real-profile-modules <d> read-only source of real profile plugins
 #   --theme-dir <dir>          override path of dsh-claude-style
 #   --genui-dir <dir>          override path of @changfenhuang/dsh-genui
@@ -199,7 +199,7 @@ if manifest.get('upstream', {}).get('agentLoopSha256'):
     src = os.path.join(dsh, 'node_modules', '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
     digest = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     if digest != manifest['upstream']['agentLoopSha256']:
-        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.3.0-rc.2 baseline')
+        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.3.0-rc.3 baseline')
 print(f"pins ok: dsh={actual}; manifest files={len(manifest['files'])}")
 PY
 
@@ -207,7 +207,7 @@ PY
 TMPK=$(mktemp)
 trap 'rm -f "$TMPK"' EXIT
 DSH_INSTALL_DIR="$DSH_INSTALL" bash "$PKG_ROOT/payload/kernel/apply.sh" "$TMPK" >/dev/null
-if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js"; then
+if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js"; then
   echo "kernel overlay does not match installed original + packaged patch" >&2; exit 6
 fi
 
@@ -271,7 +271,7 @@ if [ "$WITH_THEME" = 1 ]; then
   THEME_SRC=$(abs_of "${THEME_DIR:-$REAL_PROFILE_MODULES/dsh-claude-style}")
   [ -f "$THEME_SRC/package.json" ] || { echo "theme package not found: $THEME_SRC" >&2; exit 8; }
   TV=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$THEME_SRC/package.json")
-  [ "$TV" = "0.23.2" ] || { echo "theme version mismatch: required 0.23.2, found $TV" >&2; exit 8; }
+  case "$TV" in 0.23.2|0.23.3) ;; *) echo "theme version mismatch: required 0.23.2 or 0.23.3, found $TV" >&2; exit 8 ;; esac
 fi
 if [ "$WITH_GENUI" = 1 ]; then
   GENUI_SRC=$(abs_of "${GENUI_DIR:-$REAL_PROFILE_MODULES/@changfenhuang/dsh-genui}")
@@ -318,7 +318,7 @@ link_pkg "$BUNDLE_NAME" "$STAGED_BUNDLE"
 # Update isolated profile package.json (bundles/dependencies only).
 python3 - "$PROFILE_DIR/package.json" "$PROFILE" "$FRESH" "$DETERMINISTIC" \
   "$THEME_SRC" "$GENUI_SRC" "$WS_SRC" "$BUNDLE_NAME" "$STAGED_BUNDLE" <<'PY'
-import json, sys
+import json, os, sys
 path, profile, fresh, det, theme, genui, ws, bundle_name, bundle_dir = sys.argv[1:10]
 pkg = json.load(open(path))
 pkg.setdefault('dsh', {}).setdefault('profile', {})
@@ -335,9 +335,13 @@ if bundle_name not in bundles:
     bundles.append(bundle_name)
 pkg['dsh']['profile']['bundles'] = bundles
 deps = pkg.setdefault('dependencies', {})
-if theme: deps['dsh-claude-style'] = '0.23.2'
+if theme:
+    try:
+        deps['dsh-claude-style'] = json.load(open(os.path.join(theme, 'package.json')))['version']
+    except Exception:
+        deps['dsh-claude-style'] = '0.23.2'
 if genui: deps['@changfenhuang/dsh-genui'] = '0.0.0-readonly-link'
-if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.3.0-rc.2'
+if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.3.0-rc.3'
 deps[bundle_name] = 'link:' + bundle_dir
 json.dump(pkg, open(path, 'w'), indent=2)
 open(path, 'a').write('\n')

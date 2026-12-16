@@ -5,7 +5,7 @@
  * - `ctx.watchers`: persistent Host watcher service (file/directory, process,
  *   port, command, HTTP, time/timeout, webhook). Probes run on the Host and
  *   never call a model; triggered events go through `ctx.turnResident.deliverEvent`
- *   in the same resident turn.
+ *   (work/shared/CONTRACT.md §5).
  * - `ctx.sentinelCompat`: dsh-sentinel 0.16/0.17 sidecar compatibility layer
  *   that routes fired batches of resident sessions into the same turn with the
  *   original `{ kind: 'sentinel', watchIds }` source.

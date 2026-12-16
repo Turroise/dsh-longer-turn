@@ -12,7 +12,7 @@ import type { ChatStoreState } from '../contract/store.ts'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 import {
-  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 } from '../resident/resident-turn.ts'
 import type { InternalRoundRef } from './internal-rounds.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
@@ -142,6 +142,7 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
 
 /** Render a process group with local disclosure and the existing outer-Turn visibility. */
 export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGroup, useGroupHeaderAction, ...props }: ChatGroupSeatProps) {
+  useResidentSessionGate()
   const members = useChatGroup(groupKey, group => group?.members)
   const turn = useChatGroup(groupKey, group => group?.data.turn)
   const closed = useChatGroup(groupKey, group => group?.data.closed)
@@ -227,7 +228,10 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const bodyRef = props.useGroupAction(grouped && !open, reveal)
   const contentRef = useRef<HTMLDivElement>(null)
   const bodyId = useId()
-  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open, grouped)
+  // Resident presentation keeps every native process body bounded (max-height +
+  // fade + scrollbar) even while the Turn is still running / flat.
+  const capEligible = residentActive || grouped
+  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible)
   const toggle = useCallback(() => {
     if (!open) initialize(closed === false ? 'bottom' : 'top')
     setOpen(!open)
@@ -235,18 +239,18 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   // With next-input timing the height cap applies only to a group the reader opened. A closing body keeps
   // the cap it was last shown with, so the transition starts from what is on screen: a reader-opened group
   // closes from its cap, and a flat latest Turn becoming historical closes from its flat height.
-  const shownCap = !grouped ? false : open ? true : undefined
+  const shownCap = !capEligible ? false : open ? true : undefined
   const [closingCap, setClosingCap] = useState(shownCap ?? true)
   if (shownCap !== undefined && shownCap !== closingCap) setClosingCap(shownCap)
   if (members === undefined) return null
-  const capped = grouped && (!deferCompletedTurns || (shownCap ?? closingCap))
+  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap))
   const classes = [css.body, !capped ? css.expandedBody : '',
     capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
   return (
     <div ref={rootRef} className={roundMode ? `${css.root} ${residentCss.roundNested}` : css.root} data-chat-group-key={groupKey}
       data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
       data-chat-paging-anchor={grouped && !open || undefined}
-      data-step-process data-group-expanded-mode={!grouped || undefined}
+      data-step-process data-group-expanded-mode={!capped || undefined}
       data-resident-active={residentActive || undefined}
       data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
       data-resident-entry-hidden={entryHidden || undefined}
@@ -259,6 +263,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
           usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
       </div>
       <div ref={bodyRef} id={bodyId} className={classes.join(' ')} data-step-process-body
+        data-resident-scroll={residentActive ? 'step' : undefined}
         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
         {...events}>
         <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">

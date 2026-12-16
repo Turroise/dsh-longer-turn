@@ -306,6 +306,14 @@ export interface ResidentOwnerProps {
   readonly entries: readonly ResidentEntryData[]
   /** Number of internally derived trigger rounds for this turn (outer control count). */
   readonly roundCount?: number
+  /** Cumulative stats derived from the same rounds; outer total === sum of round stats. */
+  readonly stats?: {
+    readonly rounds: number
+    readonly thinking: number
+    readonly output: number
+    readonly tool: number
+    readonly record: number
+  }
   readonly finalStep: number | null
   readonly turnData: ResidentTurnData
   entryOpen?(step: number): boolean

@@ -10,9 +10,9 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 import {
-  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
+  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 } from '../resident/resident-turn.ts'
-import { collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
+import { aggregateRoundStats, collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { stepRunsGrouped } from './step-process.ts'
 import css from './ChatView.module.css'
@@ -64,6 +64,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   cwd, openFile, inspectCall, inspectRequest, forkAt,
   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
 }: ChatNodeSeatProps) {
+  useResidentSessionGate()
   const bottom = useChatNodeBottom(nodeKey)
   const node = useChatNode(nodeKey)
   const routedNode = node as ChatNode | undefined
@@ -174,6 +175,11 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const finalStep = residentData?.finalStep ?? null
   const inFinalStep = residentActive && candidateStep !== undefined && finalStep === candidateStep
   const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart)
+  // A round collapse folds only thinking/tool/process rows; that round's
+  // user-visible assistant output rows (including genUI cards inside them) stay visible.
+  const visibleOutputRow = routedNode?.kind === 'assistant-step'
+    && groupPart !== 'reasoning'
+    && hasAssistantReplyContent(routedNode.data.blocks)
   let residentHidden = false
   if (residentActive) {
     if (residentKind === 'resident-process') {
@@ -185,7 +191,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     } else if (finalReplyVisible) {
       residentHidden = false
     } else if (inFinalStep) {
-      residentHidden = outerCollapsed || roundCollapsed
+      residentHidden = outerCollapsed || (roundCollapsed && !finalReplyVisible)
+    } else if (visibleOutputRow) {
+      residentHidden = outerCollapsed
     } else if (residentKind === 'turn-process') {
       residentHidden = true
     } else {
@@ -264,13 +272,14 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       }
       : entry)
   }, [residentData, stepSource, candidateStep])
-  // Only the outer control consumes the internal round count; derive it once for
-  // that seat from the same trigger inputs ChatFlow uses for round headers.
-  const roundCount = useMemo(() => {
+  // Only the outer control consumes the round count and cumulative stats; derive
+  // them once for that seat from the same trigger inputs ChatFlow uses for rounds.
+  const turnStats = useMemo(() => {
     if (!residentActive || residentData === undefined || routedNode?.kind !== 'resident-process') return undefined
     const triggers = collectTriggerNodes(nodeStore).get(residentData.turn) ?? []
-    return deriveInternalRounds(residentData, triggers).length
+    return aggregateRoundStats(deriveInternalRounds(residentData, triggers))
   }, [residentActive, residentData, routedNode?.kind, nodeStore])
+  const roundCount = turnStats?.rounds
   const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
     ? null
     : {
@@ -296,6 +305,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
           outerCollapsed,
           entries: displayEntries,
           ...(roundCount === undefined ? {} : { roundCount }),
+          ...(turnStats === undefined ? {} : { stats: turnStats }),
           finalStep,
           turnData: residentData,
           entryOpen: (_step: number) => entryOpen,
@@ -306,7 +316,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     }, [
     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
     loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
+    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
   ])
   if (routedNode === undefined || owner === null) return null
   // Rounds replace the synthetic per-step entry headers.

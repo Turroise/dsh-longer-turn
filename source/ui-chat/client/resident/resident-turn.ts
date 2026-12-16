@@ -1,9 +1,11 @@
 /**
- * Turn-resident two-level process projection (DSH 0.3.0-rc.2 contract v1).
+ * Turn-resident two-level process projection (DSH 0.3.0-rc.3 contract v1).
  * Reads only durable session events: standard interaction events plus
  * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { useSyncExternalStore } from 'react'
 
 export type ResidentEntryStatus = 'running' | 'settled' | 'interrupted'
 
@@ -43,6 +45,12 @@ export interface ResidentTurnData {
   readonly hasProcess: boolean
   readonly turnClosed: boolean
   readonly endKind?: string
+  /** Real turn/start event time (ms epoch); fallback earliest ledger entry. */
+  readonly startTime: number
+  /** Real turn/end event time (ms epoch) when closed; fallback latest entry. */
+  readonly endTime?: number
+  /** Session-level feature switch gating (false disables the two-level presentation). */
+  readonly sessionEnabled?: boolean
   readonly entries: readonly ResidentEntryData[]
   readonly finalStep: number | null
   readonly report: ResidentReportData | null
@@ -102,6 +110,8 @@ interface ResidentState {
   readonly reports: ReportState[]
   endKind?: string
   turnClosed: boolean
+  startTime?: number
+  endTime?: number
 }
 
 function eventTurn(event: { type: string; data?: unknown }): number | undefined {
@@ -135,6 +145,10 @@ function applyMatch(state: ResidentState, match: any): ResidentState {
   const seq: number = typeof event.seq === 'number' ? event.seq : 0
   const time: number = typeof event.time === 'number' ? event.time : 0
   const data = event.data ?? {}
+  if (type === 'turn/start') {
+    if (state.startTime === undefined) state.startTime = time
+    return state
+  }
   if (type === 'plugin:turn-resident/turn') {
     if (data.resident !== false) state.resident = true
     return state
@@ -163,6 +177,7 @@ function applyMatch(state: ResidentState, match: any): ResidentState {
   }
   if (type === 'turn/end') {
     state.turnClosed = true
+    if (time > 0) state.endTime = time
     const reason = data.reason
     state.endKind = typeof reason === 'object' && reason !== null && typeof reason.kind === 'string' ? reason.kind : undefined
     return state
@@ -317,6 +332,11 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
       live: !settled,
     })
   }
+  const entryTimes = entries.map(entry => entry.time).filter(time => Number.isFinite(time) && time > 0)
+  const firstEntryTime = entryTimes.length > 0 ? Math.min(...entryTimes) : 0
+  const lastEntryTime = entryTimes.length > 0 ? Math.max(...entryTimes) : 0
+  const startTime = state.startTime ?? firstEntryTime
+  const endTime = state.endTime ?? (state.turnClosed && lastEntryTime > 0 ? Math.max(lastEntryTime, startTime) : undefined)
   return {
     turn: state.turn,
     resident: state.resident,
@@ -325,6 +345,8 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
     hasProcess: hasTurnProcess(state, entries, finalStep),
     turnClosed: state.turnClosed,
     ...(state.endKind !== undefined ? { endKind: state.endKind } : {}),
+    startTime,
+    ...(endTime === undefined ? {} : { endTime }),
     entries,
     finalStep,
     report: report === undefined || report.reportStep === null || report.reportSeq === null ? null : {
@@ -337,6 +359,50 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
     },
     rejected: rejected === undefined ? null : { attempt: rejected.attempt, missingSteps: rejected.missingSteps },
   }
+}
+
+export type ResidentTurnStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
+
+/** Session-level switch (Host setting record / RPC); default ON. */
+export const residentSessionGate = createSnapshotStore<boolean>(true)
+
+export function setResidentSessionGate(enabled: boolean): void {
+  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled)
+}
+
+export function useResidentSessionGate(): boolean {
+  return useSyncExternalStore(residentSessionGate.subscribe, residentSessionGate.getSnapshot)
+}
+
+/** Whether the session-level switch permits the resident presentation. */
+export function residentSessionEnabled(data: ResidentTurnData | undefined): boolean {
+  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot()
+}
+
+/** Accurate task status derived only from real turn events and ledger entries. */
+export function residentTurnStatus(data: ResidentTurnData): ResidentTurnStatus {
+  if (data.turnClosed) {
+    if (data.endKind === 'completed') {
+      // A closed resident turn without a qualified final report is not a normal completion.
+      if (data.resident && data.report === null) return 'failed'
+      return 'completed'
+    }
+    const kind = data.endKind ?? ''
+    if (/abort|cancel|stop|interrupt|close|remove/i.test(kind)) return 'stopped'
+    return 'failed'
+  }
+  if (data.resident && data.entries.length > 0 && data.entries.every(entry => entry.status === 'settled')) return 'waiting'
+  return 'running'
+}
+
+/** Real elapsed milliseconds from turn/start to turn/end (or now while active). */
+export function residentTurnDurationMs(data: ResidentTurnData, now: number = Date.now()): number {
+  if (!Number.isFinite(data.startTime) || data.startTime <= 0) return 0
+  if (data.turnClosed) {
+    const end = data.endTime !== undefined ? data.endTime : Math.max(data.startTime, ...data.entries.map(entry => entry.time).filter(Number.isFinite), data.startTime)
+    return Math.max(0, end - data.startTime)
+  }
+  return Math.max(0, now - data.startTime)
 }
 
 function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData | undefined {
@@ -539,6 +605,8 @@ export function registerResidentTurnNodes(ctx: Context): void {
 
 /** Whether the two-level resident presentation applies to a turn under the chosen scope. */
 export function residentPresentationActive(data: ResidentTurnData | undefined, mode: string): boolean {
+  if (!residentSessionEnabled(data)) return false
+
   if (data === undefined) return false
   return mode === 'resident'
     ? data.resident

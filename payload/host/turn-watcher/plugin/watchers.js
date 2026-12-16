@@ -5,7 +5,7 @@
  * - Host-side probes (file/directory, process, port, command, HTTP, time/timeout,
  *   webhook) never call a model. Triggered events are queued durably and delivered
  *   through the shared turn-resident Host interface `deliver(sessionId, event)`
- *   in the same resident turn.
+ *   (work/shared/CONTRACT.md §5).
  * - Event ids are stable; delivery is at-least-once, deduped by the Host and by
  *   this service's durable receipt. Restart requeues undelivered events and keeps
  *   active watches with their probe baselines.

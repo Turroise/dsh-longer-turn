@@ -1,8 +1,6 @@
+/* No extra rail left of the user prompt / final report: keep official alignment. */
 .member {
   box-sizing: border-box;
-  padding-left: 16px;
-  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
-  margin-left: 4px;
 }
 
 .entry,
@@ -241,9 +239,8 @@
 .roundMember,
 .roundNested {
   box-sizing: border-box;
-  padding-left: 14px;
-  margin-left: 2px;
-  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
+  padding-left: 12px;
+  margin-left: 0;
 }
 
 .roundNested {
@@ -396,9 +393,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 10px;
-  padding: 4px 8px 6px 14px;
-  margin-left: 2px;
-  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
+  padding: 4px 8px 6px 8px;
+  margin-left: 0;
   color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
   font: inherit;
   font-size: var(--dsh-content-font-size-secondary, 12px);
@@ -450,4 +446,75 @@
   .roundStatus[data-status="running"]::before {
     animation: none !important;
   }
+}
+
+
+/* vNext outer task header: status + total duration, round-labeled collapsed state. */
+.statusDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.statusDot[data-status="running"] {
+  opacity: 0.9;
+  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
+}
+
+.statusDot[data-status="waiting"] {
+  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
+  opacity: 0.9;
+}
+
+.statusDot[data-status="failed"],
+.statusDot[data-status="stopped"] {
+  background: var(--dsw-alias-state-error-primary, currentColor);
+  opacity: 0.9;
+}
+
+.statsRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 -8px;
+  padding: 4px 8px 6px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statsRow[hidden] {
+  display: none;
+}
+
+.statsTitle {
+  color: var(--dsw-alias-label-secondary, inherit);
+  font-weight: 500;
+}
+
+.statItem {
+  flex: none;
+}
+
+.roundFooterStats {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* Resident process bodies stay bounded with a scrollbar and native top/bottom fades. */
+[data-resident-scroll="step"] {
+  max-height: min(400px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }

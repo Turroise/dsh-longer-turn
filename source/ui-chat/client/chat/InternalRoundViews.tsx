@@ -4,7 +4,7 @@ import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primit
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
 import {
-  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 } from '../resident/resident-turn.ts'
 import type { InternalRoundData } from './internal-rounds.ts'
 import { sourceLabel } from './ResidentViews.tsx'
@@ -55,6 +55,7 @@ function phaseKey(phase: InternalRoundData['phase']): string {
 export const InternalRoundRow = memo(function InternalRoundRow({
   role, round, anchorKey, useChatNodeProcess, usePresentation, useStore, actions, useGroupAction, t,
 }: InternalRoundRowProps) {
+  useResidentSessionGate()
   const presentation = useChatNodeProcess(anchorKey)
   const residentMode = usePresentation(policy => policy.residentProcess)
   const data = presentation?.resident
@@ -75,7 +76,8 @@ export const InternalRoundRow = memo(function InternalRoundRow({
     if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true)
     if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true)
   }, [actions, data, outerKey, roundCollapsed, round.index])
-  const hidden = role === 'footer' ? (collapsed || roundCollapsed) : collapsed
+  // Round collapse folds only process rows; the stats footer stays visible.
+  const hidden = collapsed
   const ref = useGroupAction(hidden, reveal)
   if (!active || data === undefined || (role === 'footer' && !round.ended)) return null
   const parts = countParts(round, t)
@@ -134,12 +136,25 @@ export const InternalRoundRow = memo(function InternalRoundRow({
       data-internal-round-steps={steps}
       data-internal-round-status={round.phase}
       data-internal-round-open={roundOpen ? 'true' : 'false'}
+      data-round-thinking={round.thoughtCount}
+      data-round-output={round.outputCount}
+      data-round-tool={round.toolCallCount}
+      data-round-record={round.recordCount}
       data-chat-anchor-key={`round:${round.turn}:${round.index}:footer`}
       data-chat-flow-kind="internal-round-footer"
       data-chat-turn={round.turn}
     >
       <span className={css.roundFooterTitle}>{t('resident.round.footer', { index: round.index })}</span>
-      {parts.length > 0 && <span className={css.roundFooterMeta}>{parts.join(t('message.stepProcess.comma'))}</span>}
+      <span className={css.roundFooterStats} data-resident-round-stats="true">
+        {(['thinking', 'output', 'tool', 'record'] as const).map(key => {
+          const count = key === 'thinking' ? round.thoughtCount : key === 'output' ? round.outputCount : key === 'tool' ? round.toolCallCount : round.recordCount
+          return (
+            <span key={key} className={css.roundFooterMeta} data-resident-round-stat={key} data-resident-round-stat-value={count}>
+              {t(`resident.stats.${key}`, { count })}
+            </span>
+          )
+        })}
+      </span>
       {round.lastText !== undefined && round.lastText !== '' && (
         <span className={css.roundFooterText} data-internal-round-footer-text>{round.lastText}</span>
       )}

@@ -1,7 +1,7 @@
 /** Renderers for the turn-resident outer process control and per-entry headers. */
-import { memo } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { isResidentDegradedSource, type ResidentEntryData } from '../resident/resident-turn.ts'
+import { isResidentDegradedSource, residentTurnDurationMs, residentTurnStatus, type ResidentEntryData } from '../resident/resident-turn.ts'
 import css from './Resident.module.css'
 
 const SOURCE_KEYS: Record<string, string> = {
@@ -50,44 +50,103 @@ function entryPreview(entry: ResidentEntryData): string {
   return ''
 }
 
+function formatDuration(ms: number, t: any): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  const seconds = total % 60
+  if (hours > 0) return t('resident.duration.hours', { hours, minutes, seconds })
+  if (total >= 60) return t('resident.duration.minutes', { minutes, seconds })
+  return t('resident.duration.seconds', { seconds })
+}
+
+function useLiveNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [active])
+  return now
+}
+
+const STAT_KEYS = ['rounds', 'thinking', 'output', 'tool', 'record'] as const
+
 /** Outer whole-turn process disclosure; collapsed only after a qualified final report. */
 export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
-  const { node, resident, t } = props
+  const { resident, t } = props
+  const turnData = resident?.turnData
+  const live = turnData !== undefined && turnData.turnClosed !== true
+  const now = useLiveNow(live)
   if (resident === undefined || resident.active !== true) return null
-  if (resident.turnData?.hasProcess === false) return null
+  if (turnData?.hasProcess === false) return null
   const open = resident.outerOpen
   const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
-  const label = resident.outerCollapsed
-    ? t('resident.process.collapsed')
-    : t('resident.process.expanded')
+  const status = residentTurnStatus(turnData)
+  const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
+  const durationText = formatDuration(durationMs, t)
+  const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
+  const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 }
+  const totalAttrs = {
+    'data-resident-total-rounds': stats.rounds,
+    'data-resident-total-thinking': stats.thinking,
+    'data-resident-total-output': stats.output,
+    'data-resident-total-tool': stats.tool,
+    'data-resident-total-record': stats.record,
+  }
   return (
-    <button
-      type="button"
-      className={css.process}
-      data-resident-process="true"
-      data-resident-process-turn={resident.turn}
-      data-resident-process-open={open ? 'true' : 'false'}
-      data-resident-qualified={resident.qualified ? 'true' : 'false'}
-      data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
-      data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
-      data-resident-outer-key={resident.reportKey}
-      data-resident-round-count={roundCount}
-      data-resident-final-step={resident.finalStep ?? undefined}
-      aria-expanded={resident.outerFoldable ? open : true}
-      disabled={!resident.outerFoldable}
-      onClick={(event) => {
-        event.currentTarget.focus()
-        resident.setOuterOpen(!open)
-      }}
-    >
-      <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
-      <span className={css.processLabel}>{label}</span>
-      {roundCount > 1 && (
-        <span className={css.count} data-resident-round-count-label>
-          {t('resident.process.rounds', { count: roundCount })}
-        </span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        className={css.process}
+        data-resident-process="true"
+        data-resident-process-turn={resident.turn}
+        data-resident-process-open={open ? 'true' : 'false'}
+        data-resident-qualified={resident.qualified ? 'true' : 'false'}
+        data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
+        data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
+        data-resident-outer-key={resident.reportKey}
+        data-resident-round-count={roundCount}
+        data-resident-final-step={resident.finalStep ?? undefined}
+        data-resident-status={status}
+        data-resident-duration-ms={durationMs}
+        data-resident-duration-live={live && turnData.startTime > 0 ? 'true' : undefined}
+        data-resident-start-time={turnData.startTime > 0 ? turnData.startTime : undefined}
+        data-resident-end-time={turnData.endTime ?? undefined}
+        {...totalAttrs}
+        aria-expanded={resident.outerFoldable ? open : true}
+        disabled={!resident.outerFoldable}
+        onClick={(event) => {
+          event.currentTarget.focus()
+          resident.setOuterOpen(!open)
+        }}
+      >
+        <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
+        <span className={css.statusDot} data-status={status} aria-hidden="true" />
+        <span className={css.processLabel} data-resident-header-label>{headerText}</span>
+        {roundCount > 1 && (
+          <span className={css.count} data-resident-header-rounds>
+            {t('resident.process.rounds', { count: roundCount })}
+          </span>
+        )}
+      </button>
+      <div
+        className={css.statsRow}
+        data-resident-stats="true"
+        data-resident-stats-scope="turn"
+        data-resident-stats-turn={resident.turn}
+        hidden={!open}
+        {...totalAttrs}
+      >
+        <span className={css.statsTitle}>{t('resident.stats.title')}</span>
+        {STAT_KEYS.map(key => (
+          <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
+            {t(`resident.stats.${key}`, { count: stats[key] })}
+          </span>
+        ))}
+      </div>
+    </>
   )
 })
 

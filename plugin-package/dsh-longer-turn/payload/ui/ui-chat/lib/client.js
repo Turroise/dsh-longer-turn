@@ -16,7 +16,7 @@ var __copyProps = (to, from2, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// source/ui-chat/client/index.ts
+// dsh-turn-resident/source/ui-chat/client/index.ts
 var index_exports = {};
 __export(index_exports, {
   EMPTY_CHAT_SNAPSHOT: () => EMPTY_CHAT_SNAPSHOT,
@@ -41,8 +41,8 @@ function sessionDirectory(sessions, sessionId) {
   return (typeof live === "string" ? live : void 0) ?? selectSessionDirectory(sessions.list.getSnapshot(), sessionId);
 }
 
-// source/ui-chat/client/apply.ts
-var import_dsh_client_store7 = require("@deepseek-ai/dsh-client-store");
+// dsh-turn-resident/source/ui-chat/client/apply.ts
+var import_dsh_client_store8 = require("@deepseek-ai/dsh-client-store");
 
 var FILE_ADDRESS_PREFIX = "dsh-resource://file/";
 function encodeSegment(segment) {
@@ -75,7 +75,7 @@ function fileMediaUrl(base, path) {
   return new URL(`api/file?path=${encodeURIComponent(path)}`, base).href;
 }
 
-// source/ui-chat/client/contract/snapshot.ts
+// dsh-turn-resident/source/ui-chat/client/contract/snapshot.ts
 var EMPTY_LIST = [];
 var EMPTY_TIMELINE = { turnOrder: EMPTY_LIST, turns: /* @__PURE__ */ new Map() };
 var EMPTY_NODE_SOURCE = {
@@ -125,7 +125,7 @@ var EMPTY_CHAT_SNAPSHOT = {
   }
 };
 
-// source/ui-chat/client/chat/ApprovalCommand.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ApprovalCommand.tsx
 function commandOf(call) {
   if (call === void 0) return void 0;
   try {
@@ -147,22 +147,22 @@ function ApprovalCommand({ callId, useChat }) {
   return command ?? null;
 }
 
-// source/ui-chat/client/file-path.ts
+// dsh-turn-resident/source/ui-chat/client/file-path.ts
 function sessionFilePath(ctx, sessionId) {
   return (path) => resolveWorkspacePath(sessionDirectory(ctx.sessions, sessionId), path);
 }
 
-// source/ui-chat/client/chat/ChatView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatView.tsx
 var import_react11 = require("react");
 var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/contract/group-tree.ts
+// dsh-turn-resident/source/ui-chat/client/contract/group-tree.ts
 var DEPTH = { exchange: 0, input: 1, turn: 2, process: 3 };
 function isAtOrOutside(node, position) {
   return node.groupTree !== void 0 && DEPTH[node.groupTree] <= DEPTH[position];
 }
 
-// source/ui-chat/client/markdown-labels.ts
+// dsh-turn-resident/source/ui-chat/client/markdown-labels.ts
 function markdownLabels(t) {
   return {
     code: { copyLabel: t("copy"), copiedLabel: t("copied"), toolbarLabels: { codeLabel: t("codeBlock.title"), wrapLabel: t("codeBlock.wrap"), unwrapLabel: t("codeBlock.unwrap") } },
@@ -170,13 +170,13 @@ function markdownLabels(t) {
   };
 }
 
-// source/ui-chat/client/chat/TurnNavigator.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnNavigator.tsx
 var import_react = require("react");
 var import_react_virtual = require("@tanstack/react-virtual");
 
 var TurnNavigator_default = { "slot": "uic_2b5afd56_slot", "frame": "uic_2b5afd56_frame", "scroller": "uic_2b5afd56_scroller", "fadeTop": "uic_2b5afd56_fadeTop", "fadeBottom": "uic_2b5afd56_fadeBottom", "marks": "uic_2b5afd56_marks", "mark": "uic_2b5afd56_mark", "markUnloaded": "uic_2b5afd56_markUnloaded", "markPreview": "uic_2b5afd56_markPreview", "markBusy": "uic_2b5afd56_markBusy", "markActive": "uic_2b5afd56_markActive", "preview": "uic_2b5afd56_preview", "previewPrompt": "uic_2b5afd56_previewPrompt", "previewResponse": "uic_2b5afd56_previewResponse" };
 
-// source/ui-chat/client/chat/TurnNavigator.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnNavigator.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var TURN_SPACING_PX = 10;
 var RAIL_INSET_PX = 6;
@@ -433,12 +433,12 @@ function TurnNavigatorRail({ items, activeTurn, busyTurn, onNavigate, onHiddenBl
 }
 var TurnNavigator = (0, import_react.memo)((0, import_react.forwardRef)(TurnNavigatorRail));
 
-// source/ui-chat/client/chat/ChatAside.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatAside.tsx
 var import_react2 = require("react");
 
 var ChatView_default = { "frame": "uic_fc09df10_frame", "root": "uic_fc09df10_root", "scroll": "uic_fc09df10_scroll", "column": "uic_fc09df10_column", "textInteraction": "uic_fc09df10_textInteraction", "flowItem": "uic_fc09df10_flowItem", "older": "uic_fc09df10_older", "running": "uic_fc09df10_running", "turnSpacer": "uic_fc09df10_turnSpacer", "callRow": "uic_fc09df10_callRow", "hint": "uic_fc09df10_hint", "runningDivider": "uic_fc09df10_runningDivider", "runningContent": "uic_fc09df10_runningContent", "runningText": "uic_fc09df10_runningText", "runningIcon": "uic_fc09df10_runningIcon", "runningWhaleAnimated": "uic_fc09df10_runningWhaleAnimated", "runningWhaleStill": "uic_fc09df10_runningWhaleStill", "openError": "uic_fc09df10_openError", "historyHidden": "uic_fc09df10_historyHidden", "asideSlot": "uic_fc09df10_asideSlot", "toBottomSlot": "uic_fc09df10_toBottomSlot", "toBottom": "uic_fc09df10_toBottom", "modalAction": "uic_fc09df10_modalAction" };
 
-// source/ui-chat/client/chat/ChatAside.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatAside.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var ChatAside = (0, import_react2.memo)(function ChatAside2({ renderSlot }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: ChatView_default.asideSlot, "data-chat-aside": "", children: renderSlot("conversation.chat.aside", {}) });
@@ -478,7 +478,7 @@ function SessionSeq(value) {
   return brandNumber(value);
 }
 
-// source/ui-chat/client/chat/turn-rail-items.ts
+// dsh-turn-resident/source/ui-chat/client/chat/turn-rail-items.ts
 var EMPTY_ITEMS = [];
 function outlineEntry(value) {
   if (typeof value !== "object" || value === null) return void 0;
@@ -520,10 +520,10 @@ function mergeTurnRailItems(loaded, outline) {
   return [...byTurn.values()].sort((left, right) => left.turn - right.turn);
 }
 
-// source/ui-chat/client/chat/text-interaction.ts
+// dsh-turn-resident/source/ui-chat/client/chat/text-interaction.ts
 var import_react3 = require("react");
 
-// source/ui-chat/client/chat/text-selection.ts
+// dsh-turn-resident/source/ui-chat/client/chat/text-selection.ts
 var PROJECTED_BLOCK_TAGS = /* @__PURE__ */ new Set([
   "ADDRESS",
   "ARTICLE",
@@ -686,7 +686,7 @@ function selectedText(selection) {
   return text === "" ? null : text;
 }
 
-// source/ui-chat/client/chat/text-interaction.ts
+// dsh-turn-resident/source/ui-chat/client/chat/text-interaction.ts
 function rectBounds(rect) {
   return { left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height };
 }
@@ -977,10 +977,10 @@ function useTextInteraction(rootRef, surfaceRef, dispatchInteraction, registered
   return { active, dismiss, readText, clearSelection };
 }
 
-// source/ui-chat/client/chat/use-chat-scroll.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-scroll.ts
 var import_react10 = require("react");
 
-// source/ui-chat/client/chat/use-chat-navigation.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-navigation.ts
 var import_react4 = require("react");
 var ChatNavigation = class {
   constructor(viewport, reading2, input, onBusyTurn, onHistoryIntent = () => {
@@ -1239,10 +1239,10 @@ function useChatNavigation(viewport, reading2, input) {
   return { navigation, busyTurn, historyPending: historyIntent === "manual", historyProcessing: historyIntent !== "none" };
 }
 
-// source/ui-chat/client/chat/use-chat-reading.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-reading.ts
 var import_react6 = require("react");
 
-// source/ui-chat/client/chat/use-scroll-follow.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-scroll-follow.ts
 var import_react5 = require("react");
 function scrollMetrics(element) {
   const height = element.clientHeight;
@@ -1400,7 +1400,7 @@ function useScrollFollow(initial, threshold) {
   return follow;
 }
 
-// source/ui-chat/client/chat/use-chat-reading.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-reading.ts
 var FOLLOW_THRESHOLD = 24;
 var SCROLL_SAMPLE_INTERVAL_MS = 500;
 var ChatReading = class {
@@ -1639,13 +1639,13 @@ function useChatReading(viewport, store, initialTurn) {
   return { reading: reading2, state };
 }
 
-// source/ui-chat/client/chat/use-chat-viewport.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-viewport.ts
 var import_react9 = require("react");
 
-// source/ui-chat/client/chat/flow-motion.ts
+// dsh-turn-resident/source/ui-chat/client/chat/flow-motion.ts
 var import_react8 = require("react");
 
-// source/ui-chat/client/chat/searchable-hidden.ts
+// dsh-turn-resident/source/ui-chat/client/chat/searchable-hidden.ts
 var import_react7 = require("react");
 function useSearchableHidden(hidden, reveal, transition) {
   const ref = (0, import_react7.useRef)(null);
@@ -1674,7 +1674,7 @@ function useSearchableHidden(hidden, reveal, transition) {
   return ref;
 }
 
-// source/ui-chat/client/chat/flow-motion.ts
+// dsh-turn-resident/source/ui-chat/client/chat/flow-motion.ts
 var FADE_OUT_MS = 70;
 var CLOSE_DELAY_MS = 50;
 var CLOSE_MS = 110;
@@ -2079,7 +2079,7 @@ function useMotionHidden(ref, hidden, motion) {
   }, [ref, hidden, transition]);
 }
 
-// source/ui-chat/client/chat/use-chat-viewport.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-viewport.ts
 var READING_INTENTS = ["wheel", "touchstart", "pointerdown", "keydown", "beforematch"];
 var SCROLL_KEYS = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 var ChatViewport = class {
@@ -3047,7 +3047,7 @@ function useChatViewport() {
   return { viewport, listRef, columnRef };
 }
 
-// source/ui-chat/client/chat/use-chat-scroll.ts
+// dsh-turn-resident/source/ui-chat/client/chat/use-chat-scroll.ts
 function useChatScroll(input) {
   const {
     isOpen,
@@ -3254,7 +3254,7 @@ function useChatScroll(input) {
   };
 }
 
-// source/ui-chat/client/chat/ChatView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatView.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
 function openFailureMessage(error, fallback) {
   const message = error instanceof Error ? error.message : String(error);
@@ -3615,8 +3615,8 @@ function FileOpenErrorDialog({
   );
 }
 
-// source/ui-chat/client/chat/ChatFlow.tsx
-var import_react27 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ChatFlow.tsx
+var import_react28 = require("react");
 
 var SIMPLE_ESCAPES = {
   '"': '"',
@@ -4239,12 +4239,12 @@ function assertNever(value, context) {
   throw new Error(`unreachable variant${context ? ` in ${context}` : ""}: ${rendered}`);
 }
 
-// source/ui-chat/client/chat/ChatNodeSeat.tsx
-var import_react12 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ChatNodeSeat.tsx
+var import_react13 = require("react");
 var import_client2 = require("@deepseek-ai/dsh-client-ui-primitives/client");
-var import_dsh_client_store2 = require("@deepseek-ai/dsh-client-store");
+var import_dsh_client_store3 = require("@deepseek-ai/dsh-client-store");
 
-// source/ui-chat/client/contract/assistant-content.ts
+// dsh-turn-resident/source/ui-chat/client/contract/assistant-content.ts
 function hasAssistantReplyContent(blocks) {
   return blocks.some((block) => {
     if (block.kind === "reasoning" || block.kind === "tool-call") return false;
@@ -4253,7 +4253,7 @@ function hasAssistantReplyContent(blocks) {
   });
 }
 
-// source/ui-chat/client/contract/turn-process.ts
+// dsh-turn-resident/source/ui-chat/client/contract/turn-process.ts
 function sameTurnProcessSpec(left, right) {
   return left.turn === right.turn && left.controlAnchorSeq === right.controlAnchorSeq && left.processStartSeq === right.processStartSeq && left.answerAnchorSeq === right.answerAnchorSeq && left.answerStep === right.answerStep && left.inlineReasoning === right.inlineReasoning && left.messageCount === right.messageCount && left.toolCallCount === right.toolCallCount && left.subagentCount === right.subagentCount;
 }
@@ -4267,7 +4267,7 @@ function turnProcessAlwaysOpen(node) {
   return location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";
 }
 
-// source/ui-chat/client/stores.ts
+// dsh-turn-resident/source/ui-chat/client/stores.ts
 var import_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 function storedTurnProcessEntry(state, turn) {
   return state.turnProcesses.find((entry) => entry.turn === turn);
@@ -4321,7 +4321,9 @@ function createChatStore() {
   });
 }
 
-// source/ui-chat/client/resident/resident-turn.ts
+// dsh-turn-resident/source/ui-chat/client/resident/resident-turn.ts
+var import_dsh_client_store2 = require("@deepseek-ai/dsh-client-store");
+var import_react12 = require("react");
 function eventTurn(event) {
   const data = event.data;
   if (typeof data?.turn === "number") return data.turn;
@@ -4349,6 +4351,10 @@ function applyMatch(state, match) {
   const seq = typeof event.seq === "number" ? event.seq : 0;
   const time = typeof event.time === "number" ? event.time : 0;
   const data = event.data ?? {};
+  if (type === "turn/start") {
+    if (state.startTime === void 0) state.startTime = time;
+    return state;
+  }
   if (type === "plugin:turn-resident/turn") {
     if (data.resident !== false) state.resident = true;
     return state;
@@ -4377,6 +4383,7 @@ function applyMatch(state, match) {
   }
   if (type === "turn/end") {
     state.turnClosed = true;
+    if (time > 0) state.endTime = time;
     const reason = data.reason;
     state.endKind = typeof reason === "object" && reason !== null && typeof reason.kind === "string" ? reason.kind : void 0;
     return state;
@@ -4523,6 +4530,11 @@ function deriveTurnData(state) {
       live: !settled
     });
   }
+  const entryTimes = entries.map((entry) => entry.time).filter((time) => Number.isFinite(time) && time > 0);
+  const firstEntryTime = entryTimes.length > 0 ? Math.min(...entryTimes) : 0;
+  const lastEntryTime = entryTimes.length > 0 ? Math.max(...entryTimes) : 0;
+  const startTime = state.startTime ?? firstEntryTime;
+  const endTime = state.endTime ?? (state.turnClosed && lastEntryTime > 0 ? Math.max(lastEntryTime, startTime) : void 0);
   return {
     turn: state.turn,
     resident: state.resident,
@@ -4531,6 +4543,8 @@ function deriveTurnData(state) {
     hasProcess: hasTurnProcess(state, entries, finalStep),
     turnClosed: state.turnClosed,
     ...state.endKind !== void 0 ? { endKind: state.endKind } : {},
+    startTime,
+    ...endTime === void 0 ? {} : { endTime },
     entries,
     finalStep,
     report: report === void 0 || report.reportStep === null || report.reportSeq === null ? null : {
@@ -4543,6 +4557,37 @@ function deriveTurnData(state) {
     },
     rejected: rejected === void 0 ? null : { attempt: rejected.attempt, missingSteps: rejected.missingSteps }
   };
+}
+var residentSessionGate = (0, import_dsh_client_store2.createSnapshotStore)(true);
+function setResidentSessionGate(enabled) {
+  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled);
+}
+function useResidentSessionGate() {
+  return (0, import_react12.useSyncExternalStore)(residentSessionGate.subscribe, residentSessionGate.getSnapshot);
+}
+function residentSessionEnabled(data) {
+  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot();
+}
+function residentTurnStatus(data) {
+  if (data.turnClosed) {
+    if (data.endKind === "completed") {
+      if (data.resident && data.report === null) return "failed";
+      return "completed";
+    }
+    const kind = data.endKind ?? "";
+    if (/abort|cancel|stop|interrupt|close|remove/i.test(kind)) return "stopped";
+    return "failed";
+  }
+  if (data.resident && data.entries.length > 0 && data.entries.every((entry) => entry.status === "settled")) return "waiting";
+  return "running";
+}
+function residentTurnDurationMs(data, now = Date.now()) {
+  if (!Number.isFinite(data.startTime) || data.startTime <= 0) return 0;
+  if (data.turnClosed) {
+    const end = data.endTime !== void 0 ? data.endTime : Math.max(data.startTime, ...data.entries.map((entry) => entry.time).filter(Number.isFinite), data.startTime);
+    return Math.max(0, end - data.startTime);
+  }
+  return Math.max(0, now - data.startTime);
 }
 function hasTurnProcess(state, entries, finalStep) {
   if (entries.length === 0) return false;
@@ -4681,6 +4726,7 @@ function registerResidentTurnNodes(ctx) {
   });
 }
 function residentPresentationActive(data, mode) {
+  if (!residentSessionEnabled(data)) return false;
   if (data === void 0) return false;
   return mode === "resident" ? data.resident : mode === "extended" ? data.resident || data.hasProcess : false;
 }
@@ -4702,7 +4748,7 @@ function residentOuterKey(data, eligible) {
   return data.turnClosed ? 0 : -Math.max(1, data.turn);
 }
 
-// source/ui-chat/client/chat/internal-rounds.ts
+// dsh-turn-resident/source/ui-chat/client/chat/internal-rounds.ts
 var INJECTED_CONTEXT_KINDS = /* @__PURE__ */ new Set([
   "runtime-context",
   "system",
@@ -4865,7 +4911,9 @@ function deriveInternalRounds(data, triggers) {
       steps: draft.steps,
       entryCount: draft.entries.length,
       thoughtCount: draft.entries.filter((entry) => entry.hasReasoning).length,
+      outputCount: draft.entries.filter((entry) => entry.hasVisibleText).length,
       toolCallCount: draft.entries.reduce((sum, entry) => sum + entry.toolCallCount, 0),
+      recordCount: draft.entries.length,
       phase,
       live: !allSettled,
       ended
@@ -4891,8 +4939,17 @@ function flowEntryStep(nodeStore, entry) {
   if (node.kind === "assistant-step") return node.data.step;
   return void 0;
 }
+function aggregateRoundStats(rounds) {
+  return {
+    rounds: rounds.length,
+    thinking: rounds.reduce((sum, round) => sum + round.thoughtCount, 0),
+    output: rounds.reduce((sum, round) => sum + round.outputCount, 0),
+    tool: rounds.reduce((sum, round) => sum + round.toolCallCount, 0),
+    record: rounds.reduce((sum, round) => sum + round.recordCount, 0)
+  };
+}
 
-// source/ui-chat/client/chat/step-process.ts
+// dsh-turn-resident/source/ui-chat/client/chat/step-process.ts
 function stepRunsGrouped(grouping, turnOpen, deferCollapse) {
   return grouping === "collapsed" || grouping === "history" && !turnOpen && !deferCollapse;
 }
@@ -4917,9 +4974,9 @@ function thinkingTitle(summary, t) {
   return t("message.stepProcess.thinkingNext", { title: processTitle(summary, t) });
 }
 
-var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText", "roundMember": "uic_0edb307f_roundMember", "roundNested": "uic_0edb307f_roundNested", "roundHeader": "uic_0edb307f_roundHeader", "roundToggle": "uic_0edb307f_roundToggle", "roundChevron": "uic_0edb307f_roundChevron", "roundTitle": "uic_0edb307f_roundTitle", "roundSource": "uic_0edb307f_roundSource", "roundDetail": "uic_0edb307f_roundDetail", "roundLastText": "uic_0edb307f_roundLastText", "roundMeta": "uic_0edb307f_roundMeta", "roundTime": "uic_0edb307f_roundTime", "roundStatus": "uic_0edb307f_roundStatus", "roundFooter": "uic_0edb307f_roundFooter", "roundFooterTitle": "uic_0edb307f_roundFooterTitle", "roundFooterMeta": "uic_0edb307f_roundFooterMeta", "roundFooterText": "uic_0edb307f_roundFooterText", "roundFooterNote": "uic_0edb307f_roundFooterNote" };
+var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText", "roundMember": "uic_0edb307f_roundMember", "roundNested": "uic_0edb307f_roundNested", "roundHeader": "uic_0edb307f_roundHeader", "roundToggle": "uic_0edb307f_roundToggle", "roundChevron": "uic_0edb307f_roundChevron", "roundTitle": "uic_0edb307f_roundTitle", "roundSource": "uic_0edb307f_roundSource", "roundDetail": "uic_0edb307f_roundDetail", "roundLastText": "uic_0edb307f_roundLastText", "roundMeta": "uic_0edb307f_roundMeta", "roundTime": "uic_0edb307f_roundTime", "roundStatus": "uic_0edb307f_roundStatus", "roundFooter": "uic_0edb307f_roundFooter", "roundFooterTitle": "uic_0edb307f_roundFooterTitle", "roundFooterMeta": "uic_0edb307f_roundFooterMeta", "roundFooterText": "uic_0edb307f_roundFooterText", "roundFooterNote": "uic_0edb307f_roundFooterNote", "statusDot": "uic_0edb307f_statusDot", "statsRow": "uic_0edb307f_statsRow", "statsTitle": "uic_0edb307f_statsTitle", "statItem": "uic_0edb307f_statItem", "roundFooterStats": "uic_0edb307f_roundFooterStats" };
 
-// source/ui-chat/client/chat/ChatNodeSeat.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
 function turnDataOf(node) {
   const location = node?.location;
@@ -4932,7 +4989,7 @@ function turnOf(node) {
   const location = node?.location;
   return location?.kind === "turn" || location?.kind === "step" ? location.turn.turn : void 0;
 }
-var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
+var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   nodeKey,
   groupPart,
   nodeStore,
@@ -4954,6 +5011,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   deferCollapse,
   useGroupAction
 }) {
+  useResidentSessionGate();
   const bottom = useChatNodeBottom(nodeKey);
   const node = useChatNode(nodeKey);
   const routedNode = node;
@@ -4987,13 +5045,13 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   const interleavedInput = !residentActive && processPresentation?.hasInterleavedInput === true;
   const alwaysOpen = !residentActive && (liveProcess || interleavedInput || turnProcessAlwaysOpen(routedNode));
   const processOpen = alwaysOpen || storedOpen;
-  const setResidentOuter = (0, import_react12.useCallback)((open) => {
+  const setResidentOuter = (0, import_react13.useCallback)((open) => {
     if (turn !== void 0 && outerKey !== 0) actions.setResidentOuterOpen(turn, outerKey, open);
   }, [actions, turn, outerKey]);
-  const setResidentEntry = (0, import_react12.useCallback)((step, open) => {
+  const setResidentEntry = (0, import_react13.useCallback)((step, open) => {
     if (turn !== void 0) actions.setResidentEntryOpen(turn, step, open);
   }, [actions, turn]);
-  const setOpen = (0, import_react12.useCallback)((open) => {
+  const setOpen = (0, import_react13.useCallback)((open) => {
     if (processSpec2 !== void 0 && !alwaysOpen) {
       actions.setTurnProcessOpen(processSpec2.turn, processSpec2.answerStep ?? 0, open);
     }
@@ -5006,7 +5064,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   const processAnswer = !residentActive && routedNode !== void 0 && processWindowReady && !liveProcess && groupPart !== "reasoning" && routedNode.kind === "assistant-step" && routedNode.data.step === processSpec2.answerStep;
   const ownsDisclosure = routedNode?.kind === "turn-process" || processAnswer || replyRow;
   const foldable = !residentActive && processWindowReady && (liveProcess || processMember || ownsDisclosure);
-  const turnProcess = (0, import_react12.useMemo)(() => processSpec2 === void 0 ? void 0 : {
+  const turnProcess = (0, import_react13.useMemo)(() => processSpec2 === void 0 ? void 0 : {
     spec: processSpec2,
     foldable,
     hasContent: !interleavedInput && (processSpec2.inlineReasoning || (keepReplies ? processPresentation?.hasNonReplyProcess === true : processPresentation?.hasExternalProcess === true)),
@@ -5031,6 +5089,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   const finalStep = residentData?.finalStep ?? null;
   const inFinalStep = residentActive && candidateStep !== void 0 && finalStep === candidateStep;
   const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart);
+  const visibleOutputRow = routedNode?.kind === "assistant-step" && groupPart !== "reasoning" && hasAssistantReplyContent(routedNode.data.blocks);
   let residentHidden = false;
   if (residentActive) {
     if (residentKind === "resident-process") {
@@ -5042,7 +5101,9 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
     } else if (finalReplyVisible) {
       residentHidden = false;
     } else if (inFinalStep) {
-      residentHidden = outerCollapsed || roundCollapsed;
+      residentHidden = outerCollapsed || roundCollapsed && !finalReplyVisible;
+    } else if (visibleOutputRow) {
+      residentHidden = outerCollapsed;
     } else if (residentKind === "turn-process") {
       residentHidden = true;
     } else {
@@ -5051,7 +5112,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   } else if (residentKind === "resident-process" || residentKind === "resident-entry") {
     residentHidden = true;
   }
-  const revealResident = (0, import_react12.useCallback)(() => {
+  const revealResident = (0, import_react13.useCallback)(() => {
     if (outerCollapsed) setResidentOuter(true);
     if (roundCollapsed && turn !== void 0 && roundIndex !== void 0) {
       actions.setResidentRoundOpen(turn, roundIndex, true);
@@ -5062,23 +5123,23 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
     if (!residentActive && processMember) setOpen(true);
   }, [outerCollapsed, setResidentOuter, roundCollapsed, turn, roundIndex, actions, setOpen, roundMode, residentEntry, setResidentEntry, entryCollapsed2, residentActive, processMember]);
   const revealProcess = revealResident;
-  const truncatedLabel = (0, import_react12.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncatedLabel = (0, import_react13.useCallback)((total) => t("json.truncated", { total }), [t]);
   const residentHiddenFinal = processHidden || residentHidden;
   const wrapperRef = useGroupAction(residentHiddenFinal, revealProcess);
-  const [disclosureReset] = (0, import_react12.useState)(() => (0, import_dsh_client_store2.createSnapshotStore)(0));
+  const [disclosureReset] = (0, import_react13.useState)(() => (0, import_dsh_client_store3.createSnapshotStore)(0));
   const turnData = turnDataOf(routedNode);
-  const hookContext = (0, import_react12.useMemo)(
+  const hookContext = (0, import_react13.useMemo)(
     () => ({ turnData, disclosureReset, useGroupAction, usePresentation }),
     [turnData, disclosureReset, useGroupAction, usePresentation]
   );
-  (0, import_react12.useEffect)(() => {
+  (0, import_react13.useEffect)(() => {
     if (processMember && processHidden && wrapperRef.current !== null && hiddenOrCollapsing(wrapperRef.current)) {
       disclosureReset.set(disclosureReset.getSnapshot() + 1);
     }
   }, [processMember, processHidden, wrapperRef, disclosureReset]);
   const turnOpen = routedNode?.location.kind === "turn" || routedNode?.location.kind === "step" ? routedNode.location.turn.status === "open" : false;
   const stepRunsGroupedHere = usePresentation((policy) => stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse));
-  const stepSource = (0, import_react12.useMemo)(() => {
+  const stepSource = (0, import_react13.useMemo)(() => {
     if (!residentActive || candidateStep === void 0 || routedLocation?.kind !== "step") return void 0;
     const targetTurn = routedLocation.turn.turn;
     const candidates = [];
@@ -5107,7 +5168,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
     const chosen = candidates[0];
     return chosen === void 0 ? void 0 : { kind: chosen.kind, ...chosen.summary !== void 0 ? { summary: chosen.summary } : {}, time: chosen.time };
   }, [residentActive, candidateStep, routedLocation, nodeStore]);
-  const displayEntries = (0, import_react12.useMemo)(() => {
+  const displayEntries = (0, import_react13.useMemo)(() => {
     if (residentData === void 0) return [];
     if (stepSource === void 0 || candidateStep === void 0) return residentData.entries;
     return residentData.entries.map((entry) => entry.step === candidateStep && entry.sourceKind === "unknown" ? {
@@ -5116,12 +5177,13 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
       ...stepSource.summary !== void 0 ? { sourceSummary: stepSource.summary } : {}
     } : entry);
   }, [residentData, stepSource, candidateStep]);
-  const roundCount = (0, import_react12.useMemo)(() => {
+  const turnStats = (0, import_react13.useMemo)(() => {
     if (!residentActive || residentData === void 0 || routedNode?.kind !== "resident-process") return void 0;
     const triggers = collectTriggerNodes(nodeStore).get(residentData.turn) ?? [];
-    return deriveInternalRounds(residentData, triggers).length;
+    return aggregateRoundStats(deriveInternalRounds(residentData, triggers));
   }, [residentActive, residentData, routedNode?.kind, nodeStore]);
-  const owner = (0, import_react12.useMemo)(() => node === void 0 ? null : {
+  const roundCount = turnStats?.rounds;
+  const owner = (0, import_react13.useMemo)(() => node === void 0 ? null : {
     ...groupPart === void 0 ? {} : { groupPart },
     cwd,
     openFile,
@@ -5144,6 +5206,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
         outerCollapsed,
         entries: displayEntries,
         ...roundCount === void 0 ? {} : { roundCount },
+        ...turnStats === void 0 ? {} : { stats: turnStats },
         finalStep,
         turnData: residentData,
         entryOpen: (_step) => entryOpen,
@@ -5171,6 +5234,7 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
     outerKey,
     displayEntries,
     roundCount,
+    turnStats,
     outerOpen,
     outerCollapsed,
     finalStep,
@@ -5220,11 +5284,11 @@ var ChatNodeSeat = (0, import_react12.memo)(function ChatNodeSeat2({
   );
 });
 
-// source/ui-chat/client/chat/ChatGroupSeat.tsx
-var import_react15 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ChatGroupSeat.tsx
+var import_react16 = require("react");
 var import_client3 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/render-entry.ts
+// dsh-turn-resident/source/ui-chat/client/chat/render-entry.ts
 function chatRenderKey(entry) {
   switch (entry.kind) {
     case "node":
@@ -5236,15 +5300,15 @@ function chatRenderKey(entry) {
   }
 }
 
-// source/ui-chat/client/chat/use-disclosure.ts
-var import_react13 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/use-disclosure.ts
+var import_react14 = require("react");
 function useDisclosure(version = 0) {
-  const [expandedVersion, setExpandedVersion] = (0, import_react13.useState)(null);
+  const [expandedVersion, setExpandedVersion] = (0, import_react14.useState)(null);
   const expanded = expandedVersion === version;
-  const setExpanded = (0, import_react13.useCallback)((open) => {
+  const setExpanded = (0, import_react14.useCallback)((open) => {
     setExpandedVersion(open ? version : null);
   }, [version]);
-  const toggle = (0, import_react13.useCallback)(() => {
+  const toggle = (0, import_react14.useCallback)(() => {
     setExpandedVersion((previous) => previous === version ? null : version);
   }, [version]);
   return { expanded, setExpanded, toggle };
@@ -5253,23 +5317,23 @@ function bindDisclosure(reset) {
   const subscribe = (listener) => reset.subscribe(listener);
   const getSnapshot = () => reset.getSnapshot();
   return function useBoundDisclosure() {
-    const version = (0, import_react13.useSyncExternalStore)(subscribe, getSnapshot);
+    const version = (0, import_react14.useSyncExternalStore)(subscribe, getSnapshot);
     return useDisclosure(version);
   };
 }
 
-// source/ui-chat/client/chat/use-process-scroll.ts
-var import_react14 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/use-process-scroll.ts
+var import_react15 = require("react");
 var AT_REST = { canScrollUp: false, canScrollDown: false };
 var SCROLL_KEYS2 = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 function useProcessScroll(bodyRef, contentRef, open, grouped) {
   const follow = useScrollFollow(false, 1);
-  const initialPosition = (0, import_react14.useRef)(null);
-  const [edges, setEdges] = (0, import_react14.useState)(AT_REST);
-  const initialize = (0, import_react14.useCallback)((position) => {
+  const initialPosition = (0, import_react15.useRef)(null);
+  const [edges, setEdges] = (0, import_react15.useState)(AT_REST);
+  const initialize = (0, import_react15.useCallback)((position) => {
     initialPosition.current = position;
   }, []);
-  const sync = (0, import_react14.useCallback)((cause) => {
+  const sync = (0, import_react15.useCallback)((cause) => {
     const body = bodyRef.current;
     let next = AT_REST;
     if (body !== null && body.closest("[hidden], [data-group-expanded-mode]") === null) {
@@ -5291,11 +5355,11 @@ function useProcessScroll(bodyRef, contentRef, open, grouped) {
     } else follow.reset();
     setEdges((previous) => previous.canScrollUp === next.canScrollUp && previous.canScrollDown === next.canScrollDown ? previous : next);
   }, [bodyRef, follow]);
-  const interrupt = (0, import_react14.useCallback)(() => {
+  const interrupt = (0, import_react15.useCallback)(() => {
     const body = bodyRef.current;
     if (body !== null && follow.animating) follow.interrupt(body, scrollMetrics(body));
   }, [bodyRef, follow]);
-  const events = (0, import_react14.useMemo)(() => ({
+  const events = (0, import_react15.useMemo)(() => ({
     onScroll: () => {
       sync("scroll");
     },
@@ -5306,12 +5370,12 @@ function useProcessScroll(bodyRef, contentRef, open, grouped) {
       if (!event.defaultPrevented && SCROLL_KEYS2.has(event.key)) interrupt();
     }
   }), [interrupt, sync]);
-  (0, import_react14.useLayoutEffect)(() => {
+  (0, import_react15.useLayoutEffect)(() => {
     interrupt();
     follow.reset();
     if (!grouped || !open) initialPosition.current = null;
   }, [follow, grouped, interrupt, open]);
-  (0, import_react14.useLayoutEffect)(() => {
+  (0, import_react15.useLayoutEffect)(() => {
     const body = bodyRef.current;
     if (body === null || !open || typeof ResizeObserver === "undefined") return;
     const unbind = follow.bind(body);
@@ -5335,9 +5399,9 @@ function useProcessScroll(bodyRef, contentRef, open, grouped) {
 
 var ChatGroupSeat_default = { "root": "uic_fb0a3e15_root", "title": "uic_fb0a3e15_title", "leading": "uic_fb0a3e15_leading", "activityIcon": "uic_fb0a3e15_activityIcon", "chevron": "uic_fb0a3e15_chevron", "body": "uic_fb0a3e15_body", "label": "uic_fb0a3e15_label", "fadeTop": "uic_fb0a3e15_fadeTop", "fadeBottom": "uic_fb0a3e15_fadeBottom", "content": "uic_fb0a3e15_content", "expandedBody": "uic_fb0a3e15_expandedBody" };
 
-// source/ui-chat/client/chat/ChatGroupSeat.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatGroupSeat.tsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
-var import_react16 = require("react");
+var import_react17 = require("react");
 var PROCESS_TITLE_MINIMUM_MS = 150;
 var PROCESS_ICONS = {
   thinking: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_client3.IconThinkOutlineRegular, {}),
@@ -5360,11 +5424,11 @@ function sameLiveProcessTitle(left, right) {
   return left.activity === right.activity && left.detail === right.detail && left.preparing === right.preparing && left.thinking === right.thinking;
 }
 function useStableLiveProcessTitle(desired, active) {
-  const [displayed, setDisplayed] = (0, import_react15.useState)(desired);
-  const displayedRef = (0, import_react15.useRef)(displayed);
-  const desiredRef = (0, import_react15.useRef)(desired);
-  const displayedAtRef = (0, import_react15.useRef)(Date.now());
-  (0, import_react15.useEffect)(() => {
+  const [displayed, setDisplayed] = (0, import_react16.useState)(desired);
+  const displayedRef = (0, import_react16.useRef)(displayed);
+  const desiredRef = (0, import_react16.useRef)(desired);
+  const displayedAtRef = (0, import_react16.useRef)(Date.now());
+  (0, import_react16.useEffect)(() => {
     desiredRef.current = desired;
     if (!active || sameLiveProcessTitle(displayedRef.current, desired)) return;
     const remaining = PROCESS_TITLE_MINIMUM_MS - (Date.now() - displayedAtRef.current);
@@ -5385,8 +5449,8 @@ function useStableLiveProcessTitle(desired, active) {
   }, [active, desired.activity, desired.detail, desired.preparing, desired.thinking]);
   return active ? displayed : desired;
 }
-var GroupMembers = (0, import_react15.memo)(function GroupMembers2({ members, ...props }) {
-  return members.map((member) => /* @__PURE__ */ (0, import_react16.createElement)(
+var GroupMembers = (0, import_react16.memo)(function GroupMembers2({ members, ...props }) {
+  return members.map((member) => /* @__PURE__ */ (0, import_react17.createElement)(
     ChatNodeSeat,
     {
       ...props,
@@ -5396,7 +5460,7 @@ var GroupMembers = (0, import_react15.memo)(function GroupMembers2({ members, ..
     }
   ));
 });
-var ProcessGroupHeader = (0, import_react15.memo)(function ProcessGroupHeader2({ groupKey, useChatGroup, usePresentation, t, open, bodyId, toggle }) {
+var ProcessGroupHeader = (0, import_react16.memo)(function ProcessGroupHeader2({ groupKey, useChatGroup, usePresentation, t, open, bodyId, toggle }) {
   const data = useChatGroup(groupKey, (group) => group?.data);
   const detailed = usePresentation((policy) => data?.closed === false && policy.liveProcessDetail);
   const live = useStableLiveProcessTitle({
@@ -5432,7 +5496,8 @@ var ProcessGroupHeader = (0, import_react15.memo)(function ProcessGroupHeader2({
     }
   );
 });
-var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey, useChatGroup, useGroupHeaderAction, ...props }) {
+var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey, useChatGroup, useGroupHeaderAction, ...props }) {
+  useResidentSessionGate();
   const members = useChatGroup(groupKey, (group) => group?.members);
   const turn = useChatGroup(groupKey, (group) => group?.data.turn);
   const closed = useChatGroup(groupKey, (group) => group?.data.closed);
@@ -5474,10 +5539,10 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
   const reason = turnLocation3?.end?.data.reason.kind;
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true || reason === "aborted" || reason === "interrupted" || reason === "error";
   const spec = presentation?.spec;
-  const selectOpen = (0, import_react15.useCallback)((state) => spec !== void 0 && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse]);
+  const selectOpen = (0, import_react16.useCallback)((state) => spec !== void 0 && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse]);
   const storedOpen = props.useStore(selectOpen);
   const outerHidden = residentActive ? residentOuterCollapsed || entryHidden || roundCollapsed : foldCompleted && presentation?.turnClosed === true && spec !== void 0 && !alwaysOpen && !storedOpen;
-  const revealOuter = (0, import_react15.useCallback)(() => {
+  const revealOuter = (0, import_react16.useCallback)(() => {
     if (residentActive) {
       if (residentOuterCollapsed && outerFoldable && turn !== void 0 && outerKey !== 0) {
         props.actions.setResidentOuterOpen(turn, outerKey, true);
@@ -5493,28 +5558,29 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
     if (spec !== void 0 && !alwaysOpen) props.actions.setTurnProcessOpen(spec.turn, spec.answerStep ?? 0, true);
   }, [props.actions, spec, alwaysOpen, residentActive, residentOuterCollapsed, outerFoldable, turn, outerKey, roundMode, roundCollapsed, roundIndex, groupEntry, groupEntryOpen]);
   const rootRef = props.useGroupAction(outerHidden, revealOuter);
-  const headerRef = (0, import_react15.useRef)(null);
+  const headerRef = (0, import_react16.useRef)(null);
   const deferCompletedTurns = props.usePresentation((policy) => policy.collapseTiming === "next-input");
   useGroupHeaderAction(headerRef, !grouped || deferCompletedTurns && outerHidden);
-  (0, import_react15.useEffect)(() => {
+  (0, import_react16.useEffect)(() => {
     if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false);
   }, [outerHidden, rootRef, setOpen]);
-  const reveal = (0, import_react15.useCallback)(() => {
+  const reveal = (0, import_react16.useCallback)(() => {
     setOpen(true);
   }, [setOpen]);
   const bodyRef = props.useGroupAction(grouped && !open, reveal);
-  const contentRef = (0, import_react15.useRef)(null);
-  const bodyId = (0, import_react15.useId)();
-  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open, grouped);
-  const toggle = (0, import_react15.useCallback)(() => {
+  const contentRef = (0, import_react16.useRef)(null);
+  const bodyId = (0, import_react16.useId)();
+  const capEligible = residentActive || grouped;
+  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible);
+  const toggle = (0, import_react16.useCallback)(() => {
     if (!open) initialize(closed === false ? "bottom" : "top");
     setOpen(!open);
   }, [closed, initialize, open, setOpen]);
-  const shownCap = !grouped ? false : open ? true : void 0;
-  const [closingCap, setClosingCap] = (0, import_react15.useState)(shownCap ?? true);
+  const shownCap = !capEligible ? false : open ? true : void 0;
+  const [closingCap, setClosingCap] = (0, import_react16.useState)(shownCap ?? true);
   if (shownCap !== void 0 && shownCap !== closingCap) setClosingCap(shownCap);
   if (members === void 0) return null;
-  const capped = grouped && (!deferCompletedTurns || (shownCap ?? closingCap));
+  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap));
   const classes = [
     ChatGroupSeat_default.body,
     !capped ? ChatGroupSeat_default.expandedBody : "",
@@ -5532,7 +5598,7 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
       "data-chat-turn": turn,
       "data-chat-paging-anchor": grouped && !open || void 0,
       "data-step-process": true,
-      "data-group-expanded-mode": !grouped || void 0,
+      "data-group-expanded-mode": !capped || void 0,
       "data-resident-active": residentActive || void 0,
       "data-resident-group-hidden": residentOuterCollapsed || entryHidden || roundCollapsed || void 0,
       "data-resident-entry-hidden": entryHidden || void 0,
@@ -5560,6 +5626,7 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
             id: bodyId,
             className: classes.join(" "),
             "data-step-process-body": true,
+            "data-resident-scroll": residentActive ? "step" : void 0,
             "data-scroll-up": edges.canScrollUp || void 0,
             "data-scroll-down": edges.canScrollDown || void 0,
             ...events,
@@ -5571,12 +5638,12 @@ var ChatGroupSeat = (0, import_react15.memo)(function ChatGroupSeat2({ groupKey,
   );
 });
 
-// source/ui-chat/client/chat/InternalRoundViews.tsx
-var import_react18 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/InternalRoundViews.tsx
+var import_react19 = require("react");
 var import_client5 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/ResidentViews.tsx
-var import_react17 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ResidentViews.tsx
+var import_react18 = require("react");
 var import_client4 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime6 = require("react/jsx-runtime");
 var SOURCE_KEYS = {
@@ -5620,42 +5687,100 @@ function entryPreview(entry) {
   if (entry.toolCallCount > 0) return "";
   return "";
 }
-var ResidentProcessNodeView = (0, import_react17.memo)(function ResidentProcessNodeView2(props) {
-  const { node, resident, t } = props;
+function formatDuration(ms, t) {
+  const total = Math.max(0, Math.floor(ms / 1e3));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = total % 60;
+  if (hours > 0) return t("resident.duration.hours", { hours, minutes, seconds });
+  if (total >= 60) return t("resident.duration.minutes", { minutes, seconds });
+  return t("resident.duration.seconds", { seconds });
+}
+function useLiveNow(active) {
+  const [now, setNow] = (0, import_react18.useState)(() => Date.now());
+  (0, import_react18.useEffect)(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1e3);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+var STAT_KEYS = ["rounds", "thinking", "output", "tool", "record"];
+var ResidentProcessNodeView = (0, import_react18.memo)(function ResidentProcessNodeView2(props) {
+  const { resident, t } = props;
+  const turnData = resident?.turnData;
+  const live = turnData !== void 0 && turnData.turnClosed !== true;
+  const now = useLiveNow(live);
   if (resident === void 0 || resident.active !== true) return null;
-  if (resident.turnData?.hasProcess === false) return null;
+  if (turnData?.hasProcess === false) return null;
   const open = resident.outerOpen;
   const roundCount = typeof resident.roundCount === "number" ? resident.roundCount : 0;
-  const label = resident.outerCollapsed ? t("resident.process.collapsed") : t("resident.process.expanded");
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
-    "button",
-    {
-      type: "button",
-      className: Resident_default.process,
-      "data-resident-process": "true",
-      "data-resident-process-turn": resident.turn,
-      "data-resident-process-open": open ? "true" : "false",
-      "data-resident-qualified": resident.qualified ? "true" : "false",
-      "data-resident-outer-eligible": resident.outerEligible ? "true" : "false",
-      "data-resident-outer-foldable": resident.outerFoldable ? "true" : "false",
-      "data-resident-outer-key": resident.reportKey,
-      "data-resident-round-count": roundCount,
-      "data-resident-final-step": resident.finalStep ?? void 0,
-      "aria-expanded": resident.outerFoldable ? open : true,
-      disabled: !resident.outerFoldable,
-      onClick: (event) => {
-        event.currentTarget.focus();
-        resident.setOuterOpen(!open);
-      },
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.chevron, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_client4.IconChevronDownOutlineRegular, {}) }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.processLabel, children: label }),
-        roundCount > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.count, "data-resident-round-count-label": true, children: t("resident.process.rounds", { count: roundCount }) })
-      ]
-    }
-  );
+  const status = residentTurnStatus(turnData);
+  const durationMs = residentTurnDurationMs(turnData, live ? now : void 0);
+  const durationText = formatDuration(durationMs, t);
+  const headerText = t("resident.header.status", { status: t(`resident.status.label.${status}`), duration: durationText });
+  const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 };
+  const totalAttrs = {
+    "data-resident-total-rounds": stats.rounds,
+    "data-resident-total-thinking": stats.thinking,
+    "data-resident-total-output": stats.output,
+    "data-resident-total-tool": stats.tool,
+    "data-resident-total-record": stats.record
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "button",
+      {
+        type: "button",
+        className: Resident_default.process,
+        "data-resident-process": "true",
+        "data-resident-process-turn": resident.turn,
+        "data-resident-process-open": open ? "true" : "false",
+        "data-resident-qualified": resident.qualified ? "true" : "false",
+        "data-resident-outer-eligible": resident.outerEligible ? "true" : "false",
+        "data-resident-outer-foldable": resident.outerFoldable ? "true" : "false",
+        "data-resident-outer-key": resident.reportKey,
+        "data-resident-round-count": roundCount,
+        "data-resident-final-step": resident.finalStep ?? void 0,
+        "data-resident-status": status,
+        "data-resident-duration-ms": durationMs,
+        "data-resident-duration-live": live && turnData.startTime > 0 ? "true" : void 0,
+        "data-resident-start-time": turnData.startTime > 0 ? turnData.startTime : void 0,
+        "data-resident-end-time": turnData.endTime ?? void 0,
+        ...totalAttrs,
+        "aria-expanded": resident.outerFoldable ? open : true,
+        disabled: !resident.outerFoldable,
+        onClick: (event) => {
+          event.currentTarget.focus();
+          resident.setOuterOpen(!open);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.chevron, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_client4.IconChevronDownOutlineRegular, {}) }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statusDot, "data-status": status, "aria-hidden": "true" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.processLabel, "data-resident-header-label": true, children: headerText }),
+          roundCount > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.count, "data-resident-header-rounds": true, children: t("resident.process.rounds", { count: roundCount }) })
+        ]
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "div",
+      {
+        className: Resident_default.statsRow,
+        "data-resident-stats": "true",
+        "data-resident-stats-scope": "turn",
+        "data-resident-stats-turn": resident.turn,
+        hidden: !open,
+        ...totalAttrs,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statsTitle, children: t("resident.stats.title") }),
+          STAT_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statItem, "data-resident-stat": key, "data-resident-stat-value": stats[key], children: t(`resident.stats.${key}`, { count: stats[key] }) }, key))
+        ]
+      }
+    )
+  ] });
 });
-var ResidentEntryNodeView = (0, import_react17.memo)(function ResidentEntryNodeView2(props) {
+var ResidentEntryNodeView = (0, import_react18.memo)(function ResidentEntryNodeView2(props) {
   const { node, resident, t } = props;
   if (resident === void 0 || resident.active !== true) return null;
   const data = node.data;
@@ -5697,7 +5822,7 @@ function entryCollapsed(entry, resident, props) {
   if (typeof resident.entryOpen === "function") return !resident.entryOpen(entry.step);
   return false;
 }
-var ResidentDegradedNotice = (0, import_react17.memo)(function ResidentDegradedNotice2({ node, t }) {
+var ResidentDegradedNotice = (0, import_react18.memo)(function ResidentDegradedNotice2({ node, t }) {
   const data = node?.data ?? {};
   const content = Array.isArray(data.content) ? data.content : [];
   const texts = content.filter((block) => block && block.type === "text" && typeof block.text === "string" && block.text.trim() !== "").map((block) => block.text);
@@ -5717,7 +5842,7 @@ var ResidentDegradedNotice = (0, import_react17.memo)(function ResidentDegradedN
   );
 });
 
-// source/ui-chat/client/chat/InternalRoundViews.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/InternalRoundViews.tsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
 function formatClock2(time) {
   if (!Number.isFinite(time) || time <= 0) return "";
@@ -5737,7 +5862,7 @@ function countParts(round, t) {
 function phaseKey(phase) {
   return `resident.round.status.${phase}`;
 }
-var InternalRoundRow = (0, import_react18.memo)(function InternalRoundRow2({
+var InternalRoundRow = (0, import_react19.memo)(function InternalRoundRow2({
   role: role2,
   round,
   anchorKey,
@@ -5748,6 +5873,7 @@ var InternalRoundRow = (0, import_react18.memo)(function InternalRoundRow2({
   useGroupAction,
   t
 }) {
+  useResidentSessionGate();
   const presentation = useChatNodeProcess(anchorKey);
   const residentMode = usePresentation((policy) => policy.residentProcess);
   const data = presentation?.resident;
@@ -5761,12 +5887,12 @@ var InternalRoundRow = (0, import_react18.memo)(function InternalRoundRow2({
   const collapsed = active && foldable && !open;
   const roundOpen = useStore((state) => active && data !== void 0 ? residentRoundOpen(state, data.turn, round.index, true) : true);
   const roundCollapsed = active && !roundOpen;
-  const reveal = (0, import_react18.useCallback)(() => {
+  const reveal = (0, import_react19.useCallback)(() => {
     if (data === void 0) return;
     if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true);
     if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true);
   }, [actions, data, outerKey, roundCollapsed, round.index]);
-  const hidden = role2 === "footer" ? collapsed || roundCollapsed : collapsed;
+  const hidden = collapsed;
   const ref = useGroupAction(hidden, reveal);
   if (!active || data === void 0 || role2 === "footer" && !round.ended) return null;
   const parts = countParts(round, t);
@@ -5829,12 +5955,19 @@ var InternalRoundRow = (0, import_react18.memo)(function InternalRoundRow2({
       "data-internal-round-steps": steps,
       "data-internal-round-status": round.phase,
       "data-internal-round-open": roundOpen ? "true" : "false",
+      "data-round-thinking": round.thoughtCount,
+      "data-round-output": round.outputCount,
+      "data-round-tool": round.toolCallCount,
+      "data-round-record": round.recordCount,
       "data-chat-anchor-key": `round:${round.turn}:${round.index}:footer`,
       "data-chat-flow-kind": "internal-round-footer",
       "data-chat-turn": round.turn,
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterTitle, children: t("resident.round.footer", { index: round.index }) }),
-        parts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterMeta, children: parts.join(t("message.stepProcess.comma")) }),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterStats, "data-resident-round-stats": "true", children: ["thinking", "output", "tool", "record"].map((key) => {
+          const count = key === "thinking" ? round.thoughtCount : key === "output" ? round.outputCount : key === "tool" ? round.toolCallCount : round.recordCount;
+          return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterMeta, "data-resident-round-stat": key, "data-resident-round-stat-value": count, children: t(`resident.stats.${key}`, { count }) }, key);
+        }) }),
         round.lastText !== void 0 && round.lastText !== "" && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterText, "data-internal-round-footer-text": true, children: round.lastText }),
         /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterNote, "data-status": round.phase, children: round.phase === "waiting" ? t("resident.round.waitingNote") : round.phase === "interrupted" ? t("resident.round.interruptedNote") : t("resident.round.doneNote") })
       ]
@@ -5842,33 +5975,33 @@ var InternalRoundRow = (0, import_react18.memo)(function InternalRoundRow2({
   );
 });
 
-// source/ui-chat/client/chat/MessageItem.tsx
-var import_react25 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/MessageItem.tsx
+var import_react26 = require("react");
 var import_client11 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/CommandStatusRow.tsx
-var import_react19 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/CommandStatusRow.tsx
+var import_react20 = require("react");
 var import_client6 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var accessibility_default = { "visuallyHidden": "uic_9cc6cb5a_visuallyHidden" };
 
 var CommandStatusRow_default = { "root": "uic_af2e82a8_root", "leading": "uic_af2e82a8_leading", "title": "uic_af2e82a8_title", "separator": "uic_af2e82a8_separator", "summary": "uic_af2e82a8_summary", "body": "uic_af2e82a8_body" };
 
-// source/ui-chat/client/chat/CommandStatusRow.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/CommandStatusRow.tsx
 var import_jsx_runtime8 = require("react/jsx-runtime");
 var COMMAND_ICON = /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_client6.IconApiOutlineRegular, { size: 14 });
-var CommandStatusRow = (0, import_react19.memo)(function CommandStatusRow2({ title, state, summary, body, t }) {
-  const [expanded, setExpanded] = (0, import_react19.useState)(false);
+var CommandStatusRow = (0, import_react20.memo)(function CommandStatusRow2({ title, state, summary, body, t }) {
+  const [expanded, setExpanded] = (0, import_react20.useState)(false);
   const running = state === "running";
   const open = expanded && body !== null;
-  const toggle = (0, import_react19.useCallback)(() => {
+  const toggle = (0, import_react20.useCallback)(() => {
     setExpanded((value) => !value);
   }, []);
-  const collapsedContent = (0, import_react19.useMemo)(() => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+  const collapsedContent = (0, import_react20.useMemo)(() => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: CommandStatusRow_default.separator, "data-shimmer-decoration": true, "aria-hidden": true }),
     /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: CommandStatusRow_default.summary, "data-error": state === "error" || void 0, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_client6.TextShimmer, { children: summary }) })
   ] }), [state, summary]);
-  const content = (0, import_react19.useMemo)(() => open ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("pre", { className: CommandStatusRow_default.body, "data-error": state === "error" || void 0, children: body }) : void 0, [body, open, state]);
+  const content = (0, import_react20.useMemo)(() => open ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("pre", { className: CommandStatusRow_default.body, "data-error": state === "error" || void 0, children: body }) : void 0, [body, open, state]);
   return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: CommandStatusRow_default.root, "data-variant": "others", "data-state": state, children: [
     state === "running" && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: accessibility_default.visuallyHidden, children: t("row.running") }),
     state === "error" && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: accessibility_default.visuallyHidden, children: t("row.failed") }),
@@ -5892,15 +6025,15 @@ var CommandStatusRow = (0, import_react19.memo)(function CommandStatusRow2({ tit
   ] });
 });
 
-// source/ui-chat/client/chat/CompactionItem.tsx
-var import_react20 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/CompactionItem.tsx
+var import_react21 = require("react");
 var import_client7 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var MessageItem_default = { "userRow": "uic_76b56425_userRow", "userStack": "uic_76b56425_userStack", "referenceSummary": "uic_76b56425_referenceSummary", "contextRow": "uic_76b56425_contextRow", "inheritedHistoryRow": "uic_76b56425_inheritedHistoryRow", "inheritedHistoryLine": "uic_76b56425_inheritedHistoryLine", "inheritedHistoryCaption": "uic_76b56425_inheritedHistoryCaption", "inheritedHistoryIcon": "uic_76b56425_inheritedHistoryIcon", "inheritedHistoryLabel": "uic_76b56425_inheritedHistoryLabel", "compactionRow": "uic_76b56425_compactionRow", "compactionButton": "uic_76b56425_compactionButton", "compactionLeading": "uic_76b56425_compactionLeading", "compactionContextIcon": "uic_76b56425_compactionContextIcon", "compactionOpenIcon": "uic_76b56425_compactionOpenIcon", "compactionTitle": "uic_76b56425_compactionTitle", "compactionSep": "uic_76b56425_compactionSep", "compactionSummary": "uic_76b56425_compactionSummary", "retryRow": "uic_76b56425_retryRow", "retryLeading": "uic_76b56425_retryLeading", "retryTitle": "uic_76b56425_retryTitle", "retrySeparator": "uic_76b56425_retrySeparator", "retryProgress": "uic_76b56425_retryProgress", "retryBesideGroups": "uic_76b56425_retryBesideGroups", "retryDetails": "uic_76b56425_retryDetails", "retryDetailLabel": "uic_76b56425_retryDetailLabel", "turnErrorRow": "uic_76b56425_turnErrorRow", "turnErrorDot": "uic_76b56425_turnErrorDot", "turnErrorCopy": "uic_76b56425_turnErrorCopy", "turnErrorTitle": "uic_76b56425_turnErrorTitle", "turnErrorMessage": "uic_76b56425_turnErrorMessage", "turnErrorCode": "uic_76b56425_turnErrorCode", "maxTokensTitle": "uic_76b56425_maxTokensTitle", "attachmentRow": "uic_76b56425_attachmentRow", "fileCard": "uic_76b56425_fileCard", "fileIcon": "uic_76b56425_fileIcon", "fileContent": "uic_76b56425_fileContent", "fileName": "uic_76b56425_fileName", "fileMeta": "uic_76b56425_fileMeta" };
 
-// source/ui-chat/client/chat/CompactionItem.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/CompactionItem.tsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
-var CompactionItem = (0, import_react20.memo)(function CompactionItem2({
+var CompactionItem = (0, import_react21.memo)(function CompactionItem2({
   node,
   openCompaction,
   title,
@@ -5909,10 +6042,10 @@ var CompactionItem = (0, import_react20.memo)(function CompactionItem2({
 }) {
   const summarySeq = node.summaryEventSeq;
   const available2 = openCompaction !== void 0 && summarySeq !== null;
-  const pending = (0, import_react20.useRef)(null);
-  const [opening, setOpening] = (0, import_react20.useState)(false);
-  const [failure, setFailure] = (0, import_react20.useState)(null);
-  (0, import_react20.useEffect)(() => {
+  const pending = (0, import_react21.useRef)(null);
+  const [opening, setOpening] = (0, import_react21.useState)(false);
+  const [failure, setFailure] = (0, import_react21.useState)(null);
+  (0, import_react21.useEffect)(() => {
     pending.current = null;
     setOpening(false);
     setFailure(null);
@@ -5969,17 +6102,17 @@ var CompactionItem = (0, import_react20.memo)(function CompactionItem2({
   ] });
 });
 
-// source/ui-chat/client/chat/ContextInjectionRow.tsx
-var import_react22 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ContextInjectionRow.tsx
+var import_react23 = require("react");
 var import_client9 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/ContextBody.tsx
-var import_react21 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ContextBody.tsx
+var import_react22 = require("react");
 var import_client8 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var ContextBody_default = { "text": "uic_2269cd51_text", "fields": "uic_2269cd51_fields", "field": "uic_2269cd51_field", "fieldKey": "uic_2269cd51_fieldKey", "fieldValue": "uic_2269cd51_fieldValue", "files": "uic_2269cd51_files", "file": "uic_2269cd51_file", "filePath": "uic_2269cd51_filePath", "fileAction": "uic_2269cd51_fileAction", "catalogNotice": "uic_2269cd51_catalogNotice", "entries": "uic_2269cd51_entries", "entry": "uic_2269cd51_entry", "entryName": "uic_2269cd51_entryName", "entryDescription": "uic_2269cd51_entryDescription", "sections": "uic_2269cd51_sections", "section": "uic_2269cd51_section", "sectionName": "uic_2269cd51_sectionName", "sectionText": "uic_2269cd51_sectionText", "sectionNotice": "uic_2269cd51_sectionNotice", "relaySender": "uic_2269cd51_relaySender", "recalls": "uic_2269cd51_recalls", "recall": "uic_2269cd51_recall", "recallLabel": "uic_2269cd51_recallLabel", "recallCounts": "uic_2269cd51_recallCounts" };
 
-// source/ui-chat/client/chat/ContextBody.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ContextBody.tsx
 var import_jsx_runtime10 = require("react/jsx-runtime");
 var MAX_CHARS = 2e4;
 var MAX_ENTRIES = 200;
@@ -6022,7 +6155,7 @@ function SourceFields({ source, formRendered, t }) {
   ] }, key)) });
 }
 function UnknownBlocks({ blocks, t }) {
-  const truncatedLabel = (0, import_react21.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncatedLabel = (0, import_react22.useCallback)((total) => t("json.truncated", { total }), [t]);
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(import_jsx_runtime10.Fragment, { children: blocks.map((block, index) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
     import_client8.JsonBlock,
     {
@@ -6034,7 +6167,7 @@ function UnknownBlocks({ blocks, t }) {
   )) });
 }
 function ModelFacingContent({ content, t }) {
-  const truncatedLabel = (0, import_react21.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncatedLabel = (0, import_react22.useCallback)((total) => t("json.truncated", { total }), [t]);
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(import_jsx_runtime10.Fragment, { children: contentRuns(content).map((run, index) => "text" in run ? run.text !== "" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("pre", { className: ContextBody_default.text, "data-context-text": true, children: boundedText(run.text, t) }, index) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
     import_client8.JsonBlock,
     {
@@ -6241,11 +6374,11 @@ function contextBody(form, props) {
 
 var ContextInjectionRow_default = { "root": "uic_a7810207_root", "chevron": "uic_a7810207_chevron", "sep": "uic_a7810207_sep", "source": "uic_a7810207_source", "summary": "uic_a7810207_summary", "body": "uic_a7810207_body", "toolChanges": "uic_a7810207_toolChanges" };
 
-// source/ui-chat/client/chat/ContextInjectionRow.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ContextInjectionRow.tsx
 var import_jsx_runtime11 = require("react/jsx-runtime");
 function ContextInjectionRow({ content, source, producer, form, t }) {
-  const [open, setOpen] = (0, import_react22.useState)(false);
-  const toggleOpen = (0, import_react22.useCallback)(() => {
+  const [open, setOpen] = (0, import_react23.useState)(false);
+  const toggleOpen = (0, import_react23.useCallback)(() => {
     setOpen((value) => !value);
   }, []);
   const { rendered, summary, body } = contextBody(form, { content, source, t });
@@ -6290,11 +6423,11 @@ function ContextInjectionRow({ content, source, producer, form, t }) {
   );
 }
 
-// source/ui-chat/client/chat/MessageIconActions.tsx
-var import_react24 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/MessageIconActions.tsx
+var import_react25 = require("react");
 var import_client10 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/message-chrome.ts
+// dsh-turn-resident/source/ui-chat/client/chat/message-chrome.ts
 var LIVE_RUN_CLOCK_INTERVAL_MS = 1e3;
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -6336,11 +6469,11 @@ function formatMessageClock(time, t, now = Date.now()) {
   return `${md} ${clock}`;
 }
 
-// source/ui-chat/client/chat/use-calendar-day.ts
-var import_react23 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/use-calendar-day.ts
+var import_react24 = require("react");
 function useCalendarDay() {
-  const [day, setDay] = (0, import_react23.useState)(() => startOfLocalDay(Date.now()));
-  (0, import_react23.useEffect)(() => {
+  const [day, setDay] = (0, import_react24.useState)(() => startOfLocalDay(Date.now()));
+  (0, import_react24.useEffect)(() => {
     let timer;
     const arm = () => {
       const now = Date.now();
@@ -6357,7 +6490,7 @@ function useCalendarDay() {
 
 var MessageIconActions_default = { "actions": "uic_f20d57cf_actions", "timeStart": "uic_f20d57cf_timeStart", "timeEnd": "uic_f20d57cf_timeEnd", "endInfo": "uic_f20d57cf_endInfo", "action": "uic_f20d57cf_action", "visuallyHidden": "uic_f20d57cf_visuallyHidden" };
 
-// source/ui-chat/client/chat/MessageIconActions.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/MessageIconActions.tsx
 var import_jsx_runtime12 = require("react/jsx-runtime");
 function MessageIconActions({
   text,
@@ -6371,7 +6504,7 @@ function MessageIconActions({
   t
 }) {
   const day = useCalendarDay();
-  const reasonId = (0, import_react24.useId)();
+  const reasonId = (0, import_react25.useId)();
   const { copied, onCopy } = (0, import_client10.useClipboardCopy)(text);
   const clockEl = time === void 0 ? null : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: clock === "start" ? MessageIconActions_default.timeStart : MessageIconActions_default.timeEnd, children: formatMessageClock(time, t, day) });
   return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: className === void 0 ? MessageIconActions_default.actions : `${MessageIconActions_default.actions} ${className}`, "data-clock": clock, children: [
@@ -6399,7 +6532,7 @@ function MessageIconActions({
   ] });
 }
 
-// source/ui-chat/client/chat/MessageItem.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/MessageItem.tsx
 var import_jsx_runtime13 = require("react/jsx-runtime");
 var EMPTY_TEXT_FACTS = {};
 function contentParts(content) {
@@ -6432,19 +6565,19 @@ function retryIcon(node, failed) {
   return failed ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(import_client11.IconWifiOffOutlineRegular, {}) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(import_client11.IconWifiOutlineRegular, {});
 }
 function ModelRetryItem({ node, active, inFlight, failed, grouped, inspect, t }) {
-  const [open, setOpen] = (0, import_react25.useState)(false);
-  const toggle = (0, import_react25.useCallback)(() => {
+  const [open, setOpen] = (0, import_react26.useState)(false);
+  const toggle = (0, import_react26.useCallback)(() => {
     setOpen((value) => !value);
   }, []);
-  const deadline = (0, import_react25.useMemo)(() => Date.now() + node.delayMs, [node.delayMs, node.seq]);
+  const deadline = (0, import_react26.useMemo)(() => Date.now() + node.delayMs, [node.delayMs, node.seq]);
   const scheduledSeconds = retrySeconds(node.delayMs);
   const maximum = node.mode === "normal" ? node.maxRetries : "\u221E";
-  const [countdown, setCountdown] = (0, import_react25.useState)(() => ({
+  const [countdown, setCountdown] = (0, import_react26.useState)(() => ({
     deadline,
     seconds: retrySeconds(deadline - Date.now())
   }));
   const remainingSeconds = countdown.deadline === deadline ? countdown.seconds : retrySeconds(deadline - Date.now());
-  (0, import_react25.useEffect)(() => {
+  (0, import_react26.useEffect)(() => {
     if (!active) return;
     const updateCountdown = () => {
       const next = retrySeconds(deadline - Date.now());
@@ -6549,14 +6682,14 @@ function UserStyleBubble({
   facts: inputFacts = EMPTY_TEXT_FACTS,
   interactive = false
 }) {
-  const parts = (0, import_react25.useMemo)(() => contentParts(content), [content]);
-  const prepared = (0, import_react25.useMemo)(() => ({
+  const parts = (0, import_react26.useMemo)(() => contentParts(content), [content]);
+  const prepared = (0, import_react26.useMemo)(() => ({
     text: parts.text,
     attachments: previewAttachments ?? parts.attachments,
     extraBlocks: parts.rest,
     ...referenceLabels === void 0 ? {} : { referenceLabels }
   }), [parts, previewAttachments, referenceLabels]);
-  const facts = (0, import_react25.useMemo)(() => ({
+  const facts = (0, import_react26.useMemo)(() => ({
     ...inputFacts,
     ...referenceLabels === void 0 ? {} : { sessionLabels: referenceLabels },
     ...skillNames === void 0 ? {} : { skillNames }
@@ -6582,7 +6715,7 @@ function UserStyleBubble({
   );
 }
 function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t }) {
-  const renderActions = (0, import_react25.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+  const renderActions = (0, import_react26.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
     MessageIconActions,
     {
       text,
@@ -6605,11 +6738,11 @@ function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t }) {
   );
 }
 function PendingSubmissionBubble({ submission, loadImage, renderFactorySlot, t }) {
-  const content = (0, import_react25.useMemo)(
+  const content = (0, import_react26.useMemo)(
     () => submission.text === "" ? [] : [{ type: "text", text: submission.text }],
     [submission.text]
   );
-  const previewAttachments = (0, import_react25.useMemo)(
+  const previewAttachments = (0, import_react26.useMemo)(
     () => submission.attachments.map((attachment) => attachment.type === "image" ? {
       type: "image",
       image: {
@@ -6623,7 +6756,7 @@ function PendingSubmissionBubble({ submission, loadImage, renderFactorySlot, t }
     } : { type: "file", file: attachment.value }),
     [submission.attachments]
   );
-  const renderActions = (0, import_react25.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+  const renderActions = (0, import_react26.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
     MessageIconActions,
     {
       text,
@@ -6648,7 +6781,7 @@ function PendingSubmissionBubble({ submission, loadImage, renderFactorySlot, t }
     }
   );
 }
-var UserMessageNodeView = (0, import_react25.memo)(function UserMessageNodeView2({
+var UserMessageNodeView = (0, import_react26.memo)(function UserMessageNodeView2({
   node,
   renderFactorySlot,
   loadImage,
@@ -6658,7 +6791,7 @@ var UserMessageNodeView = (0, import_react25.memo)(function UserMessageNodeView2
 }) {
   const data = node.data;
   const userActions = node.kind === "user" && data.messageId !== void 0 ? renderSlot("conversation.chat.user-actions", { messageId: data.messageId }) : null;
-  const renderActions = (0, import_react25.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+  const renderActions = (0, import_react26.useCallback)((text) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
     MessageIconActions,
     {
       text,
@@ -6685,7 +6818,7 @@ var UserMessageNodeView = (0, import_react25.memo)(function UserMessageNodeView2
     }
   );
 });
-var ContextMessageNodeView = (0, import_react25.memo)(function ContextMessageNodeView2({ node, t }) {
+var ContextMessageNodeView = (0, import_react26.memo)(function ContextMessageNodeView2({ node, t }) {
   const data = node.data;
   if (isResidentDegradedSource(data.source)) {
     return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(ResidentDegradedNotice, { node, t });
@@ -6701,7 +6834,7 @@ var ContextMessageNodeView = (0, import_react25.memo)(function ContextMessageNod
     }
   );
 });
-var CompactionNodeView = (0, import_react25.memo)(function CompactionNodeView2({
+var CompactionNodeView = (0, import_react26.memo)(function CompactionNodeView2({
   node,
   openCompaction,
   useCompactionPreview,
@@ -6726,7 +6859,7 @@ var CompactionNodeView = (0, import_react25.memo)(function CompactionNodeView2({
   }
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(CompactionItem, { node: data, openCompaction: available2 ? openCompaction : void 0, t });
 });
-var InheritedHistoryNodeView = (0, import_react25.memo)(function InheritedHistoryNodeView2({ sessionId, useSessions, t }) {
+var InheritedHistoryNodeView = (0, import_react26.memo)(function InheritedHistoryNodeView2({ sessionId, useSessions, t }) {
   const origin = useSessions((s) => s.byId[sessionId]?.origin);
   if (origin === "rewind") return null;
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: MessageItem_default.inheritedHistoryRow, role: "separator", "aria-label": t("message.inheritedHistory"), children: [
@@ -6738,22 +6871,22 @@ var InheritedHistoryNodeView = (0, import_react25.memo)(function InheritedHistor
     /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: MessageItem_default.inheritedHistoryLine, "aria-hidden": true })
   ] });
 });
-var RetryNodeView = (0, import_react25.memo)(function RetryNodeView2({ node, inspectRequest, stepRunsGrouped: stepRunsGrouped2, t }) {
+var RetryNodeView = (0, import_react26.memo)(function RetryNodeView2({ node, inspectRequest, stepRunsGrouped: stepRunsGrouped2, t }) {
   const { current, failed, inFlight } = node.data;
-  const inspect = (0, import_react25.useMemo)(() => inspectRequest === void 0 ? void 0 : () => {
+  const inspect = (0, import_react26.useMemo)(() => inspectRequest === void 0 ? void 0 : () => {
     inspectRequest(current.turn, current.step);
   }, [inspectRequest, current.turn, current.step]);
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(ModelRetryItem, { node: current, active: current.retryState === "scheduled", inFlight, failed, grouped: stepRunsGrouped2 === true, inspect, t });
 });
-var TurnErrorNodeView = (0, import_react25.memo)(function TurnErrorNodeView2({ node, t }) {
+var TurnErrorNodeView = (0, import_react26.memo)(function TurnErrorNodeView2({ node, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TurnErrorItem, { node: node.data, t });
 });
-var TurnMaxTokensNodeView = (0, import_react25.memo)(function TurnMaxTokensNodeView2({ t }) {
+var TurnMaxTokensNodeView = (0, import_react26.memo)(function TurnMaxTokensNodeView2({ t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TurnMaxTokensItem, { t });
 });
-var UnknownNodeView = (0, import_react25.memo)(function UnknownNodeView2({ node, t }) {
+var UnknownNodeView = (0, import_react26.memo)(function UnknownNodeView2({ node, t }) {
   const data = node.data;
-  const truncatedLabel = (0, import_react25.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncatedLabel = (0, import_react26.useCallback)((total) => t("json.truncated", { total }), [t]);
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: MessageItem_default.contextRow, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
     import_client11.JsonBlock,
     {
@@ -6764,11 +6897,11 @@ var UnknownNodeView = (0, import_react25.memo)(function UnknownNodeView2({ node,
   ) });
 });
 
-// source/ui-chat/client/chat/RunningStatus.tsx
-var import_react26 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/RunningStatus.tsx
+var import_react27 = require("react");
 var import_client12 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/RunningWhaleTail.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/RunningWhaleTail.tsx
 var import_jsx_runtime14 = require("react/jsx-runtime");
 var REST_PATH = "M8.844 13.742C8.967 12.328 8.45 10.4 8.45 9.65C8.45 8.94 8.88 8.43 9.6 8.43C11.285 8.43 12.106 8.281 12.685 8.104C13.71 7.791 14.585 6.768 15.055 5.945C15.137 5.803 14.99 5.641 14.829 5.671C13.829 5.86 12.828 5.376 11.827 4.978C10.659 4.514 9.491 4.707 8.935 4.876C8.805 4.915 8.658 4.819 8.636 4.686C8.468 3.643 7.405 2.615 5.498 2.238C4.54 2.048 3.748 1.574 3.347 1.202C3.252 1.113 3.088 1.125 3.03 1.242C2.628 2.059 2.168 3.82 5.248 6.115C5.82 6.494 6.31 6.785 6.574 7.637C6.72 8.104 6.157 9.168 6.061 9.368C5.157 11.27 5.089 12.19 4.926 13.742";
 function RunningWhaleTail() {
@@ -6778,11 +6911,11 @@ function RunningWhaleTail() {
   ] });
 }
 
-// source/ui-chat/client/chat/RunningStatus.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/RunningStatus.tsx
 var import_jsx_runtime15 = require("react/jsx-runtime");
-var RunningStatus = (0, import_react26.memo)(function RunningStatus2({ startTime, paused, holding = false, t }) {
-  const [now, setNow] = (0, import_react26.useState)(Date.now);
-  (0, import_react26.useEffect)(() => {
+var RunningStatus = (0, import_react27.memo)(function RunningStatus2({ startTime, paused, holding = false, t }) {
+  const [now, setNow] = (0, import_react27.useState)(Date.now);
+  (0, import_react27.useEffect)(() => {
     if (startTime === void 0 || paused || holding) return;
     setNow(Date.now());
     const timer = setInterval(() => {
@@ -6805,16 +6938,16 @@ var RunningStatus = (0, import_react26.memo)(function RunningStatus2({ startTime
   ] });
 });
 
-// source/ui-chat/client/chat/ChatFlow.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ChatFlow.tsx
 var import_jsx_runtime16 = require("react/jsx-runtime");
-var import_react28 = require("react");
+var import_react29 = require("react");
 function isLocalSubmission(item) {
   return "requestId" in item;
 }
 function isTranscriptEcho(item) {
   return isLocalSubmission(item) && item.placement === "transcript";
 }
-var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
+var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
   entries,
   pendingInputs,
   lastInputTurn,
@@ -6843,6 +6976,7 @@ var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
 }) {
   const nodeStore = useChat((snapshot2) => snapshot2.nodes);
   const residentMode = usePresentation((policy) => policy.residentProcess);
+  useResidentSessionGate();
   const running = useSession((snapshot2) => snapshot2.running);
   const disconnected = useConnectionState((state) => state === "disconnected" || state === "connecting");
   const latestTurnAnchor = useChat((snapshot2) => snapshot2.navigation.items().at(-1)?.anchorKey);
@@ -6875,7 +7009,7 @@ var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
     loadImage
   };
   useChatNodeProcess(latestTurnAnchor ?? "");
-  const entryMeta = (0, import_react27.useMemo)(() => {
+  const entryMeta = (0, import_react28.useMemo)(() => {
     const triggerIndex = collectTriggerNodes(nodeStore);
     const roundsByTurn = /* @__PURE__ */ new Map();
     const firstAnchorByRound = /* @__PURE__ */ new Map();
@@ -6949,7 +7083,7 @@ var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
     }
     switch (entry.kind) {
       case "node":
-        out.push(/* @__PURE__ */ (0, import_react28.createElement)(
+        out.push(/* @__PURE__ */ (0, import_react29.createElement)(
           ChatNodeSeat,
           {
             ...seatProps,
@@ -6961,7 +7095,7 @@ var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
         ));
         break;
       case "group":
-        out.push(/* @__PURE__ */ (0, import_react28.createElement)(
+        out.push(/* @__PURE__ */ (0, import_react29.createElement)(
           ChatGroupSeat,
           {
             ...seatProps,
@@ -7046,10 +7180,10 @@ var ChatFlow = (0, import_react27.memo)(function ChatFlow2({
   ];
 });
 
-// source/ui-chat/client/chat/compaction-preview.ts
-var import_dsh_client_store3 = require("@deepseek-ai/dsh-client-store");
+// dsh-turn-resident/source/ui-chat/client/chat/compaction-preview.ts
+var import_dsh_client_store4 = require("@deepseek-ai/dsh-client-store");
 
-// source/ui-chat/client/locale.ts
+// dsh-turn-resident/source/ui-chat/client/locale.ts
 var NS = "chat";
 var zh = {
   "resident.source.user": "\u7528\u6237",
@@ -7071,6 +7205,23 @@ var zh = {
   "resident.process.collapsed": "\u8FC7\u7A0B\u5DF2\u6536\u8D77",
   "resident.process.count": "{count} \u6761\u8BB0\u5F55",
   "resident.process.rounds": "\xB7 {count} \u8F6E",
+  "resident.switch.label": "\u957F\u4EFB\u52A1\u6A21\u5F0F",
+  "resident.switch.hint": "\u6309\u4F1A\u8BDD\u5F00\u5173\u957F\u4EFB\u52A1\u8FC7\u7A0B\u5C55\u793A\uFF1B\u9ED8\u8BA4\u5F00\u542F",
+  "resident.status.label.running": "\u8FD0\u884C\u4E2D",
+  "resident.status.label.waiting": "\u7B49\u5F85\u4E2D",
+  "resident.status.label.completed": "\u5DF2\u5B8C\u6210",
+  "resident.status.label.failed": "\u5931\u8D25",
+  "resident.status.label.stopped": "\u5DF2\u505C\u6B62",
+  "resident.header.status": "{status}\uFF0C\u7528\u65F6 {duration}",
+  "resident.duration.hours": "{hours} \u5C0F\u65F6 {minutes} \u5206 {seconds} \u79D2",
+  "resident.duration.minutes": "{minutes} \u5206 {seconds} \u79D2",
+  "resident.duration.seconds": "{seconds} \u79D2",
+  "resident.stats.title": "\u7D2F\u8BA1\u7EDF\u8BA1",
+  "resident.stats.rounds": "\u8F6E\u6B21\xD7{count}",
+  "resident.stats.thinking": "\u601D\u8003\xD7{count}",
+  "resident.stats.output": "\u8F93\u51FA\xD7{count}",
+  "resident.stats.tool": "\u5DE5\u5177\xD7{count}",
+  "resident.stats.record": "\u8BB0\u5F55\xD7{count}",
   "resident.round.title": "\u5185\u90E8\u7B2C {index} \u8F6E",
   "resident.round.source.unknown": "\u8FC7\u7A0B",
   "resident.round.thoughts": "{count} \u6B21\u601D\u8003",
@@ -7082,7 +7233,7 @@ var zh = {
   "resident.round.status.waiting": "\u7B49\u5F85\u4E2D",
   "resident.round.status.completed": "\u5DF2\u5B8C\u6210",
   "resident.round.status.interrupted": "\u5DF2\u4E2D\u65AD",
-  "resident.round.footer": "\u7B2C {index} \u8F6E\u6267\u884C\u603B\u7ED3",
+  "resident.round.footer": "\u7B2C {index} \u8F6E\u7EDF\u8BA1",
   "resident.round.waitingNote": "\u7B49\u5F85\u65B0\u4E8B\u4EF6\u5524\u9192\uFF0C\u4E0D\u4E2D\u65AD\u672C\u8F6E",
   "resident.round.doneNote": "\u672C\u8F6E\u7ED3\u675F",
   "resident.round.interruptedNote": "\u672C\u8F6E\u4E2D\u65AD",
@@ -7334,6 +7485,23 @@ var en = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -7345,7 +7513,7 @@ var en = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -7597,6 +7765,23 @@ var ja = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "\u30ED\u30F3\u30B0\u30BF\u30FC\u30F3",
+  "resident.switch.hint": "\u30BB\u30C3\u30B7\u30E7\u30F3\u3054\u3068\u306E\u30ED\u30F3\u30B0\u30BF\u30FC\u30F3\u8868\u793A\uFF1B\u65E2\u5B9A\u3067\u30AA\u30F3",
+  "resident.status.label.running": "\u5B9F\u884C\u4E2D",
+  "resident.status.label.waiting": "\u5F85\u6A5F\u4E2D",
+  "resident.status.label.completed": "\u5B8C\u4E86",
+  "resident.status.label.failed": "\u5931\u6557",
+  "resident.status.label.stopped": "\u505C\u6B62",
+  "resident.header.status": "{status}\u3001\u6240\u8981 {duration}",
+  "resident.duration.hours": "{hours} \u6642\u9593 {minutes} \u5206 {seconds} \u79D2",
+  "resident.duration.minutes": "{minutes} \u5206 {seconds} \u79D2",
+  "resident.duration.seconds": "{seconds} \u79D2",
+  "resident.stats.title": "\u7D2F\u8A08\u7D71\u8A08",
+  "resident.stats.rounds": "\u30E9\u30A6\u30F3\u30C9\xD7{count}",
+  "resident.stats.thinking": "\u601D\u8003\xD7{count}",
+  "resident.stats.output": "\u51FA\u529B\xD7{count}",
+  "resident.stats.tool": "\u30C4\u30FC\u30EB\xD7{count}",
+  "resident.stats.record": "\u8A18\u9332\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -7608,7 +7793,7 @@ var ja = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -7859,6 +8044,23 @@ var es = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -7870,7 +8072,7 @@ var es = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -8121,6 +8323,23 @@ var fr = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -8132,7 +8351,7 @@ var fr = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -8383,6 +8602,23 @@ var de = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -8394,7 +8630,7 @@ var de = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -8645,6 +8881,23 @@ var ru = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -8656,7 +8909,7 @@ var ru = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -8907,6 +9160,23 @@ var pt = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
+  "resident.switch.label": "Longer turn",
+  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.status.label.running": "Running",
+  "resident.status.label.waiting": "Waiting",
+  "resident.status.label.completed": "Completed",
+  "resident.status.label.failed": "Failed",
+  "resident.status.label.stopped": "Stopped",
+  "resident.header.status": "{status}, took {duration}",
+  "resident.duration.hours": "{hours}h {minutes}m {seconds}s",
+  "resident.duration.minutes": "{minutes}m {seconds}s",
+  "resident.duration.seconds": "{seconds}s",
+  "resident.stats.title": "Cumulative stats",
+  "resident.stats.rounds": "Rounds\xD7{count}",
+  "resident.stats.thinking": "Thinking\xD7{count}",
+  "resident.stats.output": "Output\xD7{count}",
+  "resident.stats.tool": "Tools\xD7{count}",
+  "resident.stats.record": "Records\xD7{count}",
   "resident.round.title": "Internal round {index}",
   "resident.round.source.unknown": "Process",
   "resident.round.thoughts": "{count} thoughts",
@@ -8918,7 +9188,7 @@ var pt = {
   "resident.round.status.waiting": "Waiting",
   "resident.round.status.completed": "Done",
   "resident.round.status.interrupted": "Interrupted",
-  "resident.round.footer": "Round {index} summary",
+  "resident.round.footer": "Round {index} stats",
   "resident.round.waitingNote": "Waiting for the next event; this turn stays open",
   "resident.round.doneNote": "Round finished",
   "resident.round.interruptedNote": "Round interrupted",
@@ -9150,9 +9420,9 @@ var pt = {
   "clock.ymd": "{y}-{m}-{d}"
 };
 
-// source/ui-chat/client/chat/compaction-preview.ts
+// dsh-turn-resident/source/ui-chat/client/chat/compaction-preview.ts
 function compactionRows(ctx) {
-  const compactionPreview = (0, import_dsh_client_store3.createSnapshotStore)(false);
+  const compactionPreview = (0, import_dsh_client_store4.createSnapshotStore)(false);
   const t = ctx.locale.bind(NS);
   let lifetime;
   ctx.inject(["documentPreviews"], (scope) => scope.effect(() => {
@@ -9209,18 +9479,18 @@ function summaryText(event) {
   return markdown.trim() === "" ? void 0 : markdown;
 }
 
-// source/ui-chat/client/chat/AssistantNodeView.tsx
-var import_react31 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/AssistantNodeView.tsx
+var import_react32 = require("react");
 
-// source/ui-chat/client/chat/AssistantMarkdown.tsx
-var import_react30 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/AssistantMarkdown.tsx
+var import_react31 = require("react");
 var import_client14 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/ReasoningRow.tsx
-var import_react29 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ReasoningRow.tsx
+var import_react30 = require("react");
 var import_client13 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/reasoning-text.ts
+// dsh-turn-resident/source/ui-chat/client/reasoning-text.ts
 function reasoningText(text) {
   if (text[0] !== "<") return text;
   const opening = "<signature>";
@@ -9240,7 +9510,7 @@ function reasoningText(text) {
 
 var ReasoningRow_default = { "root": "uic_68a9ac30_root", "row": "uic_68a9ac30_row", "leading": "uic_68a9ac30_leading", "title": "uic_68a9ac30_title", "separator": "uic_68a9ac30_separator", "summary": "uic_68a9ac30_summary", "summaryText": "uic_68a9ac30_summaryText", "thinkBody": "uic_68a9ac30_thinkBody" };
 
-// source/ui-chat/client/chat/ReasoningRow.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ReasoningRow.tsx
 var import_jsx_runtime17 = require("react/jsx-runtime");
 var THINK_ICON = /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(import_client13.IconThinkOutlineRegular, { size: 14 });
 function firstLine3(text) {
@@ -9263,7 +9533,7 @@ function latestCompletedParagraphFirstLine(text) {
     paragraphStart = nextParagraph.index + nextParagraph[0].length;
   }
 }
-var ReasoningRow = (0, import_react29.memo)(function ReasoningRow2({
+var ReasoningRow = (0, import_react30.memo)(function ReasoningRow2({
   text: rawText,
   running,
   textInteractionSource = false,
@@ -9273,18 +9543,18 @@ var ReasoningRow = (0, import_react29.memo)(function ReasoningRow2({
   t
 }) {
   const { expanded, toggle } = useDisclosure2();
-  const { text, hidden } = (0, import_react29.useMemo)(() => {
+  const { text, hidden } = (0, import_react30.useMemo)(() => {
     const text2 = reasoningText(rawText);
     return { text: text2, hidden: text2 !== rawText && text2.trim() === "" };
   }, [rawText]);
   const summaryText2 = running ? latestCompletedParagraphFirstLine(text) : firstLine3(text);
-  const summary = (0, import_react29.useMemo)(() => summaryText2.replaceAll("**", ""), [summaryText2]);
+  const summary = (0, import_react30.useMemo)(() => summaryText2.replaceAll("**", ""), [summaryText2]);
   const preview2 = usePresentation((policy) => !expanded && summary !== "" && (running || policy.settledReasoningPreview));
-  const collapsedContent = (0, import_react29.useMemo)(() => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
+  const collapsedContent = (0, import_react30.useMemo)(() => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: ReasoningRow_default.separator, "data-shimmer-decoration": true, "aria-hidden": true }),
     /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: ReasoningRow_default.summary, "data-streaming": running || void 0, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: ReasoningRow_default.summaryText, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(import_client13.TextShimmer, { children: summary }) }) })
   ] }), [running, summary]);
-  const content = (0, import_react29.useMemo)(() => expanded ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: ReasoningRow_default.thinkBody, "data-text-interaction-source": textInteractionSource && !running ? "" : void 0, children: renderSlot("conversation.chat.reasoning.body", { rawText, text, running }) }) : void 0, [expanded, renderSlot, running, rawText, text, textInteractionSource]);
+  const content = (0, import_react30.useMemo)(() => expanded ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: ReasoningRow_default.thinkBody, "data-text-interaction-source": textInteractionSource && !running ? "" : void 0, children: renderSlot("conversation.chat.reasoning.body", { rawText, text, running }) }) : void 0, [expanded, renderSlot, running, rawText, text, textInteractionSource]);
   if (hidden) return null;
   return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
     "div",
@@ -9320,7 +9590,7 @@ var ReasoningRow = (0, import_react29.memo)(function ReasoningRow2({
 
 var AssistantMarkdown_default = { "root": "uic_c37a53db_root", "body": "uic_c37a53db_body", "reasoning": "uic_c37a53db_reasoning", "md-table-wide": "uic_c37a53db_md-table-wide", "stopped": "uic_c37a53db_stopped", "actions": "uic_c37a53db_actions" };
 
-// source/ui-chat/client/chat/AssistantMarkdown.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/AssistantMarkdown.tsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
 function localPathMediaUrl(base, value) {
   let path;
@@ -9331,7 +9601,7 @@ function localPathMediaUrl(base, value) {
   }
   return fileMediaUrl(base, path);
 }
-var AssistantMarkdown = (0, import_react30.memo)(function AssistantMarkdown2({
+var AssistantMarkdown = (0, import_react31.memo)(function AssistantMarkdown2({
   blocks,
   streaming,
   textInteractionSource = false,
@@ -9347,11 +9617,11 @@ var AssistantMarkdown = (0, import_react30.memo)(function AssistantMarkdown2({
   useGroupAction,
   t
 }) {
-  const labels = (0, import_react30.useMemo)(() => markdownLabels(t), [t]);
-  const pathImages = (0, import_react30.useMemo)(() => {
+  const labels = (0, import_react31.useMemo)(() => markdownLabels(t), [t]);
+  const pathImages = (0, import_react31.useMemo)(() => {
     return { resolve: (value) => localPathMediaUrl(document.baseURI, value) };
   }, []);
-  const truncatedLabel = (0, import_react30.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncatedLabel = (0, import_react31.useCallback)((total) => t("json.truncated", { total }), [t]);
   const last = blocks.length - 1;
   const hasVisible = streaming || interrupted === true || blocks.some((block) => block.kind !== "tool-call");
   if (!hasVisible) return null;
@@ -9414,7 +9684,7 @@ var AssistantMarkdown = (0, import_react30.memo)(function AssistantMarkdown2({
           i += 1;
         }
         rendered.push(
-          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(import_react30.Fragment, { children: renderSlot("conversation.chat.message.images", {
+          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(import_react31.Fragment, { children: renderSlot("conversation.chat.message.images", {
             images: group.map(({ attachment }) => ({ attachment })),
             loadImage,
             align: "start"
@@ -9451,9 +9721,9 @@ function ProcessReasoning({ hidden, reveal, useGroupAction, children }) {
 var NOOP = () => {
 };
 
-// source/ui-chat/client/chat/AssistantNodeView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/AssistantNodeView.tsx
 var import_jsx_runtime19 = require("react/jsx-runtime");
-var AssistantNodeView = (0, import_react31.memo)(function AssistantNodeView2({
+var AssistantNodeView = (0, import_react32.memo)(function AssistantNodeView2({
   node,
   groupPart,
   useDisclosure: useDisclosure2,
@@ -9471,25 +9741,25 @@ var AssistantNodeView = (0, import_react31.memo)(function AssistantNodeView2({
   resolveFilePath
 }) {
   const { getTriggerProps } = useContextMenu();
-  const getFileTriggerProps = (0, import_react31.useCallback)((path) => getTriggerProps(() => ({
+  const getFileTriggerProps = (0, import_react32.useCallback)((path) => getTriggerProps(() => ({
     kind: "file",
     value: { sessionId, path: resolveFilePath(path) }
   })), [getTriggerProps, sessionId, resolveFilePath]);
   const data = node.data;
   const turn = node.location.kind === "turn" || node.location.kind === "step" ? node.location.turn : void 0;
   const tail = useTurnData("turn-tail");
-  const owner = (0, import_react31.useMemo)(() => {
+  const owner = (0, import_react32.useMemo)(() => {
     if (turn?.status !== "closed" || data.finalNode === void 0) return void 0;
     if (tail?.closing?.finalNode.seq !== data.finalNode.seq) return void 0;
     return { turn, seq: data.finalNode.seq, openFile };
   }, [data.finalNode, openFile, tail, turn]);
-  const mentions = (0, import_react31.useMemo)(
+  const mentions = (0, import_react32.useMemo)(
     () => owner === void 0 ? void 0 : fileMentions(owner, getFileTriggerProps),
     [fileMentions, owner, getFileTriggerProps]
   );
   const keepReplies = usePresentation((policy) => policy.foldedReplies === "all");
   const reasoningHidden = turnProcess !== void 0 && turnProcess.foldable && (keepReplies ? groupPart !== "reasoning" : turnProcess.spec.answerStep === data.step && turnProcess.spec.inlineReasoning) && !turnProcess.open;
-  const revealProcess = (0, import_react31.useCallback)(() => {
+  const revealProcess = (0, import_react32.useCallback)(() => {
     turnProcess?.setOpen(true);
   }, [turnProcess]);
   return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
@@ -9513,13 +9783,13 @@ var AssistantNodeView = (0, import_react31.memo)(function AssistantNodeView2({
   );
 });
 
-// source/ui-chat/client/chat/CommandNodeView.tsx
-var import_react33 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/CommandNodeView.tsx
+var import_react34 = require("react");
 
-// source/ui-chat/client/chat/GenericCommandCard.tsx
-var import_react32 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/GenericCommandCard.tsx
+var import_react33 = require("react");
 var import_jsx_runtime20 = require("react/jsx-runtime");
-var GenericCommandCard = (0, import_react32.memo)(function GenericCommandCard2({ node, t, runningSummary }) {
+var GenericCommandCard = (0, import_react33.memo)(function GenericCommandCard2({ node, t, runningSummary }) {
   const text = node.outcome?.text;
   const summary = node.outcome === null ? runningSummary ?? t("command.running") : text ?? (node.outcome.kind === "error" ? t("command.failed") : t("command.done"));
   const title = node.name ?? t("command.title");
@@ -9528,7 +9798,7 @@ var GenericCommandCard = (0, import_react32.memo)(function GenericCommandCard2({
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(CommandStatusRow, { title, state, summary, body, t });
 });
 
-// source/ui-chat/client/chat/CompactionCommandCard.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/CompactionCommandCard.tsx
 var import_jsx_runtime21 = require("react/jsx-runtime");
 function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   if (compaction !== void 0) {
@@ -9547,17 +9817,17 @@ function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(GenericCommandCard, { node, t, runningSummary: t("message.compaction.running") });
 }
 
-// source/ui-chat/client/chat/CommandNodeView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/CommandNodeView.tsx
 var import_jsx_runtime22 = require("react/jsx-runtime");
-var CommandNodeView = (0, import_react33.memo)(function CommandNodeView2({ node, renderSlot, t }) {
+var CommandNodeView = (0, import_react34.memo)(function CommandNodeView2({ node, renderSlot, t }) {
   const command = node.data;
-  const owner = (0, import_react33.useMemo)(() => ({ node: command }), [command]);
+  const owner = (0, import_react34.useMemo)(() => ({ node: command }), [command]);
   return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: ChatView_default.callRow, children: renderSlot("conversation.chat.commandview", owner, {
     entryKey: command.name ?? "",
     fallback: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(GenericCommandCard, { ...owner, t })
   }) });
 });
-var ManualCompactionNodeView = (0, import_react33.memo)(function ManualCompactionNodeView2({
+var ManualCompactionNodeView = (0, import_react34.memo)(function ManualCompactionNodeView2({
   node,
   openCompaction,
   useCompactionPreview,
@@ -9576,25 +9846,25 @@ var ManualCompactionNodeView = (0, import_react33.memo)(function ManualCompactio
   ) });
 });
 
-// source/ui-chat/client/chat/ReasoningContent.tsx
-var import_react34 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/ReasoningContent.tsx
+var import_react35 = require("react");
 var import_client15 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime23 = require("react/jsx-runtime");
-var ReasoningContent = (0, import_react34.memo)(function ReasoningContent2({ text, running, labels, t }) {
-  const resolvedLabels = (0, import_react34.useMemo)(() => labels ?? markdownLabels(t), [labels, t]);
+var ReasoningContent = (0, import_react35.memo)(function ReasoningContent2({ text, running, labels, t }) {
+  const resolvedLabels = (0, import_react35.useMemo)(() => labels ?? markdownLabels(t), [labels, t]);
   return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(import_client15.MarkdownText, { text, streaming: running, labels: resolvedLabels, variant: "compact" });
 });
 function DefaultReasoningBody({ text, running, renderFactorySlot }) {
   return renderFactorySlot("conversation.chat.reasoning.content", { text, running });
 }
 
-// source/ui-chat/client/chat/SystemPromptRow.tsx
-var import_react35 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/SystemPromptRow.tsx
+var import_react36 = require("react");
 var import_client16 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime24 = require("react/jsx-runtime");
 function SystemPromptRow({ text, update = false, message, t }) {
-  const [open, setOpen] = (0, import_react35.useState)(false);
-  const toggleOpen = (0, import_react35.useCallback)(() => {
+  const [open, setOpen] = (0, import_react36.useState)(false);
+  const toggleOpen = (0, import_react36.useCallback)(() => {
     setOpen((value) => !value);
   }, []);
   const names = message?.changes.map((change) => change.name) ?? [];
@@ -9619,22 +9889,22 @@ function SystemPromptRow({ text, update = false, message, t }) {
     }
   );
 }
-var SystemPromptNodeView = (0, import_react35.memo)(function SystemPromptNodeView2({
+var SystemPromptNodeView = (0, import_react36.memo)(function SystemPromptNodeView2({
   node,
   t
 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(SystemPromptRow, { text: node.data.text, update: node.data.update === true, message: node.data.message, t });
 });
 
-// source/ui-chat/client/chat/TurnProcessNodeView.tsx
-var import_react36 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/TurnProcessNodeView.tsx
+var import_react37 = require("react");
 var import_client17 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var TurnProcessNodeView_default = { "root": "uic_2dda1d43_root", "chevron": "uic_2dda1d43_chevron", "label": "uic_2dda1d43_label", "durationNumber": "uic_2dda1d43_durationNumber" };
 
-// source/ui-chat/client/chat/TurnProcessNodeView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnProcessNodeView.tsx
 var import_jsx_runtime25 = require("react/jsx-runtime");
-var TurnProcessNodeView = (0, import_react36.memo)(function TurnProcessNodeView2({
+var TurnProcessNodeView = (0, import_react37.memo)(function TurnProcessNodeView2({
   node,
   turnProcess,
   t
@@ -9680,14 +9950,14 @@ var TurnProcessNodeView = (0, import_react36.memo)(function TurnProcessNodeView2
   ] });
 });
 
-// source/ui-chat/client/chat/TurnTailNodeView.tsx
-var import_react38 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/TurnTailNodeView.tsx
+var import_react39 = require("react");
 
-// source/ui-chat/client/chat/TurnUsagePanel.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_react_dom = require("react-dom");
 var import_client19 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/token-format.ts
+// dsh-turn-resident/source/ui-chat/client/chat/token-format.ts
 function formatTokens(value, t) {
   const scaled = (candidate) => candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10);
   if (value < 1e3) return String(value);
@@ -9752,16 +10022,16 @@ function formatCacheHitPercent(cacheReadTokens, promptTokens, decimalPlaces = 0)
   return `99.${"9".repeat(distinguishingPlaces - 1)}${10 - roundedLoss}`;
 }
 
-// source/ui-chat/client/chat/stat-dialog.ts
-var import_react37 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/stat-dialog.ts
+var import_react38 = require("react");
 var import_client18 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 function useStatDialog() {
-  const [open, setOpen] = (0, import_react37.useState)(false);
-  const rootRef = (0, import_react37.useRef)(null);
-  const panelRef = (0, import_react37.useRef)(null);
-  const anchorName = `--dsh-stat-${(0, import_react37.useId)().replace(/[^\w-]/g, "")}`;
+  const [open, setOpen] = (0, import_react38.useState)(false);
+  const rootRef = (0, import_react38.useRef)(null);
+  const panelRef = (0, import_react38.useRef)(null);
+  const anchorName = `--dsh-stat-${(0, import_react38.useId)().replace(/[^\w-]/g, "")}`;
   (0, import_client18.useDismissOnOutsidePointer)(rootRef, open, setOpen, panelRef);
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     if (!open) return;
     const onKeyDown = (e) => {
       if (e.key === "Escape") setOpen(false);
@@ -9785,7 +10055,7 @@ var TurnUsagePanel_default = { "root": "uic_8ff8731b_root", "trigger": "uic_8ff8
 
 var stat_dialog_default = { "panel": "uic_ab51daef_panel", "title": "uic_ab51daef_title", "titleRule": "uic_ab51daef_titleRule", "titleValue": "uic_ab51daef_titleValue", "titleLabel": "uic_ab51daef_titleLabel", "details": "uic_ab51daef_details", "route": "uic_ab51daef_route", "reasoning": "uic_ab51daef_reasoning" };
 
-// source/ui-chat/client/chat/TurnUsagePanel.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_jsx_runtime26 = require("react/jsx-runtime");
 function formatCompactCount(value, t) {
   return t("message.turnUsage.count", { count: formatTokens(value, t) });
@@ -9866,14 +10136,14 @@ function TurnUsagePanel({ usage, t }) {
   ] });
 }
 
-// source/ui-chat/client/chat/turn-assistant.ts
+// dsh-turn-resident/source/ui-chat/client/chat/turn-assistant.ts
 function assistantText(blocks) {
   return blocks.flatMap((block) => block.kind === "text" ? [block.text] : []).join("");
 }
 
 var TurnTailNodeView_default = { "root": "uic_76ab278d_root", "actions": "uic_76ab278d_actions" };
 
-// source/ui-chat/client/chat/TurnTailNodeView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnTailNodeView.tsx
 var import_jsx_runtime27 = require("react/jsx-runtime");
 function lastContent(snapshot2, turn, skipWarning) {
   const keys = snapshot2.locations.getTurn(turn);
@@ -9884,7 +10154,7 @@ function lastContent(snapshot2, turn, skipWarning) {
   }
   return void 0;
 }
-var TurnTailNodeView = (0, import_react38.memo)(function TurnTailNodeView2({
+var TurnTailNodeView = (0, import_react39.memo)(function TurnTailNodeView2({
   node,
   openFile,
   forkAt,
@@ -9904,7 +10174,7 @@ var TurnTailNodeView = (0, import_react38.memo)(function TurnTailNodeView2({
     const block = last?.kind === "assistant-step" ? last.data.blocks.findLast((candidate) => candidate.kind !== "text" && candidate.kind !== "reasoning" || candidate.text.trim() !== "") : void 0;
     return block !== void 0 && hasAssistantReplyContent([block]);
   });
-  const branchAction = (0, import_react38.useCallback)(() => {
+  const branchAction = (0, import_react39.useCallback)(() => {
     forkAt(data.seq);
   }, [data.seq, forkAt]);
   const turn = node.location.kind === "turn" || node.location.kind === "step" ? node.location.turn : void 0;
@@ -9942,11 +10212,11 @@ var TurnTailNodeView = (0, import_react38.memo)(function TurnTailNodeView2({
   );
 });
 
-// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
-var import_react39 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/TurnTriggerNodeView.tsx
+var import_react40 = require("react");
 var import_client20 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/chat/turn-trigger.ts
+// dsh-turn-resident/source/ui-chat/client/chat/turn-trigger.ts
 function record2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 }
@@ -10023,7 +10293,7 @@ function turnTriggerDetails(node) {
 
 var TurnTriggerNodeView_default = { "root": "uic_78bd8b90_root", "header": "uic_78bd8b90_header", "icon": "uic_78bd8b90_icon", "continuation": "uic_78bd8b90_continuation", "title": "uic_78bd8b90_title", "time": "uic_78bd8b90_time", "chevron": "uic_78bd8b90_chevron", "openChevron": "uic_78bd8b90_openChevron", "body": "uic_78bd8b90_body", "explanation": "uic_78bd8b90_explanation", "content": "uic_78bd8b90_content" };
 
-// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/TurnTriggerNodeView.tsx
 var import_jsx_runtime28 = require("react/jsx-runtime");
 var TRIGGER_ICONS = {
   continue: import_client20.IconPlayOutlineRegular,
@@ -10039,8 +10309,8 @@ var TRIGGER_ICONS = {
   plugin: import_client20.IconCordisPluginOutlineRegular
 };
 function TurnTriggerNodeView({ node, t }) {
-  const [open, setOpen] = (0, import_react39.useState)(false);
-  const bodyId = (0, import_react39.useId)();
+  const [open, setOpen] = (0, import_react40.useState)(false);
+  const bodyId = (0, import_react40.useId)();
   if (isResidentDegradedSource(node.data.source)) {
     return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ResidentDegradedNotice, { node, t });
   }
@@ -10068,7 +10338,7 @@ function TurnTriggerNodeView({ node, t }) {
   ] });
 }
 
-// source/ui-chat/client/chat/register-node-renderers.ts
+// dsh-turn-resident/source/ui-chat/client/chat/register-node-renderers.ts
 function registerChatNodeRenderers(ctx, performanceUsage) {
   const injectCompaction = compactionRows(ctx);
   ctx.effect(() => ctx.slots.registerFactory({
@@ -10178,18 +10448,18 @@ function registerChatNodeRenderers(ctx, performanceUsage) {
   ));
 }
 
-// source/ui-chat/client/chat/UserContent.tsx
-var import_react40 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/UserContent.tsx
+var import_react41 = require("react");
 var import_client21 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime29 = require("react/jsx-runtime");
 var EMPTY_LABELS = [];
 function UserContent({ content, loadImage, facts, interactive = false, ellipsis = false, renderSlot, renderFactorySlot, t }) {
   const { text, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content;
   const compactImages = attachments.length > 1;
-  const truncated = (0, import_react40.useCallback)((total) => t("json.truncated", { total }), [t]);
+  const truncated = (0, import_react41.useCallback)((total) => t("json.truncated", { total }), [t]);
   const showBubble = text !== "" || extraBlocks.length > 0;
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: MessageItem_default.userStack, children: [
-    attachments.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: MessageItem_default.attachmentRow, "data-message-attachments": true, children: attachments.map((attachment, index) => attachment.type === "image" ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react40.Fragment, { children: renderSlot("conversation.chat.user.images", {
+    attachments.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: MessageItem_default.attachmentRow, "data-message-attachments": true, children: attachments.map((attachment, index) => attachment.type === "image" ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.Fragment, { children: renderSlot("conversation.chat.user.images", {
       images: [attachment.image],
       loadImage,
       align: "end",
@@ -10209,12 +10479,12 @@ function UserContent({ content, loadImage, facts, interactive = false, ellipsis 
   ] });
 }
 
-// source/ui-chat/client/chat/StatsPills.tsx
-var import_react41 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/StatsPills.tsx
+var import_react42 = require("react");
 var import_react_dom2 = require("react-dom");
 var import_client22 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-// source/ui-chat/client/contract/turn-metrics.ts
+// dsh-turn-resident/source/ui-chat/client/contract/turn-metrics.ts
 function usageOutputTokens(usage) {
   if (typeof usage !== "object" || usage === null) return null;
   const value = usage.outputTokens;
@@ -10229,7 +10499,7 @@ function assistantStepReading(node) {
 
 var StatsPills_default = { "anchor": "uic_420d59bc_anchor", "pill": "uic_420d59bc_pill", "label": "uic_420d59bc_label", "sep": "uic_420d59bc_sep" };
 
-// source/ui-chat/client/chat/StatsPills.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/StatsPills.tsx
 var import_jsx_runtime30 = require("react/jsx-runtime");
 function deriveStats(nodes) {
   const turns = /* @__PURE__ */ new Set();
@@ -10263,7 +10533,7 @@ function deriveStats(nodes) {
   }
   return { turns: turns.size, steps, llmMs, toolMs, ttftMs, ttftSteps, decodeMs, decodeTokens };
 }
-function formatDuration(ms, t) {
+function formatDuration2(ms, t) {
   const s = ms / 1e3;
   if (s < 60) return t("duration.compactSeconds", { seconds: Math.round(s * 10) / 10 });
   const whole = Math.round(s);
@@ -10296,7 +10566,7 @@ function reading(first, second) {
 function useSessionStats(useChat, useProjection) {
   const settledNodes = useChat((s) => s.legacy.nodes);
   const projected = useProjection("sessionStats");
-  return (0, import_react41.useMemo)(() => projected ?? deriveStats(settledNodes), [projected, settledNodes]);
+  return (0, import_react42.useMemo)(() => projected ?? deriveStats(settledNodes), [projected, settledNodes]);
 }
 function decodeSpeed(stats, t) {
   return t("message.tokensPerSecond", {
@@ -10356,7 +10626,7 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }) {
     )
   ] });
 }
-var ActivityPill = (0, import_react41.memo)(function ActivityPill2({ useChat, useProjection, usePerformanceUsage, t }) {
+var ActivityPill = (0, import_react42.memo)(function ActivityPill2({ useChat, useProjection, usePerformanceUsage, t }) {
   const mode = usePerformanceUsage((value) => value);
   const stats = useSessionStats(useChat, useProjection);
   const speed = stats.decodeMs > 0 ? decodeSpeed(stats, t) : null;
@@ -10371,15 +10641,15 @@ var ActivityPill = (0, import_react41.memo)(function ActivityPill2({ useChat, us
     /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(DialogPill, { ...content, title: t("stats.dialog.title"), titleValue: counts, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("dl", { className: stat_dialog_default.details, "data-session-stats-details": true, children: [
       stats.llmMs > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dt", { children: t("stats.dialog.llmTime") }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration(stats.llmMs, t) })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration2(stats.llmMs, t) })
       ] }),
       stats.toolMs > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dt", { children: t("stats.dialog.toolTime") }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration(stats.toolMs, t) })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration2(stats.toolMs, t) })
       ] }),
       stats.ttftSteps > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dt", { children: t("stats.dialog.ttft") }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration(stats.ttftMs / stats.ttftSteps, t) })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dd", { children: formatDuration2(stats.ttftMs / stats.ttftSteps, t) })
       ] }),
       speed !== null && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("dt", { children: t("stats.dialog.speed") }),
@@ -10388,7 +10658,7 @@ var ActivityPill = (0, import_react41.memo)(function ActivityPill2({ useChat, us
     ] }) })
   );
 });
-var UsagePill = (0, import_react41.memo)(function UsagePill2({ useProjection, usePerformanceUsage, t }) {
+var UsagePill = (0, import_react42.memo)(function UsagePill2({ useProjection, usePerformanceUsage, t }) {
   const mode = usePerformanceUsage((value) => value);
   const usage = useProjection("tokenUsage");
   if (usage === void 0 || billedInputTokens(usage) === 0 && usage.outputTokens === 0) return null;
@@ -10428,7 +10698,7 @@ var UsagePill = (0, import_react41.memo)(function UsagePill2({ useProjection, us
   );
 });
 
-// source/ui-chat/client/conversation-nodes/common.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/common.ts
 var CHAT_SYNTHETIC_SEQ_OFFSETS = {
   interruptedAssistant: -0.9,
   interruptedFollowup: -0.8,
@@ -10458,7 +10728,7 @@ function chatNode(context, kind, anchorSeq, data, options = {}) {
   };
 }
 
-// source/ui-chat/client/conversation-nodes/event-projection.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/event-projection.ts
 function asRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
@@ -10569,7 +10839,7 @@ function isTokenDelta(chunk) {
   }
 }
 
-// source/ui-chat/client/conversation-nodes/assistant.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/assistant.ts
 function initialState2(turn, step) {
   return {
     turn,
@@ -10857,10 +11127,10 @@ function registerAssistantConversationNode(ctx) {
   });
 }
 
-// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
-var import_dsh_client_store4 = require("@deepseek-ai/dsh-client-store");
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
+var import_dsh_client_store5 = require("@deepseek-ai/dsh-client-store");
 
-// source/ui-chat/client/contract/chat-nodes.ts
+// dsh-turn-resident/source/ui-chat/client/contract/chat-nodes.ts
 function isSettledTool(block) {
   return "kind" in block;
 }
@@ -10868,7 +11138,7 @@ function isRunningTool(block) {
   return !isSettledTool(block);
 }
 
-// source/ui-chat/client/contract/chat-visibility.ts
+// dsh-turn-resident/source/ui-chat/client/contract/chat-visibility.ts
 function isVisibleChatNode(node) {
   if (node.kind === "command") {
     if (node.data.name === "permission") return false;
@@ -10880,7 +11150,7 @@ function isVisibleChatNode(node) {
   return node.visibility === "visible" && (node.kind !== "system-prompt" || node.data.message !== void 0);
 }
 
-// source/ui-chat/client/conversation-nodes/group-tree-segments.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/group-tree-segments.ts
 var NO_TURNS = [];
 var GroupTreeSegments = class {
   /** @param position - group-tree position whose Nodes open a segment. */
@@ -10955,7 +11225,7 @@ var GroupTreeSegments = class {
   }
 };
 
-// source/ui-chat/client/conversation-nodes/turn-navigation.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-navigation.ts
 var PROMPT_PREVIEW_LIMIT = 50;
 var RESPONSE_PREVIEW_LIMIT = 120;
 function preview(parts, limit) {
@@ -11007,7 +11277,7 @@ function turnNavigationItem(turn, locations, nodes) {
   };
 }
 
-// source/ui-chat/client/conversation-nodes/turn-process-presentation.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-process-presentation.ts
 function nodeTurn(node) {
   const location = node?.location;
   return location?.kind === "turn" || location?.kind === "step" ? location.turn.turn : void 0;
@@ -11113,7 +11383,7 @@ var ChatTurnProcessProjector = class {
   }
 };
 
-// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
 var EMPTY_KEYS = [];
 var EMPTY_TURNS = [];
 var EMPTY_ITEMS2 = [];
@@ -11148,7 +11418,7 @@ var MutableChatSource = class {
     const next = this.getSnapshot();
     if (this.published === next) return;
     this.published = next;
-    (0, import_dsh_client_store4.notifySubscribers)(this.listeners, this.label);
+    (0, import_dsh_client_store5.notifySubscribers)(this.listeners, this.label);
   }
 };
 var TurnKindNodes = class {
@@ -12046,7 +12316,7 @@ function registerChatConversationView(ctx) {
   ctx.uiConversation.views.register(chatViewDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/command.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/command.ts
 var COMPACT_KIND = "compact-checkpoint";
 function commandFromRun(match) {
   if (match.event.type !== "command/run") throw new Error("command start requires command/run");
@@ -12175,7 +12445,7 @@ function registerCommandConversationNode(ctx) {
   ctx.uiConversation.events.register(commandDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/compaction.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/compaction.ts
 function fallbackState4(context) {
   const ended = context.matches.find((match) => match.event.type === "compaction/end");
   const summary = context.matches.find((match) => match.event.type === "compaction/summary");
@@ -12223,7 +12493,7 @@ function registerCompactionConversationNode(ctx) {
   ctx.uiConversation.events.register(compactionDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/fallback.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/fallback.ts
 var unknownFallbackDefinition = {
   kind: "unknown-surface",
   target: "chat",
@@ -12242,7 +12512,7 @@ function registerUnknownConversationFallback(ctx) {
   ctx.uiConversation.events.registerFallback(unknownFallbackDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/inbox.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/inbox.ts
 var EMPTY_PENDING = { kind: "snapshot", ids: [] };
 var EMPTY_CURRENT_CLAIMED = /* @__PURE__ */ new Set();
 function materializePending(state) {
@@ -12318,7 +12588,7 @@ function registerInboxConversationNodes(ctx) {
   ctx.uiConversation.events.register(nextTurnInboxDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/inherited-history.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/inherited-history.ts
 var inheritedHistoryDefinition = {
   kind: "inherited-history",
   target: "chat",
@@ -12338,7 +12608,7 @@ function registerInheritedHistoryConversationNode(ctx) {
   ctx.uiConversation.events.register(inheritedHistoryDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/message.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/message.ts
 function isCompactionCheckpoint(event) {
   if (event.type !== "user/message" || !isReplacementSurfaceEvent(event)) return false;
   const source = event.data.source;
@@ -12436,7 +12706,7 @@ function registerMessageConversationNode(ctx) {
   ctx.uiConversation.events.register(developerMessageDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/request-prompt.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/request-prompt.ts
 function requestPromptAnchor(match, previous, isInitial) {
   if (match.location.kind !== "step") return match.event.seq;
   if (previous === void 0 && !isInitial) return match.event.seq;
@@ -12529,7 +12799,7 @@ function registerRequestPromptConversationNode(ctx) {
   ));
 }
 
-// source/ui-chat/client/conversation-nodes/retry.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/retry.ts
 function scheduledNode(match) {
   if (match.event.type !== "llm/retry") return void 0;
   return {
@@ -12601,7 +12871,7 @@ function registerRetryConversationNode(ctx) {
   ctx.uiConversation.events.register(retryDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/tool.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/tool.ts
 var MAX_DEPTH = 256;
 function emptyDispatchTree() {
   return { children: /* @__PURE__ */ new Map(), parents: /* @__PURE__ */ new Map() };
@@ -12886,7 +13156,7 @@ function registerToolConversationNode(ctx) {
   });
 }
 
-// source/ui-chat/client/conversation-nodes/turn-error.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-error.ts
 function lastStep(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -12961,7 +13231,7 @@ function registerTurnErrorConversationNode(ctx) {
   ctx.uiConversation.events.register(turnErrorDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/turn-max-tokens.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-max-tokens.ts
 function lastStep2(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -13009,7 +13279,7 @@ function registerTurnMaxTokensConversationNode(ctx) {
   ctx.uiConversation.events.register(turnMaxTokensDefinition);
 }
 
-// source/ui-chat/client/conversation-nodes/turn-process.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-process.ts
 function eventTurn2(event) {
   const data = event.data;
   return typeof data.turn === "number" ? data.turn : void 0;
@@ -13539,7 +13809,7 @@ function deriveTurnTokenUsage(events) {
   return invalid || !sawEnd || state.kind !== "idle" ? void 0 : aggregateAttempts(attempts);
 }
 
-// source/ui-chat/client/conversation-nodes/turn-tail.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/turn-tail.ts
 function isSessionEvent(event) {
   return event.type !== "assistant/live-chunk";
 }
@@ -13640,7 +13910,7 @@ function registerTurnTailConversationNode(ctx) {
   });
 }
 
-// source/ui-chat/client/conversation-nodes/process-activity.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/process-activity.ts
 function activity(name) {
   if (name === "read") return "read";
   if (name === "read_image") return "readImage";
@@ -13792,7 +14062,7 @@ function processActivity(nodes) {
   };
 }
 
-// source/ui-chat/client/conversation-nodes/process-groups.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/process-groups.ts
 function turnOf2(node) {
   const location = node.location;
   return location.kind === "turn" || location.kind === "step" ? location.turn.turn : void 0;
@@ -14051,7 +14321,7 @@ var processGroupDefinition = {
   buildGroups: (context) => context.state.output()
 };
 
-// source/ui-chat/client/conversation-nodes/register.ts
+// dsh-turn-resident/source/ui-chat/client/conversation-nodes/register.ts
 function registerConversationNodes(ctx) {
   registerInboxConversationNodes(ctx);
   registerMessageConversationNode(ctx);
@@ -14072,19 +14342,19 @@ function registerConversationNodes(ctx) {
   ctx.uiConversation.groups.register(processGroupDefinition);
 }
 
-// source/ui-chat/client/fence/FenceLayers.tsx
-var import_react42 = require("react");
+// dsh-turn-resident/source/ui-chat/client/fence/FenceLayers.tsx
+var import_react43 = require("react");
 var import_client24 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime31 = require("react/jsx-runtime");
 function MathFenceLayer({ code, streaming, children }) {
   return streaming ? children : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(import_client24.FenceMathBlock, { code });
 }
 function DiffFenceLayer({ lang, code, streaming, t }) {
-  const labels = (0, import_react42.useMemo)(() => markdownLabels(t).code, [t]);
+  const labels = (0, import_react43.useMemo)(() => markdownLabels(t).code, [t]);
   return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(import_client24.FenceCodeBlock, { lang, code, streaming, labels, diff: true });
 }
 
-// source/ui-chat/client/fence/register.ts
+// dsh-turn-resident/source/ui-chat/client/fence/register.ts
 function registerFenceLayers(ctx) {
   ctx.slots.inject("conversation.chat.markdown.fence", () => ctx.slots.register({
     name: "conversation.chat.markdown.fence",
@@ -14105,8 +14375,8 @@ function registerFenceLayers(ctx) {
   }, DiffFenceLayer));
 }
 
-// source/ui-chat/client/chat/QuotaNoticeHost.tsx
-var import_react43 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/QuotaNoticeHost.tsx
+var import_react44 = require("react");
 var import_client25 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime32 = require("react/jsx-runtime");
 function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, renderSlotChain, t }) {
@@ -14118,13 +14388,63 @@ function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, renderSlotC
     dismiss: dismissNotice,
     keepOpen: keepNoticeOpen
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(import_react43.Fragment, { children: renderSlotChain("shell.quota-notice", owner, {
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(import_react44.Fragment, { children: renderSlotChain("shell.quota-notice", owner, {
     fallback: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(import_client25.Toast, { text: owner.message, icon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(import_client25.IconWarningOutlineRegular, { size: 18 }), onDone: dismissNotice })
   }) }, `quota-notice-${String(notice.seq)}`);
 }
 
-// source/ui-chat/client/settings/TranscriptViewRow.tsx
+// dsh-turn-resident/source/ui-chat/client/chat/ResidentSessionSwitch.tsx
 var import_react45 = require("react");
+
+var ResidentSessionSwitch_default = { "row": "uic_14cad869_row", "switch": "uic_14cad869_switch", "label": "uic_14cad869_label", "track": "uic_14cad869_track", "knob": "uic_14cad869_knob", "error": "uic_14cad869_error" };
+
+// dsh-turn-resident/source/ui-chat/client/chat/ResidentSessionSwitch.tsx
+var import_jsx_runtime33 = require("react/jsx-runtime");
+function ResidentSessionSwitch({ residentSwitch, t }) {
+  const enabled = (0, import_react45.useSyncExternalStore)(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot);
+  const [pending, setPending] = (0, import_react45.useState)(false);
+  const [error, setError] = (0, import_react45.useState)(null);
+  const toggle = async () => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await residentSwitch.setEnabled(!enabled);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPending(false);
+    }
+  };
+  const label = t("resident.switch.label");
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: ResidentSessionSwitch_default.row, "data-resident-switch-row": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+      "button",
+      {
+        type: "button",
+        role: "switch",
+        className: ResidentSessionSwitch_default.switch,
+        "aria-checked": enabled,
+        "aria-label": label,
+        title: t("resident.switch.hint"),
+        "data-resident-session-switch": "true",
+        "data-resident-session-enabled": enabled ? "true" : "false",
+        disabled: pending,
+        onClick: () => {
+          void toggle();
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.label, "data-resident-switch-label": true, children: label }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.track, "data-on": enabled ? "true" : "false", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.knob }) })
+        ]
+      }
+    ),
+    error !== null && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.error, role: "status", "data-resident-switch-error": true, children: error })
+  ] });
+}
+
+// dsh-turn-resident/source/ui-chat/client/settings/TranscriptViewRow.tsx
+var import_react47 = require("react");
 
 function isNullable(value) {
   return value === null || value === void 0;
@@ -14990,7 +15310,7 @@ defineMethod("transform", [
   "preserve"
 ], ({ inner }, isInner) => inner.toString(isInner));
 
-// source/ui-chat/chat-settings.ts
+// dsh-turn-resident/source/ui-chat/chat-settings.ts
 var TRANSCRIPT_VIEW_FIELD = "transcriptView";
 var COLLAPSE_TIMING_FIELD = "collapseTiming";
 var COLLAPSE_TIMINGS = ["completion", "next-input"];
@@ -15024,7 +15344,7 @@ var ChatSettingsFields = {
 };
 var ChatSettingsSchema = Schema.object(ChatSettingsFields);
 
-// source/ui-chat/client/presentation-policy.ts
+// dsh-turn-resident/source/ui-chat/client/presentation-policy.ts
 var POLICIES = {
   compact: {
     mode: "compact",
@@ -15093,26 +15413,26 @@ function derivePresentationPolicy(mode, collapseTiming, foldedReplies, residentP
   };
 }
 
-// source/ui-chat/client/settings/PreferenceRow.tsx
-var import_react44 = require("react");
+// dsh-turn-resident/source/ui-chat/client/settings/PreferenceRow.tsx
+var import_react46 = require("react");
 var import_client26 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var PreferenceRow_default = { "row": "uic_4f514a19_row", "rowText": "uic_4f514a19_rowText", "title": "uic_4f514a19_title", "desc": "uic_4f514a19_desc", "selector": "uic_4f514a19_selector", "chevron": "uic_4f514a19_chevron" };
 
-// source/ui-chat/client/settings/PreferenceRow.tsx
-var import_jsx_runtime33 = require("react/jsx-runtime");
+// dsh-turn-resident/source/ui-chat/client/settings/PreferenceRow.tsx
+var import_jsx_runtime34 = require("react/jsx-runtime");
 function PreferenceRow({ title, description, value, selectedLabel, options, onSelect }) {
-  const [open, setOpen] = (0, import_react44.useState)(false);
-  const selectorRef = (0, import_react44.useRef)(null);
-  const closeMenu = (0, import_react44.useCallback)(() => {
+  const [open, setOpen] = (0, import_react46.useState)(false);
+  const selectorRef = (0, import_react46.useRef)(null);
+  const closeMenu = (0, import_react46.useCallback)(() => {
     setOpen(false);
   }, []);
-  const selectMode = (0, import_react44.useCallback)((id) => {
+  const selectMode = (0, import_react46.useCallback)((id) => {
     selectorRef.current?.focus({ preventScroll: true });
     closeMenu();
     onSelect(id);
   }, [closeMenu, onSelect]);
-  const selector = /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+  const selector = /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
     "button",
     {
       ref: selectorRef,
@@ -15125,16 +15445,16 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
       },
       children: [
         selectedLabel,
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_client26.IconChevronDownOutlineRegular, { className: PreferenceRow_default.chevron })
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_client26.IconChevronDownOutlineRegular, { className: PreferenceRow_default.chevron })
       ]
     }
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: PreferenceRow_default.row, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: PreferenceRow_default.rowText, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: PreferenceRow_default.title, children: title }),
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: PreferenceRow_default.desc, children: description })
+  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: PreferenceRow_default.row, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: PreferenceRow_default.rowText, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: PreferenceRow_default.title, children: title }),
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: PreferenceRow_default.desc, children: description })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
       import_client26.Menu,
       {
         open,
@@ -15150,8 +15470,8 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
   ] });
 }
 
-// source/ui-chat/client/settings/TranscriptViewRow.tsx
-var import_jsx_runtime34 = require("react/jsx-runtime");
+// dsh-turn-resident/source/ui-chat/client/settings/TranscriptViewRow.tsx
+var import_jsx_runtime35 = require("react/jsx-runtime");
 var LABELS = {
   compact: "settings.transcript.compact",
   standard: "settings.transcript.standard",
@@ -15185,29 +15505,29 @@ function TranscriptViewRow({
   const timing = useCollapseTiming((value) => value);
   const replies = useFoldedReplies((value) => value);
   const residentProcess = useResidentProcess((value) => value);
-  const selectResident = (0, import_react45.useCallback)((value) => {
+  const selectResident = (0, import_react47.useCallback)((value) => {
     setResidentProcess(value);
   }, [setResidentProcess]);
-  const selectMode = (0, import_react45.useCallback)(
+  const selectMode = (0, import_react47.useCallback)(
     (value) => {
       setTranscriptView(value);
     },
     [setTranscriptView]
   );
-  const selectTiming = (0, import_react45.useCallback)(
+  const selectTiming = (0, import_react47.useCallback)(
     (value) => {
       setCollapseTiming(value);
     },
     [setCollapseTiming]
   );
-  const selectReplies = (0, import_react45.useCallback)(
+  const selectReplies = (0, import_react47.useCallback)(
     (value) => {
       setFoldedReplies(value);
     },
     [setFoldedReplies]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(import_jsx_runtime35.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
       PreferenceRow,
       {
         title: t("settings.transcript.title"),
@@ -15218,7 +15538,7 @@ function TranscriptViewRow({
         onSelect: selectMode
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
       PreferenceRow,
       {
         title: t("settings.collapse.title"),
@@ -15229,7 +15549,7 @@ function TranscriptViewRow({
         onSelect: selectTiming
       }
     ),
-    mode !== "verbose" && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+    mode !== "verbose" && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
       PreferenceRow,
       {
         title: t("settings.foldedReplies.title"),
@@ -15240,7 +15560,7 @@ function TranscriptViewRow({
         onSelect: selectReplies
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
       PreferenceRow,
       {
         title: t("settings.residentProcess.title"),
@@ -15254,8 +15574,8 @@ function TranscriptViewRow({
   ] });
 }
 
-// source/ui-chat/client/transcript-view.ts
-var import_dsh_client_store5 = require("@deepseek-ai/dsh-client-store");
+// dsh-turn-resident/source/ui-chat/client/transcript-view.ts
+var import_dsh_client_store6 = require("@deepseek-ai/dsh-client-store");
 var TranscriptViewPolicy = class {
   /**
    * @param host - durable Chat settings scope.
@@ -15264,7 +15584,7 @@ var TranscriptViewPolicy = class {
   constructor(host, defaultMode = DEFAULT_TRANSCRIPT_VIEW_MODE) {
     this.host = host;
     this.defaultMode = defaultMode;
-    this.mode = (0, import_dsh_client_store5.createSnapshotStore)(defaultMode);
+    this.mode = (0, import_dsh_client_store6.createSnapshotStore)(defaultMode);
     this.unsubscribe = host.subscribe(() => {
       this.adopt();
     });
@@ -15274,11 +15594,11 @@ var TranscriptViewPolicy = class {
   /** Reactive current mode, including the client default before Host settings arrive. */
   mode;
   /** Reactive collapse timing, defaulting to completion until Host settings arrive. */
-  collapseTiming = (0, import_dsh_client_store5.createSnapshotStore)(DEFAULT_COLLAPSE_TIMING);
+  collapseTiming = (0, import_dsh_client_store6.createSnapshotStore)(DEFAULT_COLLAPSE_TIMING);
   /** Reactive folded-reply choice, keeping every reply until Host settings arrive. */
-  foldedReplies = (0, import_dsh_client_store5.createSnapshotStore)(DEFAULT_FOLDED_REPLIES);
+  foldedReplies = (0, import_dsh_client_store6.createSnapshotStore)(DEFAULT_FOLDED_REPLIES);
   /** Reactive resident presentation scope, defaulting to resident turns only. */
-  residentProcess = (0, import_dsh_client_store5.createSnapshotStore)(DEFAULT_RESIDENT_PROCESS);
+  residentProcess = (0, import_dsh_client_store6.createSnapshotStore)(DEFAULT_RESIDENT_PROCESS);
   /** Release the accepted-value subscription. */
   dispose() {
     this.unsubscribe();
@@ -15332,17 +15652,17 @@ var TranscriptViewPolicy = class {
   }
 };
 
-// source/ui-chat/client/settings/LinkOpeningRow.tsx
-var import_react46 = require("react");
-var import_jsx_runtime35 = require("react/jsx-runtime");
+// dsh-turn-resident/source/ui-chat/client/settings/LinkOpeningRow.tsx
+var import_react48 = require("react");
+var import_jsx_runtime36 = require("react/jsx-runtime");
 function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t }) {
   const destination = useLinkOpening((value) => value);
   const browserAvailable = useBrowserAvailable((value) => value);
-  const selectOpening = (0, import_react46.useCallback)((value) => {
+  const selectOpening = (0, import_react48.useCallback)((value) => {
     setLinkOpening(value);
   }, [setLinkOpening]);
   if (!browserAvailable) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
     PreferenceRow,
     {
       title: t("settings.links.title"),
@@ -15358,23 +15678,23 @@ function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t
   );
 }
 
-// source/ui-chat/client/settings/PerformanceUsageRow.tsx
-var import_react47 = require("react");
-var import_jsx_runtime36 = require("react/jsx-runtime");
+// dsh-turn-resident/source/ui-chat/client/settings/PerformanceUsageRow.tsx
+var import_react49 = require("react");
+var import_jsx_runtime37 = require("react/jsx-runtime");
 var OPTIONS = [
   { id: "compact", label: "settings.performance.compact" },
   { id: "detailed", label: "settings.performance.detailed" }
 ];
 function PerformanceUsageRow({ usePerformanceUsage, setPerformanceUsage, t }) {
   const mode = usePerformanceUsage((value) => value);
-  const selectMode = (0, import_react47.useCallback)(
+  const selectMode = (0, import_react49.useCallback)(
     (value) => {
       setPerformanceUsage(value);
     },
     [setPerformanceUsage]
   );
   const selectedLabel = mode === "detailed" ? "settings.performance.detailed" : "settings.performance.compact";
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
     PreferenceRow,
     {
       title: t("settings.performance.title"),
@@ -15387,8 +15707,8 @@ function PerformanceUsageRow({ usePerformanceUsage, setPerformanceUsage, t }) {
   );
 }
 
-// source/ui-chat/client/performance-usage.ts
-var import_dsh_client_store6 = require("@deepseek-ai/dsh-client-store");
+// dsh-turn-resident/source/ui-chat/client/performance-usage.ts
+var import_dsh_client_store7 = require("@deepseek-ai/dsh-client-store");
 var PerformanceUsagePolicy = class {
   /** @param host - Chat settings scope persisted through the Host. */
   constructor(host) {
@@ -15402,7 +15722,7 @@ var PerformanceUsagePolicy = class {
   }
   unsubscribe;
   /** Current choice, reconciled with accepted Host settings when available. */
-  mode = (0, import_dsh_client_store6.createSnapshotStore)(DEFAULT_PERFORMANCE_USAGE);
+  mode = (0, import_dsh_client_store7.createSnapshotStore)(DEFAULT_PERFORMANCE_USAGE);
   /** Release the accepted-value subscription. */
   dispose() {
     this.unsubscribe();
@@ -15418,8 +15738,8 @@ var PerformanceUsagePolicy = class {
   }
 };
 
-// source/ui-chat/client/chat/use-turn-data.ts
-var import_react48 = require("react");
+// dsh-turn-resident/source/ui-chat/client/chat/use-turn-data.ts
+var import_react50 = require("react");
 var EMPTY_SOURCE = {
   getSnapshot: () => void 0,
   subscribe: () => () => {
@@ -15427,10 +15747,10 @@ var EMPTY_SOURCE = {
 };
 function useTurnDataValue(data, key) {
   const source = data?.source(key) ?? EMPTY_SOURCE;
-  return (0, import_react48.useSyncExternalStore)(source.subscribe, source.getSnapshot);
+  return (0, import_react50.useSyncExternalStore)(source.subscribe, source.getSnapshot);
 }
 
-// source/ui-chat/client/apply.ts
+// dsh-turn-resident/source/ui-chat/client/apply.ts
 var CHAT_FLOW_INJECT = {
   hooks: {
     groupAction: (_standard, { motion }) => function useGroupAction(hidden, reveal) {
@@ -15489,8 +15809,65 @@ var inject = [
   "fileDrag"
 ];
 function apply(ctx) {
-  const quotaNotice = (0, import_dsh_client_store7.createSnapshotStore)(null);
+  const quotaNotice = (0, import_dsh_client_store8.createSnapshotStore)(null);
   let quotaNoticeSeq = 0;
+  const residentSwitchStores = /* @__PURE__ */ new Map();
+  let activeResidentSession;
+  const applyResidentSwitchValue = (sessionId, enabled) => {
+    const id = String(sessionId);
+    const existing = residentSwitchStores.get(id);
+    if (existing !== void 0 && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled);
+    if (activeResidentSession === sessionId) setResidentSessionGate(enabled);
+  };
+  const readResidentSwitch = async (sessionId) => {
+    try {
+      const result = await ctx.connection.rpc.call("/api", "turnResident/state", { args: { sessionId } });
+      if (!result.ok) return;
+      const value = result.value;
+      const enabled = typeof value?.enabled === "boolean" ? value.enabled : typeof value?.value?.enabled === "boolean" ? value.value.enabled : void 0;
+      if (typeof enabled === "boolean") applyResidentSwitchValue(sessionId, enabled);
+    } catch {
+    }
+  };
+  const ensureResidentSwitch = (sessionId) => {
+    const id = String(sessionId);
+    let entry = residentSwitchStores.get(id);
+    if (entry !== void 0) return entry;
+    const enabled = (0, import_dsh_client_store8.createSnapshotStore)(true);
+    const binding = ctx.sessions.binding(sessionId);
+    const stop = binding?.eventSource.subscribe(() => {
+      const { change } = binding.eventSource.getSnapshot();
+      if (change.kind !== "append") return;
+      for (const { event } of change.entries) {
+        if (event.type !== "plugin:turn-resident/setting") continue;
+        const value = event.data?.enabled;
+        if (typeof value === "boolean") applyResidentSwitchValue(sessionId, value);
+      }
+    });
+    entry = { enabled, ...stop === void 0 ? {} : { stop }, refresh: () => readResidentSwitch(sessionId) };
+    residentSwitchStores.set(id, entry);
+    return entry;
+  };
+  const activateResidentSwitch = (sessionId) => {
+    activeResidentSession = sessionId;
+    const entry = ensureResidentSwitch(sessionId);
+    setResidentSessionGate(entry.enabled.getSnapshot());
+    void entry.refresh();
+  };
+  const setResidentSwitchEnabled = async (sessionId, enabled) => {
+    const result = await ctx.connection.rpc.call("/api", "turnResident/setEnabled", { args: { sessionId, enabled } });
+    if (!result.ok) throw new Error(result.error?.message ?? "turnResident/setEnabled failed");
+    const value = result.value;
+    if (value?.ok === false || value?.value?.ok === false) {
+      throw new Error(String(value?.reason ?? value?.value?.reason ?? "turnResident/setEnabled rejected"));
+    }
+    const next = typeof value?.enabled === "boolean" ? value.enabled : typeof value?.value?.enabled === "boolean" ? value.value.enabled : enabled;
+    applyResidentSwitchValue(sessionId, next);
+  };
+  ctx.effect(() => () => {
+    for (const entry of residentSwitchStores.values()) entry.stop?.();
+    residentSwitchStores.clear();
+  }, "ui-chat: resident session switch subscriptions");
   const quotaNoticeHolds = /* @__PURE__ */ new Set();
   const chatSources = /* @__PURE__ */ new WeakMap();
   const quotaSubscriptions = /* @__PURE__ */ new Set();
@@ -15551,7 +15928,7 @@ function apply(ctx) {
   const chatStore = createChatStore();
   const chatScrollPositions = /* @__PURE__ */ new Map();
   const chatSettings = chatSettingsForm(ctx);
-  const linkOpening = (0, import_dsh_client_store7.createSnapshotStore)(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING);
+  const linkOpening = (0, import_dsh_client_store8.createSnapshotStore)(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING);
   ctx.effect(() => chatSettings.subscribe(() => {
     const accepted = chatSettings.getSnapshot().value?.linkOpening;
     if (accepted !== void 0) linkOpening.set(accepted);
@@ -15653,6 +16030,7 @@ function apply(ctx) {
     inject: (sessionId) => {
       const binding = ctx.sessions.binding(sessionId);
       if (binding === void 0) throw new Error(`ui-chat: unknown session "${sessionId}"`);
+      activateResidentSwitch(sessionId);
       return { ...nodeSources(binding), hooks: { presentation, connectionState } };
     }
   }, ChatFlow));
@@ -15673,6 +16051,7 @@ function apply(ctx) {
       inject: (sessionId) => {
         const binding = ctx.sessions.binding(sessionId);
         if (binding === void 0) throw new Error(`ui-chat: unknown session "${sessionId}"`);
+        activateResidentSwitch(sessionId);
         const session = binding.session;
         const chat = chatSource(binding);
         return {
@@ -15778,7 +16157,22 @@ function apply(ctx) {
       locale: NS,
       inject: statPillInject
     }, UsagePill);
+    yield ctx.slots.register({
+      name: "conversation.composer.dock",
+      id: "resident-switch",
+      order: 20,
+      locale: NS,
+      inject: (sessionId) => {
+        const entry = ensureResidentSwitch(sessionId);
+        return {
+          residentSwitch: {
+            enabled: entry.enabled,
+            setEnabled: (enabled) => setResidentSwitchEnabled(sessionId, enabled)
+          }
+        };
+      }
+    }, ResidentSessionSwitch);
   });
   ctx.slots.inject("conversation.approval.detail", () => ctx.slots.register({ name: "conversation.approval.detail" }, ApprovalCommand));
 }
-;return module.exports},meta:()=>({stylesheets:{"src/client/chat/AssistantMarkdown.module.css":{text:context=>".uic_c37a53db_root{display:flex;flex-direction:column;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-primary)}.uic_c37a53db_body{--dsh-assistant-block-gap: 16px;display:flex;flex-direction:column;gap:var(--dsh-assistant-block-gap)}[data-chat-group-part=reasoning] .uic_c37a53db_body{--dsh-assistant-block-gap: 4px}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide{overflow-x:auto;padding-bottom:0}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table{width:auto;max-width:none}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table th:last-child{padding-right:0}.uic_c37a53db_body>[data-turn-process-inline][hidden],.uic_c37a53db_body>.uic_c37a53db_reasoning:empty{margin-bottom:calc(-1 * var(--dsh-assistant-block-gap))}.uic_c37a53db_stopped{align-self:flex-start;padding:0 6px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:18px}.uic_c37a53db_actions{margin-top:16px;margin-left:-6px}"},"src/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root{min-width:0}.uic_fb0a3e15_title{display:flex;max-width:100%;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-align:left;cursor:pointer;transition:color .1s ease}@media(hover:hover){.uic_fb0a3e15_title:hover{color:var(--dsw-alias-label-secondary)}}.uic_fb0a3e15_leading{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_fb0a3e15_leading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_leading svg[width=\"16\"]{width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{position:absolute;inset:0;display:inline-flex;align-items:center;justify-content:center;transition:opacity .1s ease}.uic_fb0a3e15_activityIcon{opacity:1}.uic_fb0a3e15_chevron{opacity:0}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon{opacity:0}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon{opacity:0}}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron{opacity:1}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron{opacity:1}}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_activityIcon{opacity:0}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_chevron{opacity:1}.uic_fb0a3e15_title[aria-expanded=true]{padding-bottom:8px}.uic_fb0a3e15_body{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable}.uic_fb0a3e15_label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uic_fb0a3e15_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_fb0a3e15_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_fb0a3e15_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}@media(prefers-reduced-motion:reduce){.uic_fb0a3e15_title,.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{transition:none}}.uic_fb0a3e15_content{display:flex;flex-direction:column}.uic_fb0a3e15_content>*{flex-shrink:0}.uic_fb0a3e15_content>:not([hidden]):not(:empty)~[data-chat-flow-key]:not([hidden]):not(:empty){margin-top:4px}.uic_fb0a3e15_expandedBody{max-height:none;overflow:visible;scrollbar-gutter:auto}[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}@media(prefers-reduced-motion:reduce){[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:none}}"},"src/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;container-type:inline-size}.uic_fc09df10_root{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow-x:visible;overflow-y:clip;--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--dsh-chat-end-inset: initial}.uic_fc09df10_scroll{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;padding:16px calc(var(--dsh-composer-side-clearance) + 16px)}.uic_fc09df10_scroll{overscroll-behavior-y:none}.uic_fc09df10_scroll:focus{outline:none}.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll{overflow-anchor:none}.uic_fc09df10_frame:is([data-conversation-scroll] *),.uic_fc09df10_root:is([data-conversation-scroll] *){flex:0 0 auto;min-height:auto;height:auto}.uic_fc09df10_scroll:is([data-conversation-scroll] *){overflow-x:clip;overflow-y:visible;flex:0 0 auto;min-height:auto}.uic_fc09df10_column{position:relative;max-width:var(--dsh-chat-content-width);width:100%;margin:0 auto;display:flex;flex-direction:column}@property --dsh-chat-flow-gap{syntax: \"<length>\"; inherits: false; initial-value: 4px;}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))~:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))),.uic_fc09df10_column>.uic_fc09df10_older+[data-slot=\"conversation.chat.flow\"]>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))){margin-top:var(--dsh-chat-flow-gap, 4px)}.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-group-part=response]:not([hidden]):not(:empty)+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 12px}.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-group-key],.uic_fc09df10_flowItem:is([data-chat-flow-kind=compaction],[data-chat-flow-kind=manual-compaction],[data-chat-flow-kind=command],[data-chat-flow-kind=context],[data-chat-flow-kind=model-retry],[data-chat-flow-kind=turn-error],[data-chat-flow-kind=turn-max-tokens])):not([hidden])+.uic_fc09df10_flowItem[data-chat-flow-kind=user]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+[hidden]+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+.uic_fc09df10_flowItem[data-chat-group-part=response],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+[hidden]+.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 4px}.uic_fc09df10_flowItem{min-width:0}.uic_fc09df10_turnSpacer{height:0}.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_column[data-input-fold]>:not([data-chat-motion]),.uic_fc09df10_column[data-input-fold]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}.uic_fc09df10_column[data-chat-motion]>[data-chat-flow-kind=turn-process],.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>[data-chat-flow-kind=turn-process]{transition:none}@media(prefers-reduced-motion:reduce){.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-process],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]:not(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])),:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo],[data-pending-steering]):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 16px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>.uic_fc09df10_flowItem:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch=start]){--dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_running+[data-pending-steering]{--dsh-chat-flow-gap: 0px}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-tail]+.uic_fc09df10_running{display:none}@media(prefers-reduced-motion:no-preference){:where(.uic_fc09df10_column>[data-slot=\"conversation.chat.flow\"]>.uic_fc09df10_flowItem[data-chat-flow-kind=steering])+.uic_fc09df10_running{animation:running-enters-slot .14s cubic-bezier(.2,.8,.2,1)}.uic_fc09df10_column[data-input-fold] .uic_fc09df10_running{animation-duration:0s}}@keyframes running-enters-slot{0%{opacity:0;translate:0 calc(-44px - var(--dsh-content-font-delta, 0px))}40%{opacity:1}}.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)){height:0}.uic_fc09df10_callRow{border-radius:var(--dsw-radius-sm)}.uic_fc09df10_hint{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_running{position:relative;display:flex;flex-direction:column;align-items:flex-start;--dsh-chat-flow-gap: 12px;--dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);color:var(--dsw-alias-label-deep-diving);font-size:calc(var(--dsh-content-font-size, 14px) - 2px);line-height:calc(22px + var(--dsh-content-font-delta, 0px));-webkit-user-select:none;user-select:none}.uic_fc09df10_running[data-holding]{visibility:hidden;opacity:0}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:nth-last-child(2 of:not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))):is(.uic_fc09df10_flowItem:not([data-chat-flow-kind=user]):not([data-chat-flow-kind=steering]):not([data-chat-flow-kind=turn-trigger]),[data-chat-group-key])~.uic_fc09df10_running>.uic_fc09df10_runningDivider{opacity:1}.uic_fc09df10_runningDivider{position:absolute;top:-4px;left:0;right:0;height:.5px;background:color-mix(in srgb,var(--dsw-alias-border-l1) 75%,var(--dsw-alias-border-l2));opacity:0;pointer-events:none}@media(prefers-reduced-motion:no-preference){.uic_fc09df10_runningDivider{transition:opacity .16s ease}}.uic_fc09df10_runningContent{display:inline-flex;align-items:center;min-width:0;gap:6px;margin-top:4px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_runningText{min-width:0;font-variant-numeric:tabular-nums}.uic_fc09df10_runningIcon{position:relative;display:inline-flex;flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px));contain:strict;overflow:hidden}.uic_fc09df10_runningWhaleAnimated{display:none;position:absolute;inset:0}.uic_fc09df10_runningWhaleStill{display:initial}@supports (mask-mode: alpha) and (mask-image: url()){@media(prefers-reduced-motion:no-preference)and (forced-colors:none){.uic_fc09df10_runningWhaleAnimated{display:block;background:currentColor;mask:url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;mask-mode:alpha;will-change:transform}.uic_fc09df10_runningWhaleStill{display:none}}}.uic_fc09df10_openError{color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_older{overflow-anchor:none;display:flex;justify-content:center}.uic_fc09df10_older button{display:grid;line-height:18px;white-space:nowrap;border:none;border-radius:var(--dsw-radius-sm);padding:4px 12px;font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover-solid);cursor:pointer}.uic_fc09df10_older button>span{grid-area:1 / 1}.uic_fc09df10_historyHidden{visibility:hidden}.uic_fc09df10_older button:disabled{cursor:default;opacity:.6}.uic_fc09df10_asideSlot{position:absolute;top:0;right:0;left:0;z-index:9;height:0;margin-inline-end:calc(-1 * var(--dsh-chat-end-inset, 0px));pointer-events:none;container-type:inline-size;--dsh-chat-aside-gutter: calc( var(--dsh-chat-end-inset, 0px) + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2) )}.uic_fc09df10_asideSlot:has([data-session-panel-moving]){transition:margin-inline-end .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_asideSlot:is([data-conversation-scroll] *){position:sticky}.uic_fc09df10_toBottomSlot{position:absolute;right:0;bottom:16px;left:0;z-index:8;height:0;display:flex;justify-content:flex-end;padding-right:max(calc(var(--dsh-composer-side-clearance) + 16px),calc((100% - var(--dsh-chat-content-width)) / 2));pointer-events:none}.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *){position:sticky;bottom:calc(var(--dsh-composer-height, 152px) + 16px)}.uic_fc09df10_toBottom{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-top:-34px;padding:0;border:0;--dsw-elevation-stroke-color: var(--dsw-alias-border-l3);border-radius:100px;corner-shape:round;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-button-floating-fill);box-shadow:var(--dsw-elevation-panel);cursor:pointer;pointer-events:auto}@media(hover:hover){.uic_fc09df10_toBottom:hover{background:var(--dsw-alias-button-floating-hover)}}.uic_fc09df10_modalAction{min-width:72px}.uic_fc09df10_column>.uic_fc09df10_textInteraction{position:absolute;z-index:6;visibility:hidden;margin:0;width:max-content}"},"src/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root{display:flex;flex-direction:column}.uic_af2e82a8_leading{flex-shrink:0}.uic_af2e82a8_title{font-weight:400}.uic_af2e82a8_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_af2e82a8_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_af2e82a8_summary[data-error],.uic_af2e82a8_body[data-error]{color:var(--dsw-alias-state-error-primary)}.uic_af2e82a8_body{max-height:260px;margin:4px 0 4px 4px;padding:12px 16px;overflow:auto;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-primary);font:var(--dsw-font-markdown-code-block-small);white-space:pre-wrap}"},"src/client/chat/ContextBody.module.css":{text:context=>".uic_2269cd51_text{margin:0;color:var(--dsw-alias-label-secondary);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_fields{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_2269cd51_field{display:flex;gap:8px;min-width:0}.uic_2269cd51_fieldKey{flex:none;min-width:96px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_fieldValue{flex:1 1 auto;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}.uic_2269cd51_files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_file{display:flex;align-items:baseline;gap:6px;min-width:0}.uic_2269cd51_filePath{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_fileAction{color:var(--dsw-alias-label-caption)}.uic_2269cd51_catalogNotice{margin:0 0 6px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_entries{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.uic_2269cd51_entry{display:flex;gap:8px;min-width:0}.uic_2269cd51_entryName{flex:none;color:var(--dsw-alias-label-secondary)}.uic_2269cd51_entryDescription{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap}.uic_2269cd51_sections{display:flex;flex-direction:column;gap:8px;margin:0}.uic_2269cd51_section{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_2269cd51_sectionName{color:var(--dsw-alias-label-caption)}.uic_2269cd51_sectionText{margin:0;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_sectionNotice{margin:0;color:var(--dsw-alias-label-caption);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_relaySender{margin:0 0 6px;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}.uic_2269cd51_recalls{display:flex;flex-direction:column;gap:2px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_recall{display:flex;gap:8px;min-width:0}.uic_2269cd51_recallLabel{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_recallCounts{flex:none;color:var(--dsw-alias-label-caption)}"},"src/client/chat/ContextInjectionRow.module.css":{text:context=>".uic_a7810207_root{min-width:0}.uic_a7810207_root[data-open]{padding-bottom:4px}.uic_a7810207_chevron{color:var(--dsw-alias-label-secondary)}.uic_a7810207_sep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_a7810207_source{flex:none;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_summary{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_body{box-sizing:border-box;width:calc(100% - 22px - var(--dsh-content-font-delta, 0px));max-height:141px;margin:4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));overflow:auto;padding:10px 16px 12px 12px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-tertiary);font:400 11px/16px var(--ds-font-family-code)}.uic_a7810207_toolChanges{white-space:nowrap}"},"src/client/chat/MessageIconActions.module.css":{text:context=>".uic_f20d57cf_actions{display:flex;align-items:center;gap:8px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_timeStart{padding-right:12px;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap}.uic_f20d57cf_timeEnd{font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit;white-space:nowrap}.uic_f20d57cf_endInfo{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:8px;color:var(--dsw-alias-label-tertiary)}@media(hover:hover){[data-actions-reveal=hover] .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])) .uic_f20d57cf_actions{opacity:0;transition:opacity 80ms ease}[data-actions-reveal=hover]:hover .uic_f20d57cf_actions,[data-actions-reveal=hover]:focus-within .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):hover .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):focus-within .uic_f20d57cf_actions{opacity:1}[data-actions-reveal=hover] .uic_f20d57cf_actions:has([data-action-ongoing]){opacity:1}}.uic_f20d57cf_action{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}.uic_f20d57cf_action svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_actions[data-clock=end] .uic_f20d57cf_action svg{flex:none;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}@media(hover:hover){.uic_f20d57cf_action:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_f20d57cf_action[data-unavailable]{cursor:default;opacity:.4}@media(hover:hover){.uic_f20d57cf_action[data-unavailable]:hover{background:transparent;color:var(--dsw-alias-label-tertiary)}}.uic_f20d57cf_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/MessageItem.module.css":{text:context=>".uic_76b56425_userRow{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.uic_76b56425_userStack{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0;max-width:min(calc(var(--dsh-chat-content-width, 748px) * .702),82%)}.uic_76b56425_referenceSummary{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_contextRow{padding:2px 0}.uic_76b56425_inheritedHistoryRow{display:flex;align-items:center;gap:12px;padding:2px 0 20px}.uic_76b56425_inheritedHistoryLine{flex:1 1 0;min-width:16px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_76b56425_inheritedHistoryCaption{flex:0 1 auto;display:flex;align-items:center;gap:6px;min-width:0;color:var(--dsw-alias-label-tertiary)}.uic_76b56425_inheritedHistoryIcon{flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_inheritedHistoryLabel{flex:0 1 auto;min-width:0;overflow:hidden;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_76b56425_compactionRow{padding:2px 0}.uic_76b56425_compactionButton{display:flex;align-items:center;width:100%;height:calc(24px + var(--dsh-content-font-delta, 0px));min-width:0;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left}.uic_76b56425_compactionButton:not(:disabled){cursor:pointer}@media(hover:hover){.uic_76b56425_compactionButton:hover{color:var(--dsw-alias-label-secondary)}.uic_76b56425_compactionButton:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_76b56425_compactionLeading{flex:none;display:inline-grid;place-items:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));margin-right:6px;color:inherit}.uic_76b56425_compactionLeading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_compactionContextIcon,.uic_76b56425_compactionOpenIcon{display:inline-flex;grid-area:1 / 1;align-items:center;justify-content:center}.uic_76b56425_compactionOpenIcon{opacity:0}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon{opacity:0}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon{opacity:0}}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon{opacity:1}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon{opacity:1}}.uic_76b56425_compactionTitle{flex:none;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_76b56425_compactionSep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_compactionSummary{flex:1 1 auto;min-width:0;overflow:hidden;color:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_76b56425_compactionButton{transition:none}}[data-disclosure-row].uic_76b56425_retryRow{height:auto;min-height:calc(24px + var(--dsh-content-font-delta, 0px));align-items:flex-start}[data-disclosure-row] .uic_76b56425_retryLeading{margin-top:4px}[data-disclosure-row] .uic_76b56425_retryTitle{flex:0 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);min-width:0;white-space:normal;overflow-wrap:anywhere}.uic_76b56425_retrySeparator{flex:none;align-self:center;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_retryProgress{min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress{font-size:var(--dsh-content-font-size, 14px)}.uic_76b56425_retryDetails{display:grid;gap:2px;margin-top:2px;padding-left:calc(22px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_retryDetailLabel{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorRow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:2px 0;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_turnErrorDot{margin-top:5px}.uic_76b56425_turnErrorCopy{min-width:0;overflow-wrap:anywhere}.uic_76b56425_turnErrorTitle{margin-right:6px;color:var(--dsw-alias-state-error-primary);font-weight:600}.uic_76b56425_turnErrorMessage{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorCode{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-markdown-code-block-small)}.uic_76b56425_maxTokensTitle{margin-right:6px;color:var(--dsw-alias-state-warn-primary);font-weight:600}.uic_76b56425_attachmentRow{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:100%;gap:8px}.uic_76b56425_fileCard{display:inline-flex;flex:0 0 240px;align-items:center;gap:10px;width:240px;min-height:64px;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-input-major, transparent);box-sizing:border-box}.uic_76b56425_fileIcon{flex:none;width:28px;height:28px}.uic_76b56425_fileContent{display:flex;flex:1;flex-direction:column;min-width:0}.uic_76b56425_fileName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.uic_76b56425_fileMeta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:15px}"},"src/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root{display:flex;flex-direction:column}.uic_68a9ac30_root:not([data-expanded]){contain:size layout;height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_68a9ac30_row{overflow:hidden}.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header]{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-base)}.uic_68a9ac30_leading{flex-shrink:0}.uic_68a9ac30_title{font-weight:400}.uic_68a9ac30_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_68a9ac30_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));white-space:nowrap}.uic_68a9ac30_summaryText{display:block;overflow:hidden;text-overflow:ellipsis}.uic_68a9ac30_summary[data-streaming]{mask-image:linear-gradient(to right,black calc(100% - 48px),transparent)}.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText{overflow:visible;text-overflow:clip}.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary{display:none}.uic_68a9ac30_thinkBody{padding:4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));min-width:0}"},"src/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member{box-sizing:border-box;padding-left:16px;border-left:1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));margin-left:4px}.uic_0edb307f_entry,.uic_0edb307f_process{--resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--resident-ink: var(--dsw-alias-label-primary, inherit);--resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));--resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));--resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));--resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--resident-step: var(--dsh-claude-duration-step, .16s);--resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;text-align:left;color:var(--resident-mute)}.uic_0edb307f_entry{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:4px 8px;border:0;border-radius:7px;background:none;cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:disabled{cursor:default}.uic_0edb307f_entry:hover:not(:disabled),.uic_0edb307f_process:hover:not(:disabled){background:var(--resident-chip);color:var(--resident-ink)}.uic_0edb307f_entry:focus-visible,.uic_0edb307f_process:focus-visible{outline:2px solid var(--resident-accent);outline-offset:1px}.uic_0edb307f_chevron{flex:none;display:inline-flex;align-items:center;width:14px;height:14px;color:inherit;opacity:.72;transition:transform var(--resident-step) var(--resident-ease),opacity var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:hover .uic_0edb307f_chevron,.uic_0edb307f_process:hover .uic_0edb307f_chevron{opacity:1}.uic_0edb307f_entry[data-resident-entry-open=true] .uic_0edb307f_chevron,.uic_0edb307f_process[data-resident-process-open=true] .uic_0edb307f_chevron{transform:rotate(180deg)}.uic_0edb307f_source{flex:none;font-weight:500;color:var(--resident-ink)}.uic_0edb307f_summary,.uic_0edb307f_preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--resident-faint)}.uic_0edb307f_preview{flex:1 1 auto}.uic_0edb307f_time,.uic_0edb307f_status{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_status[data-status=running]{display:inline-flex;align-items:center;gap:5px;color:var(--resident-mute)}.uic_0edb307f_status[data-status=running]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_status[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit))}.uic_0edb307f_process{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:6px 8px;border:0;border-bottom:.5px solid var(--resident-rule);border-radius:7px 7px 0 0;background:none;color:var(--resident-faint);cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_process:disabled{cursor:default}.uic_0edb307f_processLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--resident-mute)}.uic_0edb307f_count{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 13px)}@keyframes resident-breathe{0%,to{opacity:.32;transform:scale(.84)}50%{opacity:.88;transform:scale(1)}}@media(max-width:767px){.uic_0edb307f_member{padding-left:10px;margin-left:2px}.uic_0edb307f_preview{display:none}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_chevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_entry,body[data-dsh-claude-motion=reduced] .uic_0edb307f_process,body[data-dsh-claude-motion=reduced] .uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_chevron,.uic_0edb307f_entry,.uic_0edb307f_process,.uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}}.uic_0edb307f_degraded{box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:4px 0;border-left:2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));border-radius:var(--dsw-radius-sm, 4px);background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-primary, inherit);font-size:var(--dsh-content-font-size-secondary, 13px)}.uic_0edb307f_degradedTitle{font-weight:600;color:var(--dsw-alias-label-primary, inherit)}.uic_0edb307f_degradedBody{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_0edb307f_degradedText{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundMember,.uic_0edb307f_roundNested{box-sizing:border-box;padding-left:14px;margin-left:2px;border-left:1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent))}.uic_0edb307f_roundNested{min-width:0}.uic_0edb307f_roundHeader{--round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--round-ink: var(--dsw-alias-label-primary, inherit);--round-mute: var(--dsw-alias-label-secondary, var(--round-ink));--round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));--round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--round-step: var(--dsh-claude-duration-step, .16s);--round-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));box-sizing:border-box;display:flex;min-width:0;margin-top:6px;font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;color:var(--round-mute);text-align:left}.uic_0edb307f_roundToggle{box-sizing:border-box;display:flex;flex:1 1 auto;align-items:center;gap:8px;min-width:0;padding:6px 8px 4px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--round-step) var(--round-ease),color var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle:hover{background:var(--round-chip);color:var(--round-ink)}.uic_0edb307f_roundToggle:focus-visible{outline:2px solid var(--round-accent);outline-offset:1px}.uic_0edb307f_roundChevron{flex:none;display:inline-flex;align-items:center;color:var(--round-faint);transition:transform var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle[aria-expanded=false] .uic_0edb307f_roundChevron{transform:rotate(-90deg)}.uic_0edb307f_roundTitle{flex:none;font-weight:600;color:var(--round-ink)}.uic_0edb307f_roundSource{flex:none;padding:0 6px;border-radius:5px;background:var(--round-chip);color:var(--round-mute);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundDetail{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-faint)}.uic_0edb307f_roundLastText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-mute)}.uic_0edb307f_roundMeta{flex:none;margin-left:auto;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundTime{flex:none;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundStatus{flex:none;display:inline-flex;align-items:center;gap:5px;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundStatus[data-status=running],.uic_0edb307f_roundStatus[data-status=waiting]{color:var(--round-mute)}.uic_0edb307f_roundStatus[data-status=running]:before,.uic_0edb307f_roundStatus[data-status=waiting]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor}.uic_0edb307f_roundStatus[data-status=running]:before{animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_roundStatus[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--round-mute))}.uic_0edb307f_roundFooter{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:4px 8px 6px 14px;margin-left:2px;border-left:1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px}.uic_0edb307f_roundFooterTitle{font-weight:500;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterMeta{font-variant-numeric:tabular-nums}.uic_0edb307f_roundFooterText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterNote[data-status=waiting]{color:var(--dsw-alias-label-secondary, inherit)}@media(max-width:767px){.uic_0edb307f_roundDetail{display:none}.uic_0edb307f_roundMeta{margin-left:0}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundStatus[data-status=running]:before,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundHeader,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundToggle,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundChevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundFooter{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_roundStatus[data-status=running]:before{animation:none!important}}"},"src/client/chat/StatsPills.module.css":{text:context=>".uic_420d59bc_anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_420d59bc_pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap}.uic_420d59bc_pill svg{width:14px;height:14px;flex:none}button.pill{cursor:pointer}button.pill[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}@media(hover:hover){button.pill:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_420d59bc_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_420d59bc_sep{color:var(--dsw-alias-separator-primary);margin:0 6px}"},"src/client/chat/TurnNavigator.module.css":{text:context=>".uic_2b5afd56_slot{--dsh-chat-end-inset: initial;position:absolute;top:0;left:0;z-index:7;height:0;width:max(0px,calc((100% - var(--dsh-chat-content-width, 100%)) / 2));container-type:inline-size;pointer-events:none}.uic_2b5afd56_slot:is([data-conversation-scroll] *){position:sticky}.uic_2b5afd56_frame{--turn-rail-band: calc( var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px) );--turn-preview-height: 100px;position:absolute;top:calc(var(--turn-rail-band) / 2);left:12px;width:28px;max-height:min(max(0px,calc(var(--turn-rail-band) - 64px)),420px);contain:layout;cursor:pointer;pointer-events:auto;transform:translateY(-50%)}.uic_2b5afd56_scroller{--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--turn-rail-band: initial;position:relative;max-height:inherit;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.uic_2b5afd56_scroller::-webkit-scrollbar{display:none}.uic_2b5afd56_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_2b5afd56_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_marks{position:relative}.uic_2b5afd56_mark{position:absolute;top:0;right:0;left:0;height:10px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}.uic_2b5afd56_mark:before{position:absolute;top:50%;left:0;width:20px;height:2px;border-radius:2px;background:var(--dsw-alias-border-l4);content:\"\";transform:translateY(-50%) scaleX(.6);transform-origin:left center;transition:transform .14s ease,background-color .14s ease}.uic_2b5afd56_markUnloaded:before{transform:translateY(-50%) scaleX(.4);opacity:.6}.uic_2b5afd56_markPreview:before{transform:translateY(-50%) scaleX(.9);background:var(--dsw-alias-label-tertiary)}.uic_2b5afd56_markBusy:before{animation:dsh-turn-mark-busy 1s ease-in-out infinite}.uic_2b5afd56_markActive:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-alias-label-primary)}.uic_2b5afd56_mark:focus-visible:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))}.uic_2b5afd56_mark:focus-visible{outline:none}.uic_2b5afd56_mark:focus-visible:after{position:absolute;inset:0 auto 0 0;width:20px;border-radius:inherit;outline:1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-1px;content:\"\"}.uic_2b5afd56_preview{position:absolute;top:clamp(0px,calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),calc(100% - var(--turn-preview-height)));left:calc(100% + 10px);box-sizing:border-box;width:300px;max-height:var(--turn-preview-height);overflow:hidden;padding:10px 12px;border:0;border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-panel);pointer-events:none;animation:dsh-turn-preview-enter .12s ease-out;transition:top .14s cubic-bezier(.2,.8,.2,1)}.uic_2b5afd56_previewPrompt,.uic_2b5afd56_previewResponse{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical}.uic_2b5afd56_previewPrompt{font:var(--dsw-font-xs-strong-13);-webkit-line-clamp:1}.uic_2b5afd56_previewResponse{margin-top:4px;color:var(--dsw-alias-label-caption);font:var(--dsw-font-xxs-12);-webkit-line-clamp:3}@keyframes dsh-turn-preview-enter{0%{opacity:0;transform:translate(-4px)}to{opacity:1;transform:translate(0)}}@keyframes dsh-turn-mark-busy{0%,to{opacity:1}50%{opacity:.35}}@container (width < 48px){.uic_2b5afd56_frame{display:none}}@container (width < 74px){.uic_2b5afd56_frame:is([data-conversation-variant=main] *){display:none}}@media(prefers-reduced-motion:reduce){.uic_2b5afd56_frame,.uic_2b5afd56_scroller,.uic_2b5afd56_mark:before,.uic_2b5afd56_markBusy:before,.uic_2b5afd56_preview{transition:none;animation:none;scroll-behavior:auto}}"},"src/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(33px + var(--dsh-content-font-delta, 0px));padding:0 0 8px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);cursor:pointer;text-align:left;transition:color .1s ease}.uic_2dda1d43_root:disabled{cursor:default}@media(hover:hover){.uic_2dda1d43_root:hover:not(:disabled){color:var(--dsw-alias-label-secondary)}}.uic_2dda1d43_chevron{flex:none;width:14px;height:14px;margin-left:4px;color:inherit;transition:transform .1s ease}.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron{transform:rotate(180deg)}.uic_2dda1d43_label{min-width:0;overflow:hidden;font-size:inherit;line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_2dda1d43_durationNumber{font-family:var(--ds-font-family-code);font-variant-numeric:tabular-nums}@media(prefers-reduced-motion:reduce){.uic_2dda1d43_root,.uic_2dda1d43_chevron{transition:none}}"},"src/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root{display:flex;flex-direction:column;gap:16px}.uic_76ab278d_actions{margin-top:4px;margin-left:-6px}"},"src/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root{min-width:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));transition:background-color .1s ease}@media(hover:hover){.uic_78bd8b90_root:hover{background:var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover))}}.uic_78bd8b90_header{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border:0;background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left;cursor:pointer}@media(hover:hover){.uic_78bd8b90_header:hover{color:var(--dsw-alias-label-secondary)}}.uic_78bd8b90_icon{display:inline-flex;flex:none;color:inherit}.uic_78bd8b90_continuation{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 0;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));overflow-wrap:anywhere}.uic_78bd8b90_title{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size, 14px)}.uic_78bd8b90_time{flex:none;margin-left:auto;color:inherit;font:var(--dsw-font-xxs-12)}.uic_78bd8b90_chevron,.uic_78bd8b90_openChevron{flex:none;color:inherit}.uic_78bd8b90_openChevron{transform:rotate(180deg)}.uic_78bd8b90_body{padding:0 16px 12px 40px}.uic_78bd8b90_explanation{margin:8px 0;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}.uic_78bd8b90_content{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12)}@media(prefers-reduced-motion:reduce){.uic_78bd8b90_root,.uic_78bd8b90_header{transition:none}}"},"src/client/chat/TurnUsagePanel.module.css":{text:context=>".uic_8ff8731b_root{display:inline-flex;min-width:0}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:-6px}.uic_8ff8731b_trigger{display:inline-flex;align-items:center;gap:4px;min-width:0;height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);font-variant-numeric:tabular-nums;line-height:calc(24px + var(--dsh-content-font-delta, 0px));white-space:nowrap;cursor:pointer}.uic_8ff8731b_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_8ff8731b_trigger svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px));flex:none}.uic_8ff8731b_trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}@media(hover:hover){.uic_8ff8731b_trigger:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}}@media(max-width:480px){.uic_8ff8731b_trigger{justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px}.uic_8ff8731b_trigger .uic_8ff8731b_label{display:none}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:0}}"},"src/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/stat-dialog.module.css":{text:context=>".uic_ab51daef_panel{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;min-width:min(300px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));padding:16px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color: var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:default;max-height:calc(100dvh - 12px - max(12px,var(--dsh-frame-overlay-top, 12px)));overflow-x:hidden;overflow-y:auto;--dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;position-try-fallbacks:--dsh-stat-window,--dsh-stat-opposite,--dsh-stat-wide-opposite,--dsh-stat-tall,--dsh-stat-viewport;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0}.uic_ab51daef_title{display:flex;justify-content:space-between;gap:16px;margin-bottom:8px;color:var(--dsw-alias-label-primary);font-weight:500}.uic_ab51daef_titleRule{margin-bottom:10px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_ab51daef_titleValue{font-variant-numeric:tabular-nums}.uic_ab51daef_titleLabel{display:inline-flex;align-items:center;gap:6px;min-width:0}.uic_ab51daef_titleLabel svg{width:14px;height:14px;flex:none}.uic_ab51daef_details{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 16px;margin:0;color:var(--dsw-alias-label-tertiary)}.uic_ab51daef_details dt,.uic_ab51daef_details dd{min-width:0;margin:0}.uic_ab51daef_details dd{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;text-align:right}.uic_ab51daef_details .uic_ab51daef_route{overflow-wrap:anywhere}.uic_ab51daef_reasoning{color:var(--dsw-alias-label-tertiary);white-space:nowrap}@position-try --dsh-stat-window{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:12px;right:12px;margin:0;align-self:safe end;justify-self:safe end}@position-try --dsh-stat-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;align-self:start}@position-try --dsh-stat-wide-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;left:12px;right:12px;align-self:start;justify-self:safe end}@position-try --dsh-stat-tall{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:12px;left:anchor(left);right:12px;margin:0;align-self:safe start;justify-self:start}@position-try --dsh-stat-viewport{position-area:none;inset:max(12px,var(--dsh-frame-overlay-top, 12px)) 12px 12px;margin:0;align-self:safe start;justify-self:safe end}"},"src/client/settings/PreferenceRow.module.css":{text:context=>".uic_4f514a19_row{display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}.uic_4f514a19_rowText{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-right:48px}@media(max-width:767px){html:not([data-windows-titlebar]):not([data-platform=darwin]) .uic_4f514a19_rowText{padding-right:16px}}.uic_4f514a19_title{font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}.uic_4f514a19_desc{font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-tertiary)}.uic_4f514a19_selector{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}@media(hover:hover){.uic_4f514a19_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_4f514a19_chevron{flex:none}"}}})});
+;return module.exports},meta:()=>({stylesheets:{"src/client/chat/AssistantMarkdown.module.css":{text:context=>".uic_c37a53db_root{display:flex;flex-direction:column;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-primary)}.uic_c37a53db_body{--dsh-assistant-block-gap: 16px;display:flex;flex-direction:column;gap:var(--dsh-assistant-block-gap)}[data-chat-group-part=reasoning] .uic_c37a53db_body{--dsh-assistant-block-gap: 4px}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide{overflow-x:auto;padding-bottom:0}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table{width:auto;max-width:none}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table th:last-child{padding-right:0}.uic_c37a53db_body>[data-turn-process-inline][hidden],.uic_c37a53db_body>.uic_c37a53db_reasoning:empty{margin-bottom:calc(-1 * var(--dsh-assistant-block-gap))}.uic_c37a53db_stopped{align-self:flex-start;padding:0 6px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:18px}.uic_c37a53db_actions{margin-top:16px;margin-left:-6px}"},"src/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root{min-width:0}.uic_fb0a3e15_title{display:flex;max-width:100%;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-align:left;cursor:pointer;transition:color .1s ease}@media(hover:hover){.uic_fb0a3e15_title:hover{color:var(--dsw-alias-label-secondary)}}.uic_fb0a3e15_leading{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_fb0a3e15_leading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_leading svg[width=\"16\"]{width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{position:absolute;inset:0;display:inline-flex;align-items:center;justify-content:center;transition:opacity .1s ease}.uic_fb0a3e15_activityIcon{opacity:1}.uic_fb0a3e15_chevron{opacity:0}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon{opacity:0}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon{opacity:0}}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron{opacity:1}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron{opacity:1}}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_activityIcon{opacity:0}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_chevron{opacity:1}.uic_fb0a3e15_title[aria-expanded=true]{padding-bottom:8px}.uic_fb0a3e15_body{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable}.uic_fb0a3e15_label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uic_fb0a3e15_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_fb0a3e15_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_fb0a3e15_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}@media(prefers-reduced-motion:reduce){.uic_fb0a3e15_title,.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{transition:none}}.uic_fb0a3e15_content{display:flex;flex-direction:column}.uic_fb0a3e15_content>*{flex-shrink:0}.uic_fb0a3e15_content>:not([hidden]):not(:empty)~[data-chat-flow-key]:not([hidden]):not(:empty){margin-top:4px}.uic_fb0a3e15_expandedBody{max-height:none;overflow:visible;scrollbar-gutter:auto}[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}@media(prefers-reduced-motion:reduce){[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:none}}"},"src/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;container-type:inline-size}.uic_fc09df10_root{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow-x:visible;overflow-y:clip;--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--dsh-chat-end-inset: initial}.uic_fc09df10_scroll{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;padding:16px calc(var(--dsh-composer-side-clearance) + 16px)}.uic_fc09df10_scroll{overscroll-behavior-y:none}.uic_fc09df10_scroll:focus{outline:none}.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll{overflow-anchor:none}.uic_fc09df10_frame:is([data-conversation-scroll] *),.uic_fc09df10_root:is([data-conversation-scroll] *){flex:0 0 auto;min-height:auto;height:auto}.uic_fc09df10_scroll:is([data-conversation-scroll] *){overflow-x:clip;overflow-y:visible;flex:0 0 auto;min-height:auto}.uic_fc09df10_column{position:relative;max-width:var(--dsh-chat-content-width);width:100%;margin:0 auto;display:flex;flex-direction:column}@property --dsh-chat-flow-gap{syntax: \"<length>\"; inherits: false; initial-value: 4px;}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))~:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))),.uic_fc09df10_column>.uic_fc09df10_older+[data-slot=\"conversation.chat.flow\"]>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))){margin-top:var(--dsh-chat-flow-gap, 4px)}.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-group-part=response]:not([hidden]):not(:empty)+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 12px}.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-group-key],.uic_fc09df10_flowItem:is([data-chat-flow-kind=compaction],[data-chat-flow-kind=manual-compaction],[data-chat-flow-kind=command],[data-chat-flow-kind=context],[data-chat-flow-kind=model-retry],[data-chat-flow-kind=turn-error],[data-chat-flow-kind=turn-max-tokens])):not([hidden])+.uic_fc09df10_flowItem[data-chat-flow-kind=user]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+[hidden]+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+.uic_fc09df10_flowItem[data-chat-group-part=response],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+[hidden]+.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 4px}.uic_fc09df10_flowItem{min-width:0}.uic_fc09df10_turnSpacer{height:0}.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_column[data-input-fold]>:not([data-chat-motion]),.uic_fc09df10_column[data-input-fold]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}.uic_fc09df10_column[data-chat-motion]>[data-chat-flow-kind=turn-process],.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>[data-chat-flow-kind=turn-process]{transition:none}@media(prefers-reduced-motion:reduce){.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-process],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]:not(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])),:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo],[data-pending-steering]):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 16px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>.uic_fc09df10_flowItem:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch=start]){--dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_running+[data-pending-steering]{--dsh-chat-flow-gap: 0px}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-tail]+.uic_fc09df10_running{display:none}@media(prefers-reduced-motion:no-preference){:where(.uic_fc09df10_column>[data-slot=\"conversation.chat.flow\"]>.uic_fc09df10_flowItem[data-chat-flow-kind=steering])+.uic_fc09df10_running{animation:running-enters-slot .14s cubic-bezier(.2,.8,.2,1)}.uic_fc09df10_column[data-input-fold] .uic_fc09df10_running{animation-duration:0s}}@keyframes running-enters-slot{0%{opacity:0;translate:0 calc(-44px - var(--dsh-content-font-delta, 0px))}40%{opacity:1}}.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)){height:0}.uic_fc09df10_callRow{border-radius:var(--dsw-radius-sm)}.uic_fc09df10_hint{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_running{position:relative;display:flex;flex-direction:column;align-items:flex-start;--dsh-chat-flow-gap: 12px;--dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);color:var(--dsw-alias-label-deep-diving);font-size:calc(var(--dsh-content-font-size, 14px) - 2px);line-height:calc(22px + var(--dsh-content-font-delta, 0px));-webkit-user-select:none;user-select:none}.uic_fc09df10_running[data-holding]{visibility:hidden;opacity:0}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:nth-last-child(2 of:not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))):is(.uic_fc09df10_flowItem:not([data-chat-flow-kind=user]):not([data-chat-flow-kind=steering]):not([data-chat-flow-kind=turn-trigger]),[data-chat-group-key])~.uic_fc09df10_running>.uic_fc09df10_runningDivider{opacity:1}.uic_fc09df10_runningDivider{position:absolute;top:-4px;left:0;right:0;height:.5px;background:color-mix(in srgb,var(--dsw-alias-border-l1) 75%,var(--dsw-alias-border-l2));opacity:0;pointer-events:none}@media(prefers-reduced-motion:no-preference){.uic_fc09df10_runningDivider{transition:opacity .16s ease}}.uic_fc09df10_runningContent{display:inline-flex;align-items:center;min-width:0;gap:6px;margin-top:4px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_runningText{min-width:0;font-variant-numeric:tabular-nums}.uic_fc09df10_runningIcon{position:relative;display:inline-flex;flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px));contain:strict;overflow:hidden}.uic_fc09df10_runningWhaleAnimated{display:none;position:absolute;inset:0}.uic_fc09df10_runningWhaleStill{display:initial}@supports (mask-mode: alpha) and (mask-image: url()){@media(prefers-reduced-motion:no-preference)and (forced-colors:none){.uic_fc09df10_runningWhaleAnimated{display:block;background:currentColor;mask:url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;mask-mode:alpha;will-change:transform}.uic_fc09df10_runningWhaleStill{display:none}}}.uic_fc09df10_openError{color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_older{overflow-anchor:none;display:flex;justify-content:center}.uic_fc09df10_older button{display:grid;line-height:18px;white-space:nowrap;border:none;border-radius:var(--dsw-radius-sm);padding:4px 12px;font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover-solid);cursor:pointer}.uic_fc09df10_older button>span{grid-area:1 / 1}.uic_fc09df10_historyHidden{visibility:hidden}.uic_fc09df10_older button:disabled{cursor:default;opacity:.6}.uic_fc09df10_asideSlot{position:absolute;top:0;right:0;left:0;z-index:9;height:0;margin-inline-end:calc(-1 * var(--dsh-chat-end-inset, 0px));pointer-events:none;container-type:inline-size;--dsh-chat-aside-gutter: calc( var(--dsh-chat-end-inset, 0px) + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2) )}.uic_fc09df10_asideSlot:has([data-session-panel-moving]){transition:margin-inline-end .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_asideSlot:is([data-conversation-scroll] *){position:sticky}.uic_fc09df10_toBottomSlot{position:absolute;right:0;bottom:16px;left:0;z-index:8;height:0;display:flex;justify-content:flex-end;padding-right:max(calc(var(--dsh-composer-side-clearance) + 16px),calc((100% - var(--dsh-chat-content-width)) / 2));pointer-events:none}.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *){position:sticky;bottom:calc(var(--dsh-composer-height, 152px) + 16px)}.uic_fc09df10_toBottom{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-top:-34px;padding:0;border:0;--dsw-elevation-stroke-color: var(--dsw-alias-border-l3);border-radius:100px;corner-shape:round;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-button-floating-fill);box-shadow:var(--dsw-elevation-panel);cursor:pointer;pointer-events:auto}@media(hover:hover){.uic_fc09df10_toBottom:hover{background:var(--dsw-alias-button-floating-hover)}}.uic_fc09df10_modalAction{min-width:72px}.uic_fc09df10_column>.uic_fc09df10_textInteraction{position:absolute;z-index:6;visibility:hidden;margin:0;width:max-content}"},"src/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root{display:flex;flex-direction:column}.uic_af2e82a8_leading{flex-shrink:0}.uic_af2e82a8_title{font-weight:400}.uic_af2e82a8_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_af2e82a8_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_af2e82a8_summary[data-error],.uic_af2e82a8_body[data-error]{color:var(--dsw-alias-state-error-primary)}.uic_af2e82a8_body{max-height:260px;margin:4px 0 4px 4px;padding:12px 16px;overflow:auto;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-primary);font:var(--dsw-font-markdown-code-block-small);white-space:pre-wrap}"},"src/client/chat/ContextBody.module.css":{text:context=>".uic_2269cd51_text{margin:0;color:var(--dsw-alias-label-secondary);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_fields{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_2269cd51_field{display:flex;gap:8px;min-width:0}.uic_2269cd51_fieldKey{flex:none;min-width:96px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_fieldValue{flex:1 1 auto;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}.uic_2269cd51_files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_file{display:flex;align-items:baseline;gap:6px;min-width:0}.uic_2269cd51_filePath{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_fileAction{color:var(--dsw-alias-label-caption)}.uic_2269cd51_catalogNotice{margin:0 0 6px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_entries{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.uic_2269cd51_entry{display:flex;gap:8px;min-width:0}.uic_2269cd51_entryName{flex:none;color:var(--dsw-alias-label-secondary)}.uic_2269cd51_entryDescription{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap}.uic_2269cd51_sections{display:flex;flex-direction:column;gap:8px;margin:0}.uic_2269cd51_section{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_2269cd51_sectionName{color:var(--dsw-alias-label-caption)}.uic_2269cd51_sectionText{margin:0;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_sectionNotice{margin:0;color:var(--dsw-alias-label-caption);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_relaySender{margin:0 0 6px;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}.uic_2269cd51_recalls{display:flex;flex-direction:column;gap:2px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_recall{display:flex;gap:8px;min-width:0}.uic_2269cd51_recallLabel{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_recallCounts{flex:none;color:var(--dsw-alias-label-caption)}"},"src/client/chat/ContextInjectionRow.module.css":{text:context=>".uic_a7810207_root{min-width:0}.uic_a7810207_root[data-open]{padding-bottom:4px}.uic_a7810207_chevron{color:var(--dsw-alias-label-secondary)}.uic_a7810207_sep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_a7810207_source{flex:none;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_summary{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_body{box-sizing:border-box;width:calc(100% - 22px - var(--dsh-content-font-delta, 0px));max-height:141px;margin:4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));overflow:auto;padding:10px 16px 12px 12px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-tertiary);font:400 11px/16px var(--ds-font-family-code)}.uic_a7810207_toolChanges{white-space:nowrap}"},"src/client/chat/MessageIconActions.module.css":{text:context=>".uic_f20d57cf_actions{display:flex;align-items:center;gap:8px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_timeStart{padding-right:12px;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap}.uic_f20d57cf_timeEnd{font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit;white-space:nowrap}.uic_f20d57cf_endInfo{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:8px;color:var(--dsw-alias-label-tertiary)}@media(hover:hover){[data-actions-reveal=hover] .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])) .uic_f20d57cf_actions{opacity:0;transition:opacity 80ms ease}[data-actions-reveal=hover]:hover .uic_f20d57cf_actions,[data-actions-reveal=hover]:focus-within .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):hover .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):focus-within .uic_f20d57cf_actions{opacity:1}[data-actions-reveal=hover] .uic_f20d57cf_actions:has([data-action-ongoing]){opacity:1}}.uic_f20d57cf_action{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}.uic_f20d57cf_action svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_actions[data-clock=end] .uic_f20d57cf_action svg{flex:none;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}@media(hover:hover){.uic_f20d57cf_action:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_f20d57cf_action[data-unavailable]{cursor:default;opacity:.4}@media(hover:hover){.uic_f20d57cf_action[data-unavailable]:hover{background:transparent;color:var(--dsw-alias-label-tertiary)}}.uic_f20d57cf_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/MessageItem.module.css":{text:context=>".uic_76b56425_userRow{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.uic_76b56425_userStack{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0;max-width:min(calc(var(--dsh-chat-content-width, 748px) * .702),82%)}.uic_76b56425_referenceSummary{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_contextRow{padding:2px 0}.uic_76b56425_inheritedHistoryRow{display:flex;align-items:center;gap:12px;padding:2px 0 20px}.uic_76b56425_inheritedHistoryLine{flex:1 1 0;min-width:16px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_76b56425_inheritedHistoryCaption{flex:0 1 auto;display:flex;align-items:center;gap:6px;min-width:0;color:var(--dsw-alias-label-tertiary)}.uic_76b56425_inheritedHistoryIcon{flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_inheritedHistoryLabel{flex:0 1 auto;min-width:0;overflow:hidden;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_76b56425_compactionRow{padding:2px 0}.uic_76b56425_compactionButton{display:flex;align-items:center;width:100%;height:calc(24px + var(--dsh-content-font-delta, 0px));min-width:0;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left}.uic_76b56425_compactionButton:not(:disabled){cursor:pointer}@media(hover:hover){.uic_76b56425_compactionButton:hover{color:var(--dsw-alias-label-secondary)}.uic_76b56425_compactionButton:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_76b56425_compactionLeading{flex:none;display:inline-grid;place-items:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));margin-right:6px;color:inherit}.uic_76b56425_compactionLeading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_compactionContextIcon,.uic_76b56425_compactionOpenIcon{display:inline-flex;grid-area:1 / 1;align-items:center;justify-content:center}.uic_76b56425_compactionOpenIcon{opacity:0}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon{opacity:0}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon{opacity:0}}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon{opacity:1}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon{opacity:1}}.uic_76b56425_compactionTitle{flex:none;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_76b56425_compactionSep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_compactionSummary{flex:1 1 auto;min-width:0;overflow:hidden;color:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_76b56425_compactionButton{transition:none}}[data-disclosure-row].uic_76b56425_retryRow{height:auto;min-height:calc(24px + var(--dsh-content-font-delta, 0px));align-items:flex-start}[data-disclosure-row] .uic_76b56425_retryLeading{margin-top:4px}[data-disclosure-row] .uic_76b56425_retryTitle{flex:0 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);min-width:0;white-space:normal;overflow-wrap:anywhere}.uic_76b56425_retrySeparator{flex:none;align-self:center;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_retryProgress{min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress{font-size:var(--dsh-content-font-size, 14px)}.uic_76b56425_retryDetails{display:grid;gap:2px;margin-top:2px;padding-left:calc(22px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_retryDetailLabel{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorRow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:2px 0;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_turnErrorDot{margin-top:5px}.uic_76b56425_turnErrorCopy{min-width:0;overflow-wrap:anywhere}.uic_76b56425_turnErrorTitle{margin-right:6px;color:var(--dsw-alias-state-error-primary);font-weight:600}.uic_76b56425_turnErrorMessage{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorCode{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-markdown-code-block-small)}.uic_76b56425_maxTokensTitle{margin-right:6px;color:var(--dsw-alias-state-warn-primary);font-weight:600}.uic_76b56425_attachmentRow{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:100%;gap:8px}.uic_76b56425_fileCard{display:inline-flex;flex:0 0 240px;align-items:center;gap:10px;width:240px;min-height:64px;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-input-major, transparent);box-sizing:border-box}.uic_76b56425_fileIcon{flex:none;width:28px;height:28px}.uic_76b56425_fileContent{display:flex;flex:1;flex-direction:column;min-width:0}.uic_76b56425_fileName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.uic_76b56425_fileMeta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:15px}"},"src/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root{display:flex;flex-direction:column}.uic_68a9ac30_root:not([data-expanded]){contain:size layout;height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_68a9ac30_row{overflow:hidden}.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header]{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-base)}.uic_68a9ac30_leading{flex-shrink:0}.uic_68a9ac30_title{font-weight:400}.uic_68a9ac30_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_68a9ac30_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));white-space:nowrap}.uic_68a9ac30_summaryText{display:block;overflow:hidden;text-overflow:ellipsis}.uic_68a9ac30_summary[data-streaming]{mask-image:linear-gradient(to right,black calc(100% - 48px),transparent)}.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText{overflow:visible;text-overflow:clip}.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary{display:none}.uic_68a9ac30_thinkBody{padding:4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));min-width:0}"},"src/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member{box-sizing:border-box}.uic_0edb307f_entry,.uic_0edb307f_process{--resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--resident-ink: var(--dsw-alias-label-primary, inherit);--resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));--resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));--resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));--resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--resident-step: var(--dsh-claude-duration-step, .16s);--resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;text-align:left;color:var(--resident-mute)}.uic_0edb307f_entry{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:4px 8px;border:0;border-radius:7px;background:none;cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:disabled{cursor:default}.uic_0edb307f_entry:hover:not(:disabled),.uic_0edb307f_process:hover:not(:disabled){background:var(--resident-chip);color:var(--resident-ink)}.uic_0edb307f_entry:focus-visible,.uic_0edb307f_process:focus-visible{outline:2px solid var(--resident-accent);outline-offset:1px}.uic_0edb307f_chevron{flex:none;display:inline-flex;align-items:center;width:14px;height:14px;color:inherit;opacity:.72;transition:transform var(--resident-step) var(--resident-ease),opacity var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:hover .uic_0edb307f_chevron,.uic_0edb307f_process:hover .uic_0edb307f_chevron{opacity:1}.uic_0edb307f_entry[data-resident-entry-open=true] .uic_0edb307f_chevron,.uic_0edb307f_process[data-resident-process-open=true] .uic_0edb307f_chevron{transform:rotate(180deg)}.uic_0edb307f_source{flex:none;font-weight:500;color:var(--resident-ink)}.uic_0edb307f_summary,.uic_0edb307f_preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--resident-faint)}.uic_0edb307f_preview{flex:1 1 auto}.uic_0edb307f_time,.uic_0edb307f_status{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_status[data-status=running]{display:inline-flex;align-items:center;gap:5px;color:var(--resident-mute)}.uic_0edb307f_status[data-status=running]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_status[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit))}.uic_0edb307f_process{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:6px 8px;border:0;border-bottom:.5px solid var(--resident-rule);border-radius:7px 7px 0 0;background:none;color:var(--resident-faint);cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_process:disabled{cursor:default}.uic_0edb307f_processLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--resident-mute)}.uic_0edb307f_count{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 13px)}@keyframes resident-breathe{0%,to{opacity:.32;transform:scale(.84)}50%{opacity:.88;transform:scale(1)}}@media(max-width:767px){.uic_0edb307f_member{padding-left:10px;margin-left:2px}.uic_0edb307f_preview{display:none}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_chevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_entry,body[data-dsh-claude-motion=reduced] .uic_0edb307f_process,body[data-dsh-claude-motion=reduced] .uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_chevron,.uic_0edb307f_entry,.uic_0edb307f_process,.uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}}.uic_0edb307f_degraded{box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:4px 0;border-left:2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));border-radius:var(--dsw-radius-sm, 4px);background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-primary, inherit);font-size:var(--dsh-content-font-size-secondary, 13px)}.uic_0edb307f_degradedTitle{font-weight:600;color:var(--dsw-alias-label-primary, inherit)}.uic_0edb307f_degradedBody{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_0edb307f_degradedText{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundMember,.uic_0edb307f_roundNested{box-sizing:border-box;padding-left:12px;margin-left:0}.uic_0edb307f_roundNested{min-width:0}.uic_0edb307f_roundHeader{--round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--round-ink: var(--dsw-alias-label-primary, inherit);--round-mute: var(--dsw-alias-label-secondary, var(--round-ink));--round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));--round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--round-step: var(--dsh-claude-duration-step, .16s);--round-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));box-sizing:border-box;display:flex;min-width:0;margin-top:6px;font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;color:var(--round-mute);text-align:left}.uic_0edb307f_roundToggle{box-sizing:border-box;display:flex;flex:1 1 auto;align-items:center;gap:8px;min-width:0;padding:6px 8px 4px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--round-step) var(--round-ease),color var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle:hover{background:var(--round-chip);color:var(--round-ink)}.uic_0edb307f_roundToggle:focus-visible{outline:2px solid var(--round-accent);outline-offset:1px}.uic_0edb307f_roundChevron{flex:none;display:inline-flex;align-items:center;color:var(--round-faint);transition:transform var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle[aria-expanded=false] .uic_0edb307f_roundChevron{transform:rotate(-90deg)}.uic_0edb307f_roundTitle{flex:none;font-weight:600;color:var(--round-ink)}.uic_0edb307f_roundSource{flex:none;padding:0 6px;border-radius:5px;background:var(--round-chip);color:var(--round-mute);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundDetail{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-faint)}.uic_0edb307f_roundLastText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-mute)}.uic_0edb307f_roundMeta{flex:none;margin-left:auto;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundTime{flex:none;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundStatus{flex:none;display:inline-flex;align-items:center;gap:5px;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundStatus[data-status=running],.uic_0edb307f_roundStatus[data-status=waiting]{color:var(--round-mute)}.uic_0edb307f_roundStatus[data-status=running]:before,.uic_0edb307f_roundStatus[data-status=waiting]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor}.uic_0edb307f_roundStatus[data-status=running]:before{animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_roundStatus[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--round-mute))}.uic_0edb307f_roundFooter{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:4px 8px 6px;margin-left:0;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px}.uic_0edb307f_roundFooterTitle{font-weight:500;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterMeta{font-variant-numeric:tabular-nums}.uic_0edb307f_roundFooterText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterNote[data-status=waiting]{color:var(--dsw-alias-label-secondary, inherit)}@media(max-width:767px){.uic_0edb307f_roundDetail{display:none}.uic_0edb307f_roundMeta{margin-left:0}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundStatus[data-status=running]:before,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundHeader,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundToggle,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundChevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundFooter{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_roundStatus[data-status=running]:before{animation:none!important}}.uic_0edb307f_statusDot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.6}.uic_0edb307f_statusDot[data-status=running]{opacity:.9;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_statusDot[data-status=waiting]{background:var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));opacity:.9}.uic_0edb307f_statusDot[data-status=failed],.uic_0edb307f_statusDot[data-status=stopped]{background:var(--dsw-alias-state-error-primary, currentColor);opacity:.9}.uic_0edb307f_statsRow{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 -8px;padding:4px 8px 6px;border-bottom:.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px;font-variant-numeric:tabular-nums}.uic_0edb307f_statsRow[hidden]{display:none}.uic_0edb307f_statsTitle{color:var(--dsw-alias-label-secondary, inherit);font-weight:500}.uic_0edb307f_statItem{flex:none}.uic_0edb307f_roundFooterStats{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 10px}[data-resident-scroll=step]{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable;scrollbar-width:thin}"},"src/client/chat/ResidentSessionSwitch.module.css":{text:context=>"[data-composer-dock]{flex-wrap:wrap;row-gap:2px;width:min(100%,var(--dsh-chat-content-width, 748px))}.uic_14cad869_row{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 100%;width:100%;min-width:0;padding:0 2px;box-sizing:border-box;margin:0}.uic_14cad869_switch{display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:auto;padding:3px 6px;border:0;border-radius:7px;background:none;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:18px;cursor:pointer;transition:color .12s ease,background-color .12s ease}.uic_14cad869_switch:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-secondary, inherit)}.uic_14cad869_switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary, currentColor);outline-offset:1px}.uic_14cad869_switch:disabled{cursor:default;opacity:.65}.uic_14cad869_label{white-space:nowrap}.uic_14cad869_track{position:relative;display:inline-flex;align-items:center;width:26px;height:15px;flex:none;border-radius:999px;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2, rgba(127, 127, 127, .25)));box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2, transparent);transition:background-color .12s ease}.uic_14cad869_track[data-on=true]{background:var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor))}.uic_14cad869_knob{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--dsw-alias-bg-layer-1, #fff);box-shadow:0 1px 2px #00000040;transition:transform .12s ease}.uic_14cad869_track[data-on=true] .uic_14cad869_knob{transform:translate(11px)}.uic_14cad869_error{color:var(--dsw-alias-state-error-primary, inherit);font-size:11px;line-height:16px;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_14cad869_switch,.uic_14cad869_track,.uic_14cad869_knob{transition:none!important}}"},"src/client/chat/StatsPills.module.css":{text:context=>".uic_420d59bc_anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_420d59bc_pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap}.uic_420d59bc_pill svg{width:14px;height:14px;flex:none}button.pill{cursor:pointer}button.pill[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}@media(hover:hover){button.pill:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_420d59bc_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_420d59bc_sep{color:var(--dsw-alias-separator-primary);margin:0 6px}"},"src/client/chat/TurnNavigator.module.css":{text:context=>".uic_2b5afd56_slot{--dsh-chat-end-inset: initial;position:absolute;top:0;left:0;z-index:7;height:0;width:max(0px,calc((100% - var(--dsh-chat-content-width, 100%)) / 2));container-type:inline-size;pointer-events:none}.uic_2b5afd56_slot:is([data-conversation-scroll] *){position:sticky}.uic_2b5afd56_frame{--turn-rail-band: calc( var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px) );--turn-preview-height: 100px;position:absolute;top:calc(var(--turn-rail-band) / 2);left:12px;width:28px;max-height:min(max(0px,calc(var(--turn-rail-band) - 64px)),420px);contain:layout;cursor:pointer;pointer-events:auto;transform:translateY(-50%)}.uic_2b5afd56_scroller{--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--turn-rail-band: initial;position:relative;max-height:inherit;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.uic_2b5afd56_scroller::-webkit-scrollbar{display:none}.uic_2b5afd56_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_2b5afd56_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_marks{position:relative}.uic_2b5afd56_mark{position:absolute;top:0;right:0;left:0;height:10px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}.uic_2b5afd56_mark:before{position:absolute;top:50%;left:0;width:20px;height:2px;border-radius:2px;background:var(--dsw-alias-border-l4);content:\"\";transform:translateY(-50%) scaleX(.6);transform-origin:left center;transition:transform .14s ease,background-color .14s ease}.uic_2b5afd56_markUnloaded:before{transform:translateY(-50%) scaleX(.4);opacity:.6}.uic_2b5afd56_markPreview:before{transform:translateY(-50%) scaleX(.9);background:var(--dsw-alias-label-tertiary)}.uic_2b5afd56_markBusy:before{animation:dsh-turn-mark-busy 1s ease-in-out infinite}.uic_2b5afd56_markActive:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-alias-label-primary)}.uic_2b5afd56_mark:focus-visible:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))}.uic_2b5afd56_mark:focus-visible{outline:none}.uic_2b5afd56_mark:focus-visible:after{position:absolute;inset:0 auto 0 0;width:20px;border-radius:inherit;outline:1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-1px;content:\"\"}.uic_2b5afd56_preview{position:absolute;top:clamp(0px,calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),calc(100% - var(--turn-preview-height)));left:calc(100% + 10px);box-sizing:border-box;width:300px;max-height:var(--turn-preview-height);overflow:hidden;padding:10px 12px;border:0;border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-panel);pointer-events:none;animation:dsh-turn-preview-enter .12s ease-out;transition:top .14s cubic-bezier(.2,.8,.2,1)}.uic_2b5afd56_previewPrompt,.uic_2b5afd56_previewResponse{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical}.uic_2b5afd56_previewPrompt{font:var(--dsw-font-xs-strong-13);-webkit-line-clamp:1}.uic_2b5afd56_previewResponse{margin-top:4px;color:var(--dsw-alias-label-caption);font:var(--dsw-font-xxs-12);-webkit-line-clamp:3}@keyframes dsh-turn-preview-enter{0%{opacity:0;transform:translate(-4px)}to{opacity:1;transform:translate(0)}}@keyframes dsh-turn-mark-busy{0%,to{opacity:1}50%{opacity:.35}}@container (width < 48px){.uic_2b5afd56_frame{display:none}}@container (width < 74px){.uic_2b5afd56_frame:is([data-conversation-variant=main] *){display:none}}@media(prefers-reduced-motion:reduce){.uic_2b5afd56_frame,.uic_2b5afd56_scroller,.uic_2b5afd56_mark:before,.uic_2b5afd56_markBusy:before,.uic_2b5afd56_preview{transition:none;animation:none;scroll-behavior:auto}}"},"src/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(33px + var(--dsh-content-font-delta, 0px));padding:0 0 8px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);cursor:pointer;text-align:left;transition:color .1s ease}.uic_2dda1d43_root:disabled{cursor:default}@media(hover:hover){.uic_2dda1d43_root:hover:not(:disabled){color:var(--dsw-alias-label-secondary)}}.uic_2dda1d43_chevron{flex:none;width:14px;height:14px;margin-left:4px;color:inherit;transition:transform .1s ease}.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron{transform:rotate(180deg)}.uic_2dda1d43_label{min-width:0;overflow:hidden;font-size:inherit;line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_2dda1d43_durationNumber{font-family:var(--ds-font-family-code);font-variant-numeric:tabular-nums}@media(prefers-reduced-motion:reduce){.uic_2dda1d43_root,.uic_2dda1d43_chevron{transition:none}}"},"src/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root{display:flex;flex-direction:column;gap:16px}.uic_76ab278d_actions{margin-top:4px;margin-left:-6px}"},"src/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root{min-width:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));transition:background-color .1s ease}@media(hover:hover){.uic_78bd8b90_root:hover{background:var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover))}}.uic_78bd8b90_header{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border:0;background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left;cursor:pointer}@media(hover:hover){.uic_78bd8b90_header:hover{color:var(--dsw-alias-label-secondary)}}.uic_78bd8b90_icon{display:inline-flex;flex:none;color:inherit}.uic_78bd8b90_continuation{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 0;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));overflow-wrap:anywhere}.uic_78bd8b90_title{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size, 14px)}.uic_78bd8b90_time{flex:none;margin-left:auto;color:inherit;font:var(--dsw-font-xxs-12)}.uic_78bd8b90_chevron,.uic_78bd8b90_openChevron{flex:none;color:inherit}.uic_78bd8b90_openChevron{transform:rotate(180deg)}.uic_78bd8b90_body{padding:0 16px 12px 40px}.uic_78bd8b90_explanation{margin:8px 0;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}.uic_78bd8b90_content{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12)}@media(prefers-reduced-motion:reduce){.uic_78bd8b90_root,.uic_78bd8b90_header{transition:none}}"},"src/client/chat/TurnUsagePanel.module.css":{text:context=>".uic_8ff8731b_root{display:inline-flex;min-width:0}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:-6px}.uic_8ff8731b_trigger{display:inline-flex;align-items:center;gap:4px;min-width:0;height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);font-variant-numeric:tabular-nums;line-height:calc(24px + var(--dsh-content-font-delta, 0px));white-space:nowrap;cursor:pointer}.uic_8ff8731b_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_8ff8731b_trigger svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px));flex:none}.uic_8ff8731b_trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}@media(hover:hover){.uic_8ff8731b_trigger:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}}@media(max-width:480px){.uic_8ff8731b_trigger{justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px}.uic_8ff8731b_trigger .uic_8ff8731b_label{display:none}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:0}}"},"src/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/stat-dialog.module.css":{text:context=>".uic_ab51daef_panel{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;min-width:min(300px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));padding:16px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color: var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:default;max-height:calc(100dvh - 12px - max(12px,var(--dsh-frame-overlay-top, 12px)));overflow-x:hidden;overflow-y:auto;--dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;position-try-fallbacks:--dsh-stat-window,--dsh-stat-opposite,--dsh-stat-wide-opposite,--dsh-stat-tall,--dsh-stat-viewport;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0}.uic_ab51daef_title{display:flex;justify-content:space-between;gap:16px;margin-bottom:8px;color:var(--dsw-alias-label-primary);font-weight:500}.uic_ab51daef_titleRule{margin-bottom:10px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_ab51daef_titleValue{font-variant-numeric:tabular-nums}.uic_ab51daef_titleLabel{display:inline-flex;align-items:center;gap:6px;min-width:0}.uic_ab51daef_titleLabel svg{width:14px;height:14px;flex:none}.uic_ab51daef_details{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 16px;margin:0;color:var(--dsw-alias-label-tertiary)}.uic_ab51daef_details dt,.uic_ab51daef_details dd{min-width:0;margin:0}.uic_ab51daef_details dd{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;text-align:right}.uic_ab51daef_details .uic_ab51daef_route{overflow-wrap:anywhere}.uic_ab51daef_reasoning{color:var(--dsw-alias-label-tertiary);white-space:nowrap}@position-try --dsh-stat-window{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:12px;right:12px;margin:0;align-self:safe end;justify-self:safe end}@position-try --dsh-stat-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;align-self:start}@position-try --dsh-stat-wide-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;left:12px;right:12px;align-self:start;justify-self:safe end}@position-try --dsh-stat-tall{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:12px;left:anchor(left);right:12px;margin:0;align-self:safe start;justify-self:start}@position-try --dsh-stat-viewport{position-area:none;inset:max(12px,var(--dsh-frame-overlay-top, 12px)) 12px 12px;margin:0;align-self:safe start;justify-self:safe end}"},"src/client/settings/PreferenceRow.module.css":{text:context=>".uic_4f514a19_row{display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}.uic_4f514a19_rowText{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-right:48px}@media(max-width:767px){html:not([data-windows-titlebar]):not([data-platform=darwin]) .uic_4f514a19_rowText{padding-right:16px}}.uic_4f514a19_title{font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}.uic_4f514a19_desc{font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-tertiary)}.uic_4f514a19_selector{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}@media(hover:hover){.uic_4f514a19_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_4f514a19_chevron{flex:none}"}}})});

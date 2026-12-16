@@ -1,5 +1,5 @@
 diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
---- a/src/chat-settings.ts	2026-12-14 21:24:01.275352182 +0800
+--- a/src/chat-settings.ts	2026-12-16 19:44:23.765805827 +0800
 +++ b/src/chat-settings.ts	2026-12-16 01:19:54.443725970 +0800
 @@ -55,6 +55,18 @@
  /** Default work details for non-Desktop Web clients. */
@@ -38,8 +38,8 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
    performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
    // Missing and unrecognized modes defer to the client's default.
 diff -ruN a/src/client/apply.ts b/src/client/apply.ts
---- a/src/client/apply.ts	2026-12-14 21:24:01.241351340 +0800
-+++ b/src/client/apply.ts	2026-12-16 01:17:11.226679269 +0800
+--- a/src/client/apply.ts	2026-12-16 19:44:23.671803472 +0800
++++ b/src/client/apply.ts	2026-12-16 12:20:34.582509600 +0800
 @@ -23,6 +23,7 @@
  import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
  import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -48,7 +48,23 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
  import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
  import type {
-@@ -66,6 +67,37 @@
+@@ -41,6 +42,7 @@
+ import { registerConversationNodes } from './conversation-nodes/register.ts'
+ import { registerFenceLayers } from './fence/register.ts'
+ import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
++import { ResidentSessionSwitch } from './chat/ResidentSessionSwitch.tsx'
+ import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
+ import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
+ import { createChatStore } from './stores.ts'
+@@ -53,6 +55,7 @@
+ import { useTurnDataValue } from './chat/use-turn-data.ts'
+ import { bindDisclosure } from './chat/use-disclosure.ts'
+ import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
++import { setResidentSessionGate } from './resident/resident-turn.ts'
+ 
+ /** Bind group and header visibility to the viewport of one flow render. */
+ export const CHAT_FLOW_INJECT: ChatFlowInjected = {
+@@ -66,6 +69,37 @@
    },
  }
  
@@ -86,7 +102,76 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  /** Bind node-local sources and forward the flow's existing visibility hook. */
  export const CHAT_NODE_INJECT: ChatNodeInjected = {
    hooks: {
-@@ -160,7 +192,7 @@
+@@ -91,6 +125,68 @@
+ export function apply(ctx: Context): void {
+   const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
+   let quotaNoticeSeq = 0
++  // Session-level longer-turn switch: Host setting record + RPC, default ON.
++  interface ResidentSwitchEntry {
++    readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
++    stop?: () => void
++    refresh: () => Promise<void>
++  }
++  const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
++  let activeResidentSession: SessionId | undefined
++  const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
++    const id = String(sessionId)
++    const existing = residentSwitchStores.get(id)
++    if (existing !== undefined && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
++    if (activeResidentSession === sessionId) setResidentSessionGate(enabled)
++  }
++  const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
++    try {
++      const result = await ctx.connection.rpc.call('/api', 'turnResident/state', { args: { sessionId } })
++      if (!result.ok) return
++      const value = result.value as any
++      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : undefined
++      if (typeof enabled === 'boolean') applyResidentSwitchValue(sessionId, enabled)
++    } catch { /* keep the default/current value */ }
++  }
++  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
++    const id = String(sessionId)
++    let entry = residentSwitchStores.get(id)
++    if (entry !== undefined) return entry
++    const enabled = createSnapshotStore<boolean>(true)
++    const binding = ctx.sessions.binding(sessionId)
++    const stop = binding?.eventSource.subscribe(() => {
++      const { change } = binding.eventSource.getSnapshot()
++      if (change.kind !== 'append') return
++      for (const { event } of change.entries) {
++        if (event.type !== 'plugin:turn-resident/setting') continue
++        const value = (event.data as { enabled?: unknown } | undefined)?.enabled
++        if (typeof value === 'boolean') applyResidentSwitchValue(sessionId, value)
++      }
++    })
++    entry = { enabled, ...(stop === undefined ? {} : { stop }), refresh: () => readResidentSwitch(sessionId) }
++    residentSwitchStores.set(id, entry)
++    return entry
++  }
++  const activateResidentSwitch = (sessionId: SessionId): void => {
++    activeResidentSession = sessionId
++    const entry = ensureResidentSwitch(sessionId)
++    setResidentSessionGate(entry.enabled.getSnapshot())
++    void entry.refresh()
++  }
++  const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
++    const result = await ctx.connection.rpc.call('/api', 'turnResident/setEnabled', { args: { sessionId, enabled } })
++    if (!result.ok) throw new Error(result.error?.message ?? 'turnResident/setEnabled failed')
++    const value = result.value as any
++    if (value?.ok === false || value?.value?.ok === false) {
++      throw new Error(String(value?.reason ?? value?.value?.reason ?? 'turnResident/setEnabled rejected'))
++    }
++    const next = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : enabled
++    applyResidentSwitchValue(sessionId, next)
++  }
++  ctx.effect(() => () => {
++    for (const entry of residentSwitchStores.values()) entry.stop?.()
++    residentSwitchStores.clear()
++  }, 'ui-chat: resident session switch subscriptions')
+   // Each hold is its own token, so a release can only drop the hold it was
+   // issued for: one arriving after a dismissal or a later acquisition leaves
+   // that newer hold alone.
+@@ -160,7 +256,7 @@
    const t = ctx.locale.bind(NS)
    const chatStore = createChatStore()
    const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
@@ -95,7 +180,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
    ctx.effect(() => chatSettings.subscribe(() => {
      const accepted = chatSettings.getSnapshot().value?.linkOpening
-@@ -189,7 +221,7 @@
+@@ -189,7 +285,7 @@
      }, LinkOpeningRow))
    })
    const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
@@ -104,7 +189,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const performancePolicy = new PerformanceUsagePolicy(chatSettings)
    ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
    const performanceUsage = performancePolicy.mode
-@@ -220,10 +252,12 @@
+@@ -220,10 +316,12 @@
          transcriptView: transcriptView.mode,
          collapseTiming: transcriptView.collapseTiming,
          foldedReplies: transcriptView.foldedReplies,
@@ -117,9 +202,44 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      }),
    }, TranscriptViewRow))
  
+@@ -249,6 +347,7 @@
+     inject: (sessionId: SessionId): ChatFlowDataInjected => {
+       const binding = ctx.sessions.binding(sessionId)
+       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
++      activateResidentSwitch(sessionId)
+       return { ...nodeSources(binding), hooks: { presentation, connectionState } }
+     },
+   }, ChatFlow))
+@@ -270,6 +369,7 @@
+       inject: (sessionId: SessionId): ChatViewInjected => {
+         const binding = ctx.sessions.binding(sessionId)
+         if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
++        activateResidentSwitch(sessionId)
+         const session = binding.session
+         const chat = chatSource(binding)
+         return {
+@@ -365,6 +465,18 @@
+     yield ctx.slots.register({
+       name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
+     }, UsagePill)
++    yield ctx.slots.register({
++      name: 'conversation.composer.dock', id: 'resident-switch', order: 20, locale: NS,
++      inject: (sessionId: SessionId) => {
++        const entry = ensureResidentSwitch(sessionId)
++        return {
++          residentSwitch: {
++            enabled: entry.enabled,
++            setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
++          },
++        }
++      },
++    }, ResidentSessionSwitch)
+   })
+ 
+   ctx.slots.inject('conversation.approval.detail', () =>
 diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
---- a/src/client/chat/ChatFlow.tsx	2026-12-14 21:24:01.675362092 +0800
-+++ b/src/client/chat/ChatFlow.tsx	2026-12-16 02:59:06.840953057 +0800
+--- a/src/client/chat/ChatFlow.tsx	2026-12-16 19:44:24.751830528 +0800
++++ b/src/client/chat/ChatFlow.tsx	2026-12-16 12:20:09.665890525 +0800
 @@ -1,10 +1,16 @@
  /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
 -import { memo, type ReactElement } from 'react'
@@ -134,19 +254,20 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 +  collectTriggerNodes, deriveInternalRounds, flowEntryAnchorKey, flowEntryStep,
 +  isTriggerSourceKind, type InternalRoundData, type InternalRoundRef,
 +} from './internal-rounds.ts'
-+import { residentPresentationActive } from '../resident/resident-turn.ts'
++import { residentPresentationActive, useResidentSessionGate } from '../resident/resident-turn.ts'
  import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
  import { chatRenderKey } from './render-entry.ts'
  import { RunningStatus } from './RunningStatus.tsx'
-@@ -30,6 +36,7 @@
+@@ -30,6 +36,8 @@
    cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
  }: ChatFlowSlotProps) {
    const nodeStore = useChat(snapshot => snapshot.nodes)
 +  const residentMode = usePresentation(policy => policy.residentProcess)
++  useResidentSessionGate()
    const running = useSession(snapshot => snapshot.running)
    const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
    const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
-@@ -49,17 +56,109 @@
+@@ -49,17 +57,109 @@
      useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
      cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
    }
@@ -263,8 +384,8 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
    // Transcript echoes open the running Turn and precede the status; steering
    // and Inbox echoes follow it, so the status stays on the running Turn's tail.
 diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
---- a/src/client/chat/ChatGroupSeat.tsx	2026-12-14 21:24:01.677362141 +0800
-+++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 02:41:59.389651650 +0800
+--- a/src/client/chat/ChatGroupSeat.tsx	2026-12-16 19:44:24.806831906 +0800
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 12:52:05.661748124 +0800
 @@ -10,7 +10,11 @@
  import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
  import type { ChatStoreState } from '../contract/store.ts'
@@ -272,7 +393,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 -import { turnProcessOpen } from '../stores.ts'
 +import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 +import {
-+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 +} from '../resident/resident-turn.ts'
 +import type { InternalRoundRef } from './internal-rounds.ts'
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
@@ -294,7 +415,15 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
  }
  const PROCESS_TITLE_MINIMUM_MS = 150
  
-@@ -144,13 +151,44 @@
+@@ -135,6 +142,7 @@
+ 
+ /** Render a process group with local disclosure and the existing outer-Turn visibility. */
+ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGroup, useGroupHeaderAction, ...props }: ChatGroupSeatProps) {
++  useResidentSessionGate()
+   const members = useChatGroup(groupKey, group => group?.members)
+   const turn = useChatGroup(groupKey, group => group?.data.turn)
+   const closed = useChatGroup(groupKey, group => group?.data.closed)
+@@ -144,13 +152,44 @@
    const bottom = props.useChatNodeBottom(firstKey)
    const deferCollapse = bottom === true && props.deferCollapse
    const presentation = props.useChatNodeProcess(firstKey)
@@ -340,7 +469,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const reason = turnLocation?.end?.data.reason.kind
    const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
      || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
-@@ -158,11 +196,24 @@
+@@ -158,11 +197,24 @@
    const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
      && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
    const storedOpen = props.useStore(selectOpen)
@@ -368,7 +497,29 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const rootRef = props.useGroupAction(outerHidden, revealOuter)
    // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
    // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
-@@ -192,10 +243,17 @@
+@@ -176,7 +228,10 @@
+   const bodyRef = props.useGroupAction(grouped && !open, reveal)
+   const contentRef = useRef<HTMLDivElement>(null)
+   const bodyId = useId()
+-  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open, grouped)
++  // Resident presentation keeps every native process body bounded (max-height +
++  // fade + scrollbar) even while the Turn is still running / flat.
++  const capEligible = residentActive || grouped
++  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible)
+   const toggle = useCallback(() => {
+     if (!open) initialize(closed === false ? 'bottom' : 'top')
+     setOpen(!open)
+@@ -184,23 +239,31 @@
+   // With next-input timing the height cap applies only to a group the reader opened. A closing body keeps
+   // the cap it was last shown with, so the transition starts from what is on screen: a reader-opened group
+   // closes from its cap, and a flat latest Turn becoming historical closes from its flat height.
+-  const shownCap = !grouped ? false : open ? true : undefined
++  const shownCap = !capEligible ? false : open ? true : undefined
+   const [closingCap, setClosingCap] = useState(shownCap ?? true)
+   if (shownCap !== undefined && shownCap !== closingCap) setClosingCap(shownCap)
+   if (members === undefined) return null
+-  const capped = grouped && (!deferCompletedTurns || (shownCap ?? closingCap))
++  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap))
    const classes = [css.body, !capped ? css.expandedBody : '',
      capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
    return (
@@ -377,7 +528,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
        data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
        data-chat-paging-anchor={grouped && !open || undefined}
 -      data-step-process data-group-expanded-mode={!grouped || undefined}>
-+      data-step-process data-group-expanded-mode={!grouped || undefined}
++      data-step-process data-group-expanded-mode={!capped || undefined}
 +      data-resident-active={residentActive || undefined}
 +      data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
 +      data-resident-entry-hidden={entryHidden || undefined}
@@ -388,9 +539,15 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
        <div ref={headerRef}>
          <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
            usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
+       </div>
+       <div ref={bodyRef} id={bodyId} className={classes.join(' ')} data-step-process-body
++        data-resident-scroll={residentActive ? 'step' : undefined}
+         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
+         {...events}>
+         <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
---- a/src/client/chat/ChatNodeSeat.tsx	2026-12-14 21:24:01.679362191 +0800
-+++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 03:29:49.330260072 +0800
+--- a/src/client/chat/ChatNodeSeat.tsx	2026-12-16 19:44:24.808831956 +0800
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 12:20:09.664890500 +0800
 @@ -8,10 +8,15 @@
  import type { ChatNodeStore } from '../contract/snapshot.ts'
  import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -398,9 +555,9 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 -import { turnProcessOpen } from '../stores.ts'
 +import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 +import {
-+  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 +} from '../resident/resident-turn.ts'
-+import { collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
++import { aggregateRoundStats, collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { stepRunsGrouped } from './step-process.ts'
  import css from './ChatView.module.css'
@@ -428,7 +585,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
  function turnOf(node: ChatNode | undefined): number | undefined {
    const location = node?.location
    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
-@@ -49,7 +60,7 @@
+@@ -49,22 +60,62 @@
   * only seats whose visibility actually changes.
   */
  export const ChatNodeSeat = memo(function ChatNodeSeat({
@@ -437,7 +594,10 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    cwd, openFile, inspectCall, inspectRequest, forkAt,
    loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
  }: ChatNodeSeatProps) {
-@@ -59,12 +70,51 @@
++  useResidentSessionGate()
+   const bottom = useChatNodeBottom(nodeKey)
+   const node = useChatNode(nodeKey)
+   const routedNode = node as ChatNode | undefined
    const turn = turnOf(routedNode)
    const processPresentation = useChatNodeProcess(nodeKey)
    const processSpec = processPresentation?.spec
@@ -492,7 +652,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const setOpen = useCallback((open: boolean) => {
      if (processSpec !== undefined && !alwaysOpen) {
        actions.setTurnProcessOpen(processSpec.turn, processSpec.answerStep ?? 0, open)
-@@ -83,21 +133,21 @@
+@@ -83,21 +134,21 @@
      && routedNode?.kind === 'assistant-step'
      && groupPart !== 'reasoning'
      && hasAssistantReplyContent(routedNode.data.blocks)
@@ -517,7 +677,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      && (liveProcess || processMember || ownsDisclosure)
    const turnProcess = useMemo(() => processSpec === undefined
      ? undefined
-@@ -113,14 +163,54 @@
+@@ -113,14 +164,61 @@
      foldable, interleavedInput, keepReplies, processOpen, processSpec,
      processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
    ])
@@ -537,6 +697,11 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  const finalStep = residentData?.finalStep ?? null
 +  const inFinalStep = residentActive && candidateStep !== undefined && finalStep === candidateStep
 +  const finalReplyVisible = inFinalStep && routedKindIsReply(routedNode, groupPart)
++  // A round collapse folds only thinking/tool/process rows; that round's
++  // user-visible assistant output rows (including genUI cards inside them) stay visible.
++  const visibleOutputRow = routedNode?.kind === 'assistant-step'
++    && groupPart !== 'reasoning'
++    && hasAssistantReplyContent(routedNode.data.blocks)
 +  let residentHidden = false
 +  if (residentActive) {
 +    if (residentKind === 'resident-process') {
@@ -548,7 +713,9 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +    } else if (finalReplyVisible) {
 +      residentHidden = false
 +    } else if (inFinalStep) {
-+      residentHidden = outerCollapsed || roundCollapsed
++      residentHidden = outerCollapsed || (roundCollapsed && !finalReplyVisible)
++    } else if (visibleOutputRow) {
++      residentHidden = outerCollapsed
 +    } else if (residentKind === 'turn-process') {
 +      residentHidden = true
 +    } else {
@@ -578,7 +745,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const [disclosureReset] = useState(() => createSnapshotStore(0))
    const turnData = turnDataOf(routedNode)
    const hookContext = useMemo<ChatNodeHookContext>(
-@@ -137,6 +227,50 @@
+@@ -137,6 +235,51 @@
      : false
    const stepRunsGroupedHere = usePresentation(policy =>
      stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
@@ -619,17 +786,18 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +      }
 +      : entry)
 +  }, [residentData, stepSource, candidateStep])
-+  // Only the outer control consumes the internal round count; derive it once for
-+  // that seat from the same trigger inputs ChatFlow uses for round headers.
-+  const roundCount = useMemo(() => {
++  // Only the outer control consumes the round count and cumulative stats; derive
++  // them once for that seat from the same trigger inputs ChatFlow uses for rounds.
++  const turnStats = useMemo(() => {
 +    if (!residentActive || residentData === undefined || routedNode?.kind !== 'resident-process') return undefined
 +    const triggers = collectTriggerNodes(nodeStore).get(residentData.turn) ?? []
-+    return deriveInternalRounds(residentData, triggers).length
++    return aggregateRoundStats(deriveInternalRounds(residentData, triggers))
 +  }, [residentActive, residentData, routedNode?.kind, nodeStore])
++  const roundCount = turnStats?.rounds
    const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
      ? null
      : {
-@@ -149,11 +283,34 @@
+@@ -149,11 +292,35 @@
        loadImage,
        turnProcess,
        stepRunsGrouped: stepRunsGroupedHere,
@@ -646,6 +814,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +          outerCollapsed,
 +          entries: displayEntries,
 +          ...(roundCount === undefined ? {} : { roundCount }),
++          ...(turnStats === undefined ? {} : { stats: turnStats }),
 +          finalStep,
 +          turnData: residentData,
 +          entryOpen: (_step: number) => entryOpen,
@@ -657,7 +826,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
 -    loadImage, turnProcess, stepRunsGroupedHere,
 +    loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-+    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
++    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
    ])
    if (routedNode === undefined || owner === null) return null
 +  // Rounds replace the synthetic per-step entry headers.
@@ -665,7 +834,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    // Runtime dispatch owns the correlation: every Node's discriminant is the
    // keyed-slot entry passed alongside that same Node. TypeScript does not
    // distribute an object containing a union into a union of objects itself.
-@@ -162,7 +319,9 @@
+@@ -162,7 +329,9 @@
    return (
      <div
        ref={wrapperRef}
@@ -676,7 +845,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
        data-chat-anchor-key={flowKey}
        data-chat-flow-key={flowKey}
        data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
-@@ -172,6 +331,14 @@
+@@ -172,6 +341,14 @@
        data-chat-turn={turn}
        data-turn-process-member={processMember || undefined}
        data-turn-process-hidden={processHidden || undefined}
@@ -693,15 +862,15 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
          entryKey: routedNode.kind,
 diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRoundViews.tsx
 --- a/src/client/chat/InternalRoundViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/InternalRoundViews.tsx	2026-12-16 02:42:20.622172509 +0800
-@@ -0,0 +1,155 @@
++++ b/src/client/chat/InternalRoundViews.tsx	2026-12-16 12:20:09.664890500 +0800
+@@ -0,0 +1,170 @@
 +/** Renderers for internal-round headers and ended-round summaries. */
 +import { memo, useCallback } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import type { ChatFlowSlotProps } from '../contract/slots.ts'
 +import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
 +import {
-+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
 +} from '../resident/resident-turn.ts'
 +import type { InternalRoundData } from './internal-rounds.ts'
 +import { sourceLabel } from './ResidentViews.tsx'
@@ -752,6 +921,7 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +export const InternalRoundRow = memo(function InternalRoundRow({
 +  role, round, anchorKey, useChatNodeProcess, usePresentation, useStore, actions, useGroupAction, t,
 +}: InternalRoundRowProps) {
++  useResidentSessionGate()
 +  const presentation = useChatNodeProcess(anchorKey)
 +  const residentMode = usePresentation(policy => policy.residentProcess)
 +  const data = presentation?.resident
@@ -772,7 +942,8 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +    if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true)
 +    if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true)
 +  }, [actions, data, outerKey, roundCollapsed, round.index])
-+  const hidden = role === 'footer' ? (collapsed || roundCollapsed) : collapsed
++  // Round collapse folds only process rows; the stats footer stays visible.
++  const hidden = collapsed
 +  const ref = useGroupAction(hidden, reveal)
 +  if (!active || data === undefined || (role === 'footer' && !round.ended)) return null
 +  const parts = countParts(round, t)
@@ -831,12 +1002,25 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +      data-internal-round-steps={steps}
 +      data-internal-round-status={round.phase}
 +      data-internal-round-open={roundOpen ? 'true' : 'false'}
++      data-round-thinking={round.thoughtCount}
++      data-round-output={round.outputCount}
++      data-round-tool={round.toolCallCount}
++      data-round-record={round.recordCount}
 +      data-chat-anchor-key={`round:${round.turn}:${round.index}:footer`}
 +      data-chat-flow-kind="internal-round-footer"
 +      data-chat-turn={round.turn}
 +    >
 +      <span className={css.roundFooterTitle}>{t('resident.round.footer', { index: round.index })}</span>
-+      {parts.length > 0 && <span className={css.roundFooterMeta}>{parts.join(t('message.stepProcess.comma'))}</span>}
++      <span className={css.roundFooterStats} data-resident-round-stats="true">
++        {(['thinking', 'output', 'tool', 'record'] as const).map(key => {
++          const count = key === 'thinking' ? round.thoughtCount : key === 'output' ? round.outputCount : key === 'tool' ? round.toolCallCount : round.recordCount
++          return (
++            <span key={key} className={css.roundFooterMeta} data-resident-round-stat={key} data-resident-round-stat-value={count}>
++              {t(`resident.stats.${key}`, { count })}
++            </span>
++          )
++        })}
++      </span>
 +      {round.lastText !== undefined && round.lastText !== '' && (
 +        <span className={css.roundFooterText} data-internal-round-footer-text>{round.lastText}</span>
 +      )}
@@ -851,7 +1035,7 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +  )
 +})
 diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
---- a/src/client/chat/MessageItem.tsx	2026-12-14 21:24:01.701362736 +0800
+--- a/src/client/chat/MessageItem.tsx	2026-12-16 19:44:24.813832081 +0800
 +++ b/src/client/chat/MessageItem.tsx	2026-12-15 23:07:37.840263868 +0800
 @@ -14,6 +14,8 @@
  import { CommandStatusRow } from './CommandStatusRow.tsx'
@@ -874,13 +1058,11 @@ diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
        content={data.content}
 diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.module.css
 --- a/src/client/chat/Resident.module.css	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/Resident.module.css	2026-12-16 02:42:29.215383311 +0800
-@@ -0,0 +1,453 @@
++++ b/src/client/chat/Resident.module.css	2026-12-16 12:17:49.493407822 +0800
+@@ -0,0 +1,520 @@
++/* No extra rail left of the user prompt / final report: keep official alignment. */
 +.member {
 +  box-sizing: border-box;
-+  padding-left: 16px;
-+  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
-+  margin-left: 4px;
 +}
 +
 +.entry,
@@ -1119,9 +1301,8 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +.roundMember,
 +.roundNested {
 +  box-sizing: border-box;
-+  padding-left: 14px;
-+  margin-left: 2px;
-+  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  padding-left: 12px;
++  margin-left: 0;
 +}
 +
 +.roundNested {
@@ -1274,9 +1455,8 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  align-items: center;
 +  flex-wrap: wrap;
 +  gap: 6px 10px;
-+  padding: 4px 8px 6px 14px;
-+  margin-left: 2px;
-+  border-left: 1px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  padding: 4px 8px 6px 8px;
++  margin-left: 0;
 +  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
 +  font: inherit;
 +  font-size: var(--dsh-content-font-size-secondary, 12px);
@@ -1329,14 +1509,251 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +    animation: none !important;
 +  }
 +}
++
++
++/* vNext outer task header: status + total duration, round-labeled collapsed state. */
++.statusDot {
++  flex: none;
++  width: 6px;
++  height: 6px;
++  border-radius: 50%;
++  background: currentColor;
++  opacity: 0.6;
++}
++
++.statusDot[data-status="running"] {
++  opacity: 0.9;
++  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
++}
++
++.statusDot[data-status="waiting"] {
++  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
++  opacity: 0.9;
++}
++
++.statusDot[data-status="failed"],
++.statusDot[data-status="stopped"] {
++  background: var(--dsw-alias-state-error-primary, currentColor);
++  opacity: 0.9;
++}
++
++.statsRow {
++  box-sizing: border-box;
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 4px 10px;
++  margin: 0 -8px;
++  padding: 4px 8px 6px 8px;
++  border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  line-height: 20px;
++  font-variant-numeric: tabular-nums;
++}
++
++.statsRow[hidden] {
++  display: none;
++}
++
++.statsTitle {
++  color: var(--dsw-alias-label-secondary, inherit);
++  font-weight: 500;
++}
++
++.statItem {
++  flex: none;
++}
++
++.roundFooterStats {
++  display: inline-flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 2px 10px;
++}
++
++/* Resident process bodies stay bounded with a scrollbar and native top/bottom fades. */
++[data-resident-scroll="step"] {
++  max-height: min(400px, 50vh);
++  overflow-y: auto;
++  overscroll-behavior-y: auto;
++  scrollbar-gutter: stable;
++  scrollbar-width: thin;
++}
+diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/ResidentSessionSwitch.module.css
+--- a/src/client/chat/ResidentSessionSwitch.module.css	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentSessionSwitch.module.css	2026-12-16 21:26:01.007695357 +0800
+@@ -0,0 +1,107 @@
++/* Normal-flow row inside the composer dock: reserve height under the composer
++   instead of overlaying it, so theme footer statistics/controls never collide.
++   Existing dock pills keep their centered first line; this row takes a full
++   second line and aligns its switch to the right edge. */
++:global([data-composer-dock]) {
++  flex-wrap: wrap;
++  row-gap: 2px;
++  width: min(100%, var(--dsh-chat-content-width, 748px));
++}
++
++.row {
++  display: flex;
++  align-items: center;
++  justify-content: flex-end;
++  gap: 8px;
++  flex: 0 0 100%;
++  width: 100%;
++  min-width: 0;
++  padding: 0 2px;
++  box-sizing: border-box;
++  margin: 0;
++}
++
++.switch {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  flex: none;
++  margin-left: auto;
++  padding: 3px 6px;
++  border: 0;
++  border-radius: 7px;
++  background: none;
++  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
++  font: inherit;
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  line-height: 18px;
++  cursor: pointer;
++  transition: color 120ms ease, background-color 120ms ease;
++}
++
++.switch:hover:not(:disabled) {
++  background: var(--dsw-alias-bg-layer-2, transparent);
++  color: var(--dsw-alias-label-secondary, inherit);
++}
++
++.switch:focus-visible {
++  outline: 2px solid var(--dsw-alias-brand-primary, currentColor);
++  outline-offset: 1px;
++}
++
++.switch:disabled {
++  cursor: default;
++  opacity: 0.65;
++}
++
++.label {
++  white-space: nowrap;
++}
++
++.track {
++  position: relative;
++  display: inline-flex;
++  align-items: center;
++  width: 26px;
++  height: 15px;
++  flex: none;
++  border-radius: 999px;
++  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.25)));
++  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2, transparent);
++  transition: background-color 120ms ease;
++}
++
++.track[data-on="true"] {
++  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
++}
++
++.knob {
++  position: absolute;
++  top: 2px;
++  left: 2px;
++  width: 11px;
++  height: 11px;
++  border-radius: 50%;
++  background: var(--dsw-alias-bg-layer-1, #fff);
++  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
++  transition: transform 120ms ease;
++}
++
++.track[data-on="true"] .knob {
++  transform: translateX(11px);
++}
++
++.error {
++  color: var(--dsw-alias-state-error-primary, inherit);
++  font-size: 11px;
++  line-height: 16px;
++  white-space: nowrap;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .switch,
++  .track,
++  .knob {
++    transition: none !important;
++  }
++}
+diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/ResidentSessionSwitch.tsx
+--- a/src/client/chat/ResidentSessionSwitch.tsx	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentSessionSwitch.tsx	2026-12-16 12:20:34.517507985 +0800
+@@ -0,0 +1,51 @@
++/** Session-scoped on/off switch for the longer-turn presentation (composer dock, right aligned). */
++import { useSyncExternalStore, useState } from 'react'
++import css from './ResidentSessionSwitch.module.css'
++
++export interface ResidentSessionSwitchInjected {
++  readonly residentSwitch: {
++    readonly enabled: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
++    setEnabled(enabled: boolean): Promise<void>
++  }
++}
++
++export function ResidentSessionSwitch({ residentSwitch, t }: any) {
++  const enabled = useSyncExternalStore(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot) as boolean
++  const [pending, setPending] = useState(false)
++  const [error, setError] = useState<string | null>(null)
++  const toggle = async (): Promise<void> => {
++    if (pending) return
++    setPending(true)
++    setError(null)
++    try {
++      await residentSwitch.setEnabled(!enabled)
++    } catch (cause) {
++      setError(cause instanceof Error ? cause.message : String(cause))
++    } finally {
++      setPending(false)
++    }
++  }
++  const label = t('resident.switch.label')
++  return (
++    <div className={css.row} data-resident-switch-row="true">
++      <button
++        type="button"
++        role="switch"
++        className={css.switch}
++        aria-checked={enabled}
++        aria-label={label}
++        title={t('resident.switch.hint')}
++        data-resident-session-switch="true"
++        data-resident-session-enabled={enabled ? 'true' : 'false'}
++        disabled={pending}
++        onClick={() => { void toggle() }}
++      >
++        <span className={css.label} data-resident-switch-label>{label}</span>
++        <span className={css.track} data-on={enabled ? 'true' : 'false'} aria-hidden="true">
++          <span className={css.knob} />
++        </span>
++      </button>
++      {error !== null && <span className={css.error} role="status" data-resident-switch-error>{error}</span>}
++    </div>
++  )
++}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-16 03:29:49.331260097 +0800
-@@ -0,0 +1,167 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-16 12:45:44.717208069 +0800
+@@ -0,0 +1,226 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
-+import { memo } from 'react'
++import { memo, useEffect, useState } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-+import { isResidentDegradedSource, type ResidentEntryData } from '../resident/resident-turn.ts'
++import { isResidentDegradedSource, residentTurnDurationMs, residentTurnStatus, type ResidentEntryData } from '../resident/resident-turn.ts'
 +import css from './Resident.module.css'
 +
 +const SOURCE_KEYS: Record<string, string> = {
@@ -1385,44 +1802,103 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  return ''
 +}
 +
++function formatDuration(ms: number, t: any): string {
++  const total = Math.max(0, Math.floor(ms / 1000))
++  const hours = Math.floor(total / 3600)
++  const minutes = Math.floor(total / 60) % 60
++  const seconds = total % 60
++  if (hours > 0) return t('resident.duration.hours', { hours, minutes, seconds })
++  if (total >= 60) return t('resident.duration.minutes', { minutes, seconds })
++  return t('resident.duration.seconds', { seconds })
++}
++
++function useLiveNow(active: boolean): number {
++  const [now, setNow] = useState(() => Date.now())
++  useEffect(() => {
++    if (!active) return
++    setNow(Date.now())
++    const timer = setInterval(() => setNow(Date.now()), 1000)
++    return () => clearInterval(timer)
++  }, [active])
++  return now
++}
++
++const STAT_KEYS = ['rounds', 'thinking', 'output', 'tool', 'record'] as const
++
 +/** Outer whole-turn process disclosure; collapsed only after a qualified final report. */
 +export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
-+  const { node, resident, t } = props
++  const { resident, t } = props
++  const turnData = resident?.turnData
++  const live = turnData !== undefined && turnData.turnClosed !== true
++  const now = useLiveNow(live)
 +  if (resident === undefined || resident.active !== true) return null
-+  if (resident.turnData?.hasProcess === false) return null
++  if (turnData?.hasProcess === false) return null
 +  const open = resident.outerOpen
 +  const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
-+  const label = resident.outerCollapsed
-+    ? t('resident.process.collapsed')
-+    : t('resident.process.expanded')
++  const status = residentTurnStatus(turnData)
++  const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
++  const durationText = formatDuration(durationMs, t)
++  const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
++  const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 }
++  const totalAttrs = {
++    'data-resident-total-rounds': stats.rounds,
++    'data-resident-total-thinking': stats.thinking,
++    'data-resident-total-output': stats.output,
++    'data-resident-total-tool': stats.tool,
++    'data-resident-total-record': stats.record,
++  }
 +  return (
-+    <button
-+      type="button"
-+      className={css.process}
-+      data-resident-process="true"
-+      data-resident-process-turn={resident.turn}
-+      data-resident-process-open={open ? 'true' : 'false'}
-+      data-resident-qualified={resident.qualified ? 'true' : 'false'}
-+      data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
-+      data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
-+      data-resident-outer-key={resident.reportKey}
-+      data-resident-round-count={roundCount}
-+      data-resident-final-step={resident.finalStep ?? undefined}
-+      aria-expanded={resident.outerFoldable ? open : true}
-+      disabled={!resident.outerFoldable}
-+      onClick={(event) => {
-+        event.currentTarget.focus()
-+        resident.setOuterOpen(!open)
-+      }}
-+    >
-+      <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
-+      <span className={css.processLabel}>{label}</span>
-+      {roundCount > 1 && (
-+        <span className={css.count} data-resident-round-count-label>
-+          {t('resident.process.rounds', { count: roundCount })}
-+        </span>
-+      )}
-+    </button>
++    <>
++      <button
++        type="button"
++        className={css.process}
++        data-resident-process="true"
++        data-resident-process-turn={resident.turn}
++        data-resident-process-open={open ? 'true' : 'false'}
++        data-resident-qualified={resident.qualified ? 'true' : 'false'}
++        data-resident-outer-eligible={resident.outerEligible ? 'true' : 'false'}
++        data-resident-outer-foldable={resident.outerFoldable ? 'true' : 'false'}
++        data-resident-outer-key={resident.reportKey}
++        data-resident-round-count={roundCount}
++        data-resident-final-step={resident.finalStep ?? undefined}
++        data-resident-status={status}
++        data-resident-duration-ms={durationMs}
++        data-resident-duration-live={live && turnData.startTime > 0 ? 'true' : undefined}
++        data-resident-start-time={turnData.startTime > 0 ? turnData.startTime : undefined}
++        data-resident-end-time={turnData.endTime ?? undefined}
++        {...totalAttrs}
++        aria-expanded={resident.outerFoldable ? open : true}
++        disabled={!resident.outerFoldable}
++        onClick={(event) => {
++          event.currentTarget.focus()
++          resident.setOuterOpen(!open)
++        }}
++      >
++        <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
++        <span className={css.statusDot} data-status={status} aria-hidden="true" />
++        <span className={css.processLabel} data-resident-header-label>{headerText}</span>
++        {roundCount > 1 && (
++          <span className={css.count} data-resident-header-rounds>
++            {t('resident.process.rounds', { count: roundCount })}
++          </span>
++        )}
++      </button>
++      <div
++        className={css.statsRow}
++        data-resident-stats="true"
++        data-resident-stats-scope="turn"
++        data-resident-stats-turn={resident.turn}
++        hidden={!open}
++        {...totalAttrs}
++      >
++        <span className={css.statsTitle}>{t('resident.stats.title')}</span>
++        {STAT_KEYS.map(key => (
++          <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
++            {t(`resident.stats.${key}`, { count: stats[key] })}
++          </span>
++        ))}
++      </div>
++    </>
 +  )
 +})
 +
@@ -1501,7 +1977,7 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +
 +export { isResidentDegradedSource }
 diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTriggerNodeView.tsx
---- a/src/client/chat/TurnTriggerNodeView.tsx	2026-12-14 21:24:01.714363058 +0800
+--- a/src/client/chat/TurnTriggerNodeView.tsx	2026-12-16 19:44:24.884833860 +0800
 +++ b/src/client/chat/TurnTriggerNodeView.tsx	2026-12-15 23:07:37.840263868 +0800
 @@ -10,6 +10,8 @@
  import { formatMessageClock } from './message-chrome.ts'
@@ -1524,8 +2000,8 @@ diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTrigge
    if (details.compact) return (
 diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds.ts
 --- a/src/client/chat/internal-rounds.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/internal-rounds.ts	2026-12-16 02:41:50.367430324 +0800
-@@ -0,0 +1,283 @@
++++ b/src/client/chat/internal-rounds.ts	2026-12-16 12:17:08.040377886 +0800
+@@ -0,0 +1,306 @@
 +/**
 + * Internal-round projection for the two-level process presentation.
 + *
@@ -1566,7 +2042,9 @@ diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds
 +  readonly steps: readonly number[]
 +  readonly entryCount: number
 +  readonly thoughtCount: number
++  readonly outputCount: number
 +  readonly toolCallCount: number
++  readonly recordCount: number
 +  readonly phase: InternalRoundPhase
 +  readonly live: boolean
 +  readonly ended: boolean
@@ -1775,7 +2253,9 @@ diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds
 +      steps: draft.steps,
 +      entryCount: draft.entries.length,
 +      thoughtCount: draft.entries.filter(entry => entry.hasReasoning).length,
++      outputCount: draft.entries.filter(entry => entry.hasVisibleText).length,
 +      toolCallCount: draft.entries.reduce((sum, entry) => sum + entry.toolCallCount, 0),
++      recordCount: draft.entries.length,
 +      phase,
 +      live: !allSettled,
 +      ended,
@@ -1809,8 +2289,27 @@ diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds
 +  if (node.kind === 'assistant-step') return node.data.step
 +  return undefined
 +}
++
++/** Cumulative resident stats; outer totals are the exact sum of round stats. */
++export interface InternalRoundStats {
++  readonly rounds: number
++  readonly thinking: number
++  readonly output: number
++  readonly tool: number
++  readonly record: number
++}
++
++export function aggregateRoundStats(rounds: readonly InternalRoundData[]): InternalRoundStats {
++  return {
++    rounds: rounds.length,
++    thinking: rounds.reduce((sum, round) => sum + round.thoughtCount, 0),
++    output: rounds.reduce((sum, round) => sum + round.outputCount, 0),
++    tool: rounds.reduce((sum, round) => sum + round.toolCallCount, 0),
++    record: rounds.reduce((sum, round) => sum + round.recordCount, 0),
++  }
++}
 diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/register-node-renderers.ts
---- a/src/client/chat/register-node-renderers.ts	2026-12-14 21:24:01.490357508 +0800
+--- a/src/client/chat/register-node-renderers.ts	2026-12-16 19:44:24.412822035 +0800
 +++ b/src/client/chat/register-node-renderers.ts	2026-12-15 21:15:21.198695498 +0800
 @@ -15,6 +15,7 @@
  import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
@@ -1831,8 +2330,8 @@ diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/registe
      { name: 'conversation.chat.node', key: 'unknown', locale: NS }, UnknownNodeView))
  }
 diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
---- a/src/client/contract/slots.ts	2026-12-14 21:24:01.527358425 +0800
-+++ b/src/client/contract/slots.ts	2026-12-16 03:29:49.330260072 +0800
+--- a/src/client/contract/slots.ts	2026-12-16 19:44:24.527824916 +0800
++++ b/src/client/contract/slots.ts	2026-12-16 12:17:22.989749316 +0800
 @@ -32,6 +32,8 @@
    ChatNodeProcessSource, ChatNodeSource, ChatSnapshot, ChatTurnProcessPresentation,
  } from './snapshot.ts'
@@ -1851,7 +2350,7 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
    /**
     * Whether this Node's Turn shows its step runs behind group headers.
     * Process-level rows beside them match the header type size when true and the step-row size otherwise.
-@@ -288,6 +292,27 @@
+@@ -288,6 +292,35 @@
    readonly facts: Readonly<Partial<UserTextFacts>>
  }
  
@@ -1869,6 +2368,14 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
 +  readonly entries: readonly ResidentEntryData[]
 +  /** Number of internally derived trigger rounds for this turn (outer control count). */
 +  readonly roundCount?: number
++  /** Cumulative stats derived from the same rounds; outer total === sum of round stats. */
++  readonly stats?: {
++    readonly rounds: number
++    readonly thinking: number
++    readonly output: number
++    readonly tool: number
++    readonly record: number
++  }
 +  readonly finalStep: number | null
 +  readonly turnData: ResidentTurnData
 +  entryOpen?(step: number): boolean
@@ -1880,7 +2387,7 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
  export interface TurnProcessOwnerProps {
    /** Process content eligible to share one Turn-level disclosure. */
 diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
---- a/src/client/contract/snapshot.ts	2026-12-14 21:24:01.535358623 +0800
+--- a/src/client/contract/snapshot.ts	2026-12-16 19:44:24.527824916 +0800
 +++ b/src/client/contract/snapshot.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -4,6 +4,7 @@
  import type { ChatConversationViewNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
@@ -1900,7 +2407,7 @@ diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
    readonly turnStarted: boolean
    readonly turnClosed: boolean
 diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
---- a/src/client/contract/store.ts	2026-12-14 21:24:01.553359069 +0800
+--- a/src/client/contract/store.ts	2026-12-16 19:44:24.531825016 +0800
 +++ b/src/client/contract/store.ts	2026-12-16 02:41:40.081177990 +0800
 @@ -11,7 +11,34 @@
    readonly collapsed?: true
@@ -1938,7 +2445,7 @@ diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
 +  residentRounds: ResidentRoundViewEntry[]
  }
 diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-nodes/message.ts
---- a/src/client/conversation-nodes/message.ts	2026-12-14 21:24:01.426355923 +0800
+--- a/src/client/conversation-nodes/message.ts	2026-12-16 19:44:24.137815146 +0800
 +++ b/src/client/conversation-nodes/message.ts	2026-12-15 23:07:37.841263894 +0800
 @@ -8,6 +8,7 @@
  import type { ProcessEvidenceState } from './turn-process.ts'
@@ -1964,7 +2471,7 @@ diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-n
    },
  }
 diff -ruN a/src/client/conversation-nodes/register.ts b/src/client/conversation-nodes/register.ts
---- a/src/client/conversation-nodes/register.ts	2026-12-14 21:24:01.497357682 +0800
+--- a/src/client/conversation-nodes/register.ts	2026-12-16 19:44:24.413822060 +0800
 +++ b/src/client/conversation-nodes/register.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -15,6 +15,7 @@
  import { registerTurnProcess } from './turn-process.ts'
@@ -1982,7 +2489,7 @@ diff -ruN a/src/client/conversation-nodes/register.ts b/src/client/conversation-
    ctx.uiConversation.groups.register(processGroupDefinition)
  }
 diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/client/conversation-nodes/turn-process-presentation.ts
---- a/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-14 21:24:01.601360258 +0800
+--- a/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-16 19:44:24.625827371 +0800
 +++ b/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -21,7 +21,8 @@
      && left.turnClosed === right.turnClosed
@@ -2007,9 +2514,9 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      turnClosed: location.turn.status === 'closed',
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
---- a/src/client/locale.ts	2026-12-14 21:24:01.402355328 +0800
-+++ b/src/client/locale.ts	2026-12-16 03:29:49.333260147 +0800
-@@ -5,6 +5,45 @@
+--- a/src/client/locale.ts	2026-12-16 19:44:24.135815096 +0800
++++ b/src/client/locale.ts	2026-12-16 12:20:34.584509649 +0800
+@@ -5,6 +5,62 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
  export const zh = {
@@ -2032,6 +2539,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': '过程已收起',
 +  'resident.process.count': '{count} 条记录',
 +  'resident.process.rounds': '· {count} 轮',
++  'resident.switch.label': '长任务模式',
++  'resident.switch.hint': '按会话开关长任务过程展示；默认开启',
++  'resident.status.label.running': '运行中',
++  'resident.status.label.waiting': '等待中',
++  'resident.status.label.completed': '已完成',
++  'resident.status.label.failed': '失败',
++  'resident.status.label.stopped': '已停止',
++  'resident.header.status': '{status}，用时 {duration}',
++  'resident.duration.hours': '{hours} 小时 {minutes} 分 {seconds} 秒',
++  'resident.duration.minutes': '{minutes} 分 {seconds} 秒',
++  'resident.duration.seconds': '{seconds} 秒',
++  'resident.stats.title': '累计统计',
++  'resident.stats.rounds': '轮次×{count}',
++  'resident.stats.thinking': '思考×{count}',
++  'resident.stats.output': '输出×{count}',
++  'resident.stats.tool': '工具×{count}',
++  'resident.stats.record': '记录×{count}',
 +  'resident.round.title': '内部第 {index} 轮',
 +  'resident.round.source.unknown': '过程',
 +  'resident.round.thoughts': '{count} 次思考',
@@ -2043,7 +2567,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': '等待中',
 +  'resident.round.status.completed': '已完成',
 +  'resident.round.status.interrupted': '已中断',
-+  'resident.round.footer': '第 {index} 轮执行总结',
++  'resident.round.footer': '第 {index} 轮统计',
 +  'resident.round.waitingNote': '等待新事件唤醒，不中断本轮',
 +  'resident.round.doneNote': '本轮结束',
 +  'resident.round.interruptedNote': '本轮中断',
@@ -2055,7 +2579,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
-@@ -234,6 +273,45 @@
+@@ -234,6 +290,62 @@
  
  /** English dictionary, checked against the Chinese key set. */
  export const en = {
@@ -2078,6 +2602,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2089,7 +2630,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2101,7 +2642,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
-@@ -460,6 +538,44 @@
+@@ -460,6 +572,61 @@
  
  /** Japanese copy, checked against the English keys. */
  export const ja = {
@@ -2124,6 +2665,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'ロングターン',
++  'resident.switch.hint': 'セッションごとのロングターン表示；既定でオン',
++  'resident.status.label.running': '実行中',
++  'resident.status.label.waiting': '待機中',
++  'resident.status.label.completed': '完了',
++  'resident.status.label.failed': '失敗',
++  'resident.status.label.stopped': '停止',
++  'resident.header.status': '{status}、所要 {duration}',
++  'resident.duration.hours': '{hours} 時間 {minutes} 分 {seconds} 秒',
++  'resident.duration.minutes': '{minutes} 分 {seconds} 秒',
++  'resident.duration.seconds': '{seconds} 秒',
++  'resident.stats.title': '累計統計',
++  'resident.stats.rounds': 'ラウンド×{count}',
++  'resident.stats.thinking': '思考×{count}',
++  'resident.stats.output': '出力×{count}',
++  'resident.stats.tool': 'ツール×{count}',
++  'resident.stats.record': '記録×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2135,7 +2693,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2146,7 +2704,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
-@@ -686,6 +802,44 @@
+@@ -686,6 +853,61 @@
  
  /** Spanish dictionary, checked against the English keys. */
  export const es = {
@@ -2169,6 +2727,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2180,7 +2755,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2191,7 +2766,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
-@@ -912,6 +1066,44 @@
+@@ -912,6 +1134,61 @@
  
  /** French dictionary, checked against the English keys. */
  export const fr = {
@@ -2214,6 +2789,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2225,7 +2817,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2236,7 +2828,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
-@@ -1138,6 +1330,44 @@
+@@ -1138,6 +1415,61 @@
  
  /** German dictionary, checked against the English keys. */
  export const de = {
@@ -2259,6 +2851,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2270,7 +2879,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2281,7 +2890,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
-@@ -1364,6 +1594,44 @@
+@@ -1364,6 +1696,61 @@
  
  /** Russian dictionary, checked against the English keys. */
  export const ru = {
@@ -2304,6 +2913,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2315,7 +2941,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2326,7 +2952,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
-@@ -1590,6 +1858,44 @@
+@@ -1590,6 +1977,61 @@
  
  /** Portuguese dictionary, checked against the English keys. */
  export const pt = {
@@ -2349,6 +2975,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
++  'resident.switch.label': 'Longer turn',
++  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.status.label.running': 'Running',
++  'resident.status.label.waiting': 'Waiting',
++  'resident.status.label.completed': 'Completed',
++  'resident.status.label.failed': 'Failed',
++  'resident.status.label.stopped': 'Stopped',
++  'resident.header.status': '{status}, took {duration}',
++  'resident.duration.hours': '{hours}h {minutes}m {seconds}s',
++  'resident.duration.minutes': '{minutes}m {seconds}s',
++  'resident.duration.seconds': '{seconds}s',
++  'resident.stats.title': 'Cumulative stats',
++  'resident.stats.rounds': 'Rounds×{count}',
++  'resident.stats.thinking': 'Thinking×{count}',
++  'resident.stats.output': 'Output×{count}',
++  'resident.stats.tool': 'Tools×{count}',
++  'resident.stats.record': 'Records×{count}',
 +  'resident.round.title': 'Internal round {index}',
 +  'resident.round.source.unknown': 'Process',
 +  'resident.round.thoughts': '{count} thoughts',
@@ -2360,7 +3003,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.round.status.waiting': 'Waiting',
 +  'resident.round.status.completed': 'Done',
 +  'resident.round.status.interrupted': 'Interrupted',
-+  'resident.round.footer': 'Round {index} summary',
++  'resident.round.footer': 'Round {index} stats',
 +  'resident.round.waitingNote': 'Waiting for the next event; this turn stays open',
 +  'resident.round.doneNote': 'Round finished',
 +  'resident.round.interruptedNote': 'Round interrupted',
@@ -2372,7 +3015,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
    'message.stepProcess.read': 'Lendo arquivos',
 diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.ts
---- a/src/client/presentation-policy.ts	2026-12-14 21:24:01.448356468 +0800
+--- a/src/client/presentation-policy.ts	2026-12-16 19:44:24.408821935 +0800
 +++ b/src/client/presentation-policy.ts	2026-12-15 21:12:22.232211681 +0800
 @@ -1,8 +1,8 @@
  /** Chat presentation derived from Host-backed detail, collapse timing, and folded replies. */
@@ -2454,14 +3097,16 @@ diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.t
  }
 diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
 --- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/resident/resident-turn.ts	2026-12-16 02:01:41.635387064 +0800
-@@ -0,0 +1,580 @@
++++ b/src/client/resident/resident-turn.ts	2026-12-16 19:54:59.135722433 +0800
+@@ -0,0 +1,648 @@
 +/**
-+ * Turn-resident two-level process projection (DSH 0.3.0-rc.2 contract v1).
++ * Turn-resident two-level process projection (DSH 0.3.0-rc.3 contract v1).
 + * Reads only durable session events: standard interaction events plus
 + * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
 + */
 +import type { Context } from '@deepseek-ai/cordis'
++import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
++import { useSyncExternalStore } from 'react'
 +
 +export type ResidentEntryStatus = 'running' | 'settled' | 'interrupted'
 +
@@ -2501,6 +3146,12 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  readonly hasProcess: boolean
 +  readonly turnClosed: boolean
 +  readonly endKind?: string
++  /** Real turn/start event time (ms epoch); fallback earliest ledger entry. */
++  readonly startTime: number
++  /** Real turn/end event time (ms epoch) when closed; fallback latest entry. */
++  readonly endTime?: number
++  /** Session-level feature switch gating (false disables the two-level presentation). */
++  readonly sessionEnabled?: boolean
 +  readonly entries: readonly ResidentEntryData[]
 +  readonly finalStep: number | null
 +  readonly report: ResidentReportData | null
@@ -2560,6 +3211,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  readonly reports: ReportState[]
 +  endKind?: string
 +  turnClosed: boolean
++  startTime?: number
++  endTime?: number
 +}
 +
 +function eventTurn(event: { type: string; data?: unknown }): number | undefined {
@@ -2593,6 +3246,10 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  const seq: number = typeof event.seq === 'number' ? event.seq : 0
 +  const time: number = typeof event.time === 'number' ? event.time : 0
 +  const data = event.data ?? {}
++  if (type === 'turn/start') {
++    if (state.startTime === undefined) state.startTime = time
++    return state
++  }
 +  if (type === 'plugin:turn-resident/turn') {
 +    if (data.resident !== false) state.resident = true
 +    return state
@@ -2621,6 +3278,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  }
 +  if (type === 'turn/end') {
 +    state.turnClosed = true
++    if (time > 0) state.endTime = time
 +    const reason = data.reason
 +    state.endKind = typeof reason === 'object' && reason !== null && typeof reason.kind === 'string' ? reason.kind : undefined
 +    return state
@@ -2775,6 +3433,11 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +      live: !settled,
 +    })
 +  }
++  const entryTimes = entries.map(entry => entry.time).filter(time => Number.isFinite(time) && time > 0)
++  const firstEntryTime = entryTimes.length > 0 ? Math.min(...entryTimes) : 0
++  const lastEntryTime = entryTimes.length > 0 ? Math.max(...entryTimes) : 0
++  const startTime = state.startTime ?? firstEntryTime
++  const endTime = state.endTime ?? (state.turnClosed && lastEntryTime > 0 ? Math.max(lastEntryTime, startTime) : undefined)
 +  return {
 +    turn: state.turn,
 +    resident: state.resident,
@@ -2783,6 +3446,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    hasProcess: hasTurnProcess(state, entries, finalStep),
 +    turnClosed: state.turnClosed,
 +    ...(state.endKind !== undefined ? { endKind: state.endKind } : {}),
++    startTime,
++    ...(endTime === undefined ? {} : { endTime }),
 +    entries,
 +    finalStep,
 +    report: report === undefined || report.reportStep === null || report.reportSeq === null ? null : {
@@ -2795,6 +3460,50 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    },
 +    rejected: rejected === undefined ? null : { attempt: rejected.attempt, missingSteps: rejected.missingSteps },
 +  }
++}
++
++export type ResidentTurnStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
++
++/** Session-level switch (Host setting record / RPC); default ON. */
++export const residentSessionGate = createSnapshotStore<boolean>(true)
++
++export function setResidentSessionGate(enabled: boolean): void {
++  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled)
++}
++
++export function useResidentSessionGate(): boolean {
++  return useSyncExternalStore(residentSessionGate.subscribe, residentSessionGate.getSnapshot)
++}
++
++/** Whether the session-level switch permits the resident presentation. */
++export function residentSessionEnabled(data: ResidentTurnData | undefined): boolean {
++  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot()
++}
++
++/** Accurate task status derived only from real turn events and ledger entries. */
++export function residentTurnStatus(data: ResidentTurnData): ResidentTurnStatus {
++  if (data.turnClosed) {
++    if (data.endKind === 'completed') {
++      // A closed resident turn without a qualified final report is not a normal completion.
++      if (data.resident && data.report === null) return 'failed'
++      return 'completed'
++    }
++    const kind = data.endKind ?? ''
++    if (/abort|cancel|stop|interrupt|close|remove/i.test(kind)) return 'stopped'
++    return 'failed'
++  }
++  if (data.resident && data.entries.length > 0 && data.entries.every(entry => entry.status === 'settled')) return 'waiting'
++  return 'running'
++}
++
++/** Real elapsed milliseconds from turn/start to turn/end (or now while active). */
++export function residentTurnDurationMs(data: ResidentTurnData, now: number = Date.now()): number {
++  if (!Number.isFinite(data.startTime) || data.startTime <= 0) return 0
++  if (data.turnClosed) {
++    const end = data.endTime !== undefined ? data.endTime : Math.max(data.startTime, ...data.entries.map(entry => entry.time).filter(Number.isFinite), data.startTime)
++    return Math.max(0, end - data.startTime)
++  }
++  return Math.max(0, now - data.startTime)
 +}
 +
 +function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData | undefined {
@@ -2997,6 +3706,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +
 +/** Whether the two-level resident presentation applies to a turn under the chosen scope. */
 +export function residentPresentationActive(data: ResidentTurnData | undefined, mode: string): boolean {
++  if (!residentSessionEnabled(data)) return false
++
 +  if (data === undefined) return false
 +  return mode === 'resident'
 +    ? data.resident
@@ -3037,7 +3748,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +
 +export { entryForStep }
 diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/TranscriptViewRow.tsx
---- a/src/client/settings/TranscriptViewRow.tsx	2026-12-14 21:24:01.711362983 +0800
+--- a/src/client/settings/TranscriptViewRow.tsx	2026-12-16 19:44:24.882833809 +0800
 +++ b/src/client/settings/TranscriptViewRow.tsx	2026-12-15 21:15:21.198695498 +0800
 @@ -3,7 +3,7 @@
  import { useCallback } from 'react'
@@ -3110,7 +3821,7 @@ diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/Tran
    )
  }
 diff -ruN a/src/client/stores.ts b/src/client/stores.ts
---- a/src/client/stores.ts	2026-12-14 21:24:01.555359119 +0800
+--- a/src/client/stores.ts	2026-12-16 19:44:24.531825016 +0800
 +++ b/src/client/stores.ts	2026-12-16 02:41:40.157179854 +0800
 @@ -1,6 +1,8 @@
  /** Per-Session Chat view store. */
@@ -3193,7 +3904,7 @@ diff -ruN a/src/client/stores.ts b/src/client/stores.ts
          const index = draft.turnProcesses.findIndex(entry => entry.turn === turn)
          const next = (open ? { turn, answerStep } : { turn, answerStep, collapsed: true }) satisfies TurnProcessViewEntry
 diff -ruN a/src/client/transcript-view.ts b/src/client/transcript-view.ts
---- a/src/client/transcript-view.ts	2026-12-14 21:24:01.581359763 +0800
+--- a/src/client/transcript-view.ts	2026-12-16 19:44:24.567825918 +0800
 +++ b/src/client/transcript-view.ts	2026-12-15 21:35:08.171410335 +0800
 @@ -6,7 +6,8 @@
  import {
@@ -3237,7 +3948,7 @@ diff -ruN a/src/client/transcript-view.ts b/src/client/transcript-view.ts
    }
  }
 diff -ruN a/src/index.ts b/src/index.ts
---- a/src/index.ts	2026-12-14 21:24:01.384354882 +0800
+--- a/src/index.ts	2026-12-16 19:44:23.950810461 +0800
 +++ b/src/index.ts	2026-12-15 21:12:22.232211681 +0800
 @@ -2,7 +2,7 @@
  import type {} from '@deepseek-ai/dsh-settings'

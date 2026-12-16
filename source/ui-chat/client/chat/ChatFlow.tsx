@@ -10,7 +10,7 @@ import {
   collectTriggerNodes, deriveInternalRounds, flowEntryAnchorKey, flowEntryStep,
   isTriggerSourceKind, type InternalRoundData, type InternalRoundRef,
 } from './internal-rounds.ts'
-import { residentPresentationActive } from '../resident/resident-turn.ts'
+import { residentPresentationActive, useResidentSessionGate } from '../resident/resident-turn.ts'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
 import { chatRenderKey } from './render-entry.ts'
 import { RunningStatus } from './RunningStatus.tsx'
@@ -37,6 +37,7 @@ export const ChatFlow = memo(function ChatFlow({
 }: ChatFlowSlotProps) {
   const nodeStore = useChat(snapshot => snapshot.nodes)
   const residentMode = usePresentation(policy => policy.residentProcess)
+  useResidentSessionGate()
   const running = useSession(snapshot => snapshot.running)
   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)

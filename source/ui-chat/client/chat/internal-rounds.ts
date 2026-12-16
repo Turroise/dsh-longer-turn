@@ -38,7 +38,9 @@ export interface InternalRoundData {
   readonly steps: readonly number[]
   readonly entryCount: number
   readonly thoughtCount: number
+  readonly outputCount: number
   readonly toolCallCount: number
+  readonly recordCount: number
   readonly phase: InternalRoundPhase
   readonly live: boolean
   readonly ended: boolean
@@ -247,7 +249,9 @@ export function deriveInternalRounds(
       steps: draft.steps,
       entryCount: draft.entries.length,
       thoughtCount: draft.entries.filter(entry => entry.hasReasoning).length,
+      outputCount: draft.entries.filter(entry => entry.hasVisibleText).length,
       toolCallCount: draft.entries.reduce((sum, entry) => sum + entry.toolCallCount, 0),
+      recordCount: draft.entries.length,
       phase,
       live: !allSettled,
       ended,
@@ -280,4 +284,23 @@ export function flowEntryStep(nodeStore: ChatNodeStore, entry: { readonly kind: 
   if (location.kind === 'step') return location.step.step
   if (node.kind === 'assistant-step') return node.data.step
   return undefined
+}
+
+/** Cumulative resident stats; outer totals are the exact sum of round stats. */
+export interface InternalRoundStats {
+  readonly rounds: number
+  readonly thinking: number
+  readonly output: number
+  readonly tool: number
+  readonly record: number
+}
+
+export function aggregateRoundStats(rounds: readonly InternalRoundData[]): InternalRoundStats {
+  return {
+    rounds: rounds.length,
+    thinking: rounds.reduce((sum, round) => sum + round.thoughtCount, 0),
+    output: rounds.reduce((sum, round) => sum + round.outputCount, 0),
+    tool: rounds.reduce((sum, round) => sum + round.toolCallCount, 0),
+    record: rounds.reduce((sum, round) => sum + round.recordCount, 0),
+  }
 }

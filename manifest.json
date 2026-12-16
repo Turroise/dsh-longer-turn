@@ -1,49 +1,49 @@
 {
   "package": "dsh-longer-turn",
-  "packageVersion": "1.0.0",
-  "generatedAt": "2026-12-15T19:58:31Z",
+  "packageVersion": "0.0.3",
+  "generatedAt": "2026-12-16T14:49:34Z",
   "pins": {
-    "dsh": "0.3.0-rc.2",
-    "dsh-longer-turn": "1.0.0",
-    "dsh-claude-style": "0.23.2",
-    "dsh-client-ui-chat": "0.3.0-rc.2",
-    "dsh-agent-loop": "0.3.0-rc.2",
+    "dsh": "0.3.0-rc.3",
+    "dsh-longer-turn": "0.0.3",
+    "dsh-claude-style": "0.23.3",
+    "dsh-client-ui-chat": "0.3.0-rc.3",
+    "dsh-agent-loop": "0.3.0-rc.3",
     "dsh-genui": "0.18.2",
-    "agent-loop-patch": "0.3.0-rc.2-longer-turn-v1",
-    "ui-chat-patch": "0.3.0-rc.2-longer-turn-v1"
+    "agent-loop-patch": "0.3.0-rc.3-longer-turn-v1",
+    "ui-chat-patch": "0.3.0-rc.3-longer-turn-v1"
   },
   "bundle": {
     "name": "dsh-longer-turn",
-    "version": "1.0.0",
+    "version": "0.0.3",
     "dir": "plugin-package/dsh-longer-turn",
     "declares": "dsh.bundle.patch -> ./cordis.patch.yml"
   },
   "upstream": {
     "agentLoopPath": "node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js",
     "agentLoopSha256": "0fd3fdba8bc06c1b88e364495b93ee19809f6ea55eb9d00ab52268b2dc3c14d0",
-    "themeVersion": "0.23.2",
-    "uiChatUpstreamVersion": "0.3.0-rc.2"
+    "themeVersion": "0.23.3",
+    "uiChatUpstreamVersion": "0.3.0-rc.3"
   },
   "note": "install.sh stages the pinned kernel overlay, Host plugins, rebuilt ui-chat and the dsh-longer-turn bundle into a DSH profile. It refuses the real ~/.dsh unless --allow-real-profile is passed. Editing a live profile can trigger DSH hot reload; install when no long-running turn is active.",
   "files": [
     {
       "path": "payload/host/turn-resident/index.js",
-      "sha256": "55e37ca95fae991f75865cd428f0f3c6dd24cdc70ed7ad4f0079e2641f095917",
-      "bytes": 44297,
+      "sha256": "43cb92bf2e45826cd93970ee6043b066b96c42d059322d1cfe8852da013f9146",
+      "bytes": 61811,
       "source": "payload",
       "role": "payload"
     },
     {
       "path": "payload/host/turn-watcher/plugin/index.js",
-      "sha256": "19dc82f20b0da1c787c67a3c95a03546d91d9bd8d6ce14c85bd2d8eba0c0e435",
-      "bytes": 12556,
+      "sha256": "45d856d45753f1813387020e7e8c9d931f40bcc127721c997a1abf8daa988905",
+      "bytes": 12560,
       "source": "payload",
       "role": "payload"
     },
     {
       "path": "payload/host/turn-watcher/plugin/watchers.js",
-      "sha256": "3e12dbb90c2a668729d81b739c599357f877f835e411149ca47bfb20f3bc443d",
-      "bytes": 35771,
+      "sha256": "5d85d74d28d92001b6f0fe7009cb6990b6ed03beb54752f30ca184e9f5c4de5b",
+      "bytes": 35775,
       "source": "payload",
       "role": "payload"
     },
@@ -55,7 +55,7 @@
       "role": "payload"
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2.patch",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3.patch",
       "sha256": "e87773afbc8697b766fb764082a1eb7c29ead08174063ff4d7c3fa278d6c82a4",
       "bytes": 4925,
       "source": "payload",
@@ -63,22 +63,78 @@
     },
     {
       "path": "payload/kernel/apply.sh",
-      "sha256": "02b7013c9eb3217c7eb4f950a3edb2bf36df9e4f44ea27454dfc7f3bd14d2e89",
+      "sha256": "abd3280c9e6d6e86f2e6f7477d97d74703581b1a8480db5cf207f83774addbcb",
       "bytes": 2578,
       "source": "payload",
       "role": "payload"
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2/package.json",
-      "sha256": "f07481f6e16188e1059d3bba9466a47283dda02ae3962e92f6efc4d5be07af7d",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/package.json",
+      "sha256": "086581a38f9b55b8fc1535849bd66593c648840b533a549ebf303f1da02f22ca",
       "bytes": 2634,
       "source": "payload",
       "role": "payload"
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js",
       "sha256": "dd39ddacee4666c102abfbb3b812873ed3b11ec374ebd1d001935356db8948fe",
       "bytes": 62977,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/de.json",
+      "sha256": "3ef123c2ab010e535383b886392d43caf047fe06dc2872e4816279847088b917",
+      "bytes": 185,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/en.json",
+      "sha256": "623bd21dbacb0ab21a2330cfe3f65ecdb8c0c144532d3a46082dbf08875073fd",
+      "bytes": 46,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/es.json",
+      "sha256": "d101ea63c1994ae1fc8b756c78788935d3836af6453ec102a06af1f24d42c212",
+      "bytes": 216,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/fr.json",
+      "sha256": "0baed1861fb50e1c45e59d68c15aa81fdd195400dcc11aa889d0c0127753d5a7",
+      "bytes": 214,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/ja.json",
+      "sha256": "895e00ee34130abe0efeeb54e09ab9d57ebb89f0a426ee77ba27406d2cb798f8",
+      "bytes": 224,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/pt.json",
+      "sha256": "d9b522607522896a6a1f90f284c47501483d5b68d3e138475b4b02c1158b2682",
+      "bytes": 213,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/ru.json",
+      "sha256": "5eab4ae19dc5a043e660800a97f3bc79938bf94e1aa297cab3ace5abd78cd11c",
+      "bytes": 284,
+      "source": "payload",
+      "role": "payload"
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/zh.json",
+      "sha256": "4640bf1aa06b93d73759094420d93afe75777658c77fe5c5ab57f47d73937ce0",
+      "bytes": 155,
       "source": "payload",
       "role": "payload"
     },
@@ -97,30 +153,30 @@
       "role": "payload"
     },
     {
-      "path": "payload/ui/ui-chat-0.3.0-rc.2.patch",
-      "sha256": "4d485fb989f25277876fe0424367110d6921b268f82e1aa629a9e6c3ab6d059c",
-      "bytes": 149979,
+      "path": "payload/ui/ui-chat-0.3.0-rc.3.patch",
+      "sha256": "47a25d891efbbfba94577778683f9130bc0728371943132af9f65b58264fb911",
+      "bytes": 180882,
       "source": "payload",
       "role": "payload"
     },
     {
       "path": "payload/ui/ui-chat/package.json",
-      "sha256": "fa1abedb3021e266cdb9bf4095e76233dea2bd060e39832d93638ee8ffcad6ae",
+      "sha256": "144ff743996f03f1a50f7fbda495fe40d4a66549d7c550eb5aa28a852d2d521d",
       "bytes": 4356,
       "source": "payload",
       "role": "payload"
     },
     {
       "path": "payload/ui/ui-chat/lib/client.js",
-      "sha256": "ec782bbfa73dfb3ee72867b0b64181e23c3f777a104bc7b904a1db015e0442cb",
-      "bytes": 799258,
+      "sha256": "fc5989e1aaf795ee617a63774334f3081f3bad78b67c642c2d5b925e416838a2",
+      "bytes": 825295,
       "source": "source/ui-chat (built by scripts/build-ui.mjs)",
       "role": "payload"
     },
     {
       "path": "payload/ui/ui-chat/lib/index.js",
-      "sha256": "d698584fdae037bdec69c43dd54b4399b6180c9d8eec9e0e0bf422372d0c9cef",
-      "bytes": 2722,
+      "sha256": "7e62159c39b7cdd9757c8f612c32d395ea912740f2ab9c5187d1b81f35c32b24",
+      "bytes": 2776,
       "source": "source/ui-chat (built by scripts/build-ui.mjs)",
       "role": "payload"
     },
@@ -133,8 +189,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "e11eaf40edc72c4a17895bbaa0295931f82a80a26d92c4f7c3cbbebcb5b403cd",
-      "bytes": 956,
+      "sha256": "8154ab2c8fd95fa313277ab86da0b689364c35f026857667b77b8c5704e1a38d",
+      "bytes": 2055,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -154,22 +210,22 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/package.json",
-      "sha256": "66746ef6d15cf8e68098dbfaebde7bdbc1e39a048b13a9dceb8c6689ecf2370e",
+      "sha256": "a2a9fd800ebec304f25205d1a716560b37ab3b4879f568cf7d38cf3940d24197",
       "bytes": 1084,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "cd97604542fb457e19b85605d73f835a2d7f76e42b087d1e5a290b52bf6621fa",
-      "bytes": 2316,
+      "sha256": "6d8972648ca94b5d9dd48751808017f8e15eb488da7eb7806ae70b6e9ab74e5b",
+      "bytes": 4283,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "6cb4fd7a7c063a80e815a3e1ba3f841d3345bc182953e11f558fcc29139f1caa",
-      "bytes": 2038,
+      "sha256": "c147921e0682de765c011f237f13ee67166daaa47d314ec82a6d243867e820a4",
+      "bytes": 3756,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -189,22 +245,22 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-resident/index.js",
-      "sha256": "55e37ca95fae991f75865cd428f0f3c6dd24cdc70ed7ad4f0079e2641f095917",
-      "bytes": 44297,
+      "sha256": "43cb92bf2e45826cd93970ee6043b066b96c42d059322d1cfe8852da013f9146",
+      "bytes": 61811,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/plugin/index.js",
-      "sha256": "19dc82f20b0da1c787c67a3c95a03546d91d9bd8d6ce14c85bd2d8eba0c0e435",
-      "bytes": 12556,
+      "sha256": "45d856d45753f1813387020e7e8c9d931f40bcc127721c997a1abf8daa988905",
+      "bytes": 12560,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/plugin/watchers.js",
-      "sha256": "3e12dbb90c2a668729d81b739c599357f877f835e411149ca47bfb20f3bc443d",
-      "bytes": 35771,
+      "sha256": "5d85d74d28d92001b6f0fe7009cb6990b6ed03beb54752f30ca184e9f5c4de5b",
+      "bytes": 35775,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -216,37 +272,93 @@
       "role": "bundle"
     },
     {
-      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.2/package.json",
-      "sha256": "f07481f6e16188e1059d3bba9466a47283dda02ae3962e92f6efc4d5be07af7d",
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/package.json",
+      "sha256": "086581a38f9b55b8fc1535849bd66593c648840b533a549ebf303f1da02f22ca",
       "bytes": 2634,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
-      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js",
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js",
       "sha256": "dd39ddacee4666c102abfbb3b812873ed3b11ec374ebd1d001935356db8948fe",
       "bytes": 62977,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/de.json",
+      "sha256": "3ef123c2ab010e535383b886392d43caf047fe06dc2872e4816279847088b917",
+      "bytes": 185,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/en.json",
+      "sha256": "623bd21dbacb0ab21a2330cfe3f65ecdb8c0c144532d3a46082dbf08875073fd",
+      "bytes": 46,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/es.json",
+      "sha256": "d101ea63c1994ae1fc8b756c78788935d3836af6453ec102a06af1f24d42c212",
+      "bytes": 216,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/fr.json",
+      "sha256": "0baed1861fb50e1c45e59d68c15aa81fdd195400dcc11aa889d0c0127753d5a7",
+      "bytes": 214,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/ja.json",
+      "sha256": "895e00ee34130abe0efeeb54e09ab9d57ebb89f0a426ee77ba27406d2cb798f8",
+      "bytes": 224,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/pt.json",
+      "sha256": "d9b522607522896a6a1f90f284c47501483d5b68d3e138475b4b02c1158b2682",
+      "bytes": 213,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/ru.json",
+      "sha256": "5eab4ae19dc5a043e660800a97f3bc79938bf94e1aa297cab3ace5abd78cd11c",
+      "bytes": 284,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/zh.json",
+      "sha256": "4640bf1aa06b93d73759094420d93afe75777658c77fe5c5ab57f47d73937ce0",
+      "bytes": 155,
+      "source": "plugin-package/dsh-longer-turn (bundle package)",
+      "role": "bundle"
+    },
+    {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/package.json",
-      "sha256": "fa1abedb3021e266cdb9bf4095e76233dea2bd060e39832d93638ee8ffcad6ae",
+      "sha256": "144ff743996f03f1a50f7fbda495fe40d4a66549d7c550eb5aa28a852d2d521d",
       "bytes": 4356,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/lib/client.js",
-      "sha256": "ec782bbfa73dfb3ee72867b0b64181e23c3f777a104bc7b904a1db015e0442cb",
-      "bytes": 799258,
+      "sha256": "fc5989e1aaf795ee617a63774334f3081f3bad78b67c642c2d5b925e416838a2",
+      "bytes": 825295,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/lib/index.js",
-      "sha256": "d698584fdae037bdec69c43dd54b4399b6180c9d8eec9e0e0bf422372d0c9cef",
-      "bytes": 2722,
+      "sha256": "7e62159c39b7cdd9757c8f612c32d395ea912740f2ab9c5187d1b81f35c32b24",
+      "bytes": 2776,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -307,28 +419,38 @@
       "bytes": 61
     },
     {
+      "path": "CHANGELOG.md",
+      "sha256": "0f9f4241910ceb72d53c47102c299298a58fc7f595b5a4e5bce6a524632e9ea4",
+      "bytes": 10165
+    },
+    {
+      "path": "CHANGELOG.zh-CN.md",
+      "sha256": "50969edb7a5736f082c261f2f9219e254fec1a0746f3dd9ec7411011778cd6ad",
+      "bytes": 8810
+    },
+    {
       "path": "LICENSE",
       "sha256": "272d9257d1793db85e49194a3bf22ae0eedb7ac7213979be65f8e5a547641eda",
       "bytes": 1065
     },
     {
       "path": "README.md",
-      "sha256": "fe516b9fde75bd52fed3583c977a5cd48a8d4a37593b94dbbe9d3b67ed86f284",
-      "bytes": 17764
+      "sha256": "95d91f80257409cfea2853c885851ba8e7611d6a6a34d63666d9dd33b754b629",
+      "bytes": 26990
     },
     {
       "path": "README.zh-CN.md",
-      "sha256": "454c9d6336ac37631a0d7c51f457ee7cea98b615d9660c1f9d4aaf73eb9b256d",
-      "bytes": 16350
+      "sha256": "a48373e24a4bd1fbf73b07c4cce1dcadef6c59c6996a316255cc129a3e2b760e",
+      "bytes": 24887
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "sha256": "99dbf6a8ff1306a74830e8086fa769e5acaafb091f83a8ba2ec6ca16dd6ee480",
-      "bytes": 1029
+      "sha256": "2f411425ef88687d4ceb9b63a03f0af4550d09fc090c76e51e991de061c09ea2",
+      "bytes": 1865
     },
     {
       "path": "package.json",
-      "sha256": "c932908d74d464e8c9e4dad1a1e0bbfbc5a329b03018e8e8947376726a3500bf",
+      "sha256": "cf573fac45923eaecb971fd2b29a473db0f899cd44b7c1b162dd0780c6e0c6f8",
       "bytes": 508
     },
     {
@@ -337,24 +459,29 @@
       "bytes": 1065
     },
     {
+      "path": "LICENSES/dsh-claude-style-MIT.txt",
+      "sha256": "ee0bb0d298de561c649379b7649ce29931b2c80c033460b0222798ad8012cce0",
+      "bytes": 1608
+    },
+    {
       "path": "LICENSES/dsh-sentinel-BSD-3-Clause.txt",
       "sha256": "ba47b75495bca290478d9ad1ed1d3a8deb87ef72fb366a5357529ef8fe1e0617",
       "bytes": 1533
     },
     {
       "path": "payload/host/turn-resident/index.js",
-      "sha256": "55e37ca95fae991f75865cd428f0f3c6dd24cdc70ed7ad4f0079e2641f095917",
-      "bytes": 44297
+      "sha256": "43cb92bf2e45826cd93970ee6043b066b96c42d059322d1cfe8852da013f9146",
+      "bytes": 61811
     },
     {
       "path": "payload/host/turn-watcher/plugin/index.js",
-      "sha256": "19dc82f20b0da1c787c67a3c95a03546d91d9bd8d6ce14c85bd2d8eba0c0e435",
-      "bytes": 12556
+      "sha256": "45d856d45753f1813387020e7e8c9d931f40bcc127721c997a1abf8daa988905",
+      "bytes": 12560
     },
     {
       "path": "payload/host/turn-watcher/plugin/watchers.js",
-      "sha256": "3e12dbb90c2a668729d81b739c599357f877f835e411149ca47bfb20f3bc443d",
-      "bytes": 35771
+      "sha256": "5d85d74d28d92001b6f0fe7009cb6990b6ed03beb54752f30ca184e9f5c4de5b",
+      "bytes": 35775
     },
     {
       "path": "payload/host/turn-watcher/sentinel/compat.js",
@@ -362,24 +489,64 @@
       "bytes": 32593
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2.patch",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3.patch",
       "sha256": "e87773afbc8697b766fb764082a1eb7c29ead08174063ff4d7c3fa278d6c82a4",
       "bytes": 4925
     },
     {
       "path": "payload/kernel/apply.sh",
-      "sha256": "02b7013c9eb3217c7eb4f950a3edb2bf36df9e4f44ea27454dfc7f3bd14d2e89",
+      "sha256": "abd3280c9e6d6e86f2e6f7477d97d74703581b1a8480db5cf207f83774addbcb",
       "bytes": 2578
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2/package.json",
-      "sha256": "f07481f6e16188e1059d3bba9466a47283dda02ae3962e92f6efc4d5be07af7d",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/package.json",
+      "sha256": "086581a38f9b55b8fc1535849bd66593c648840b533a549ebf303f1da02f22ca",
       "bytes": 2634
     },
     {
-      "path": "payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js",
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js",
       "sha256": "dd39ddacee4666c102abfbb3b812873ed3b11ec374ebd1d001935356db8948fe",
       "bytes": 62977
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/de.json",
+      "sha256": "3ef123c2ab010e535383b886392d43caf047fe06dc2872e4816279847088b917",
+      "bytes": 185
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/en.json",
+      "sha256": "623bd21dbacb0ab21a2330cfe3f65ecdb8c0c144532d3a46082dbf08875073fd",
+      "bytes": 46
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/es.json",
+      "sha256": "d101ea63c1994ae1fc8b756c78788935d3836af6453ec102a06af1f24d42c212",
+      "bytes": 216
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/fr.json",
+      "sha256": "0baed1861fb50e1c45e59d68c15aa81fdd195400dcc11aa889d0c0127753d5a7",
+      "bytes": 214
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/ja.json",
+      "sha256": "895e00ee34130abe0efeeb54e09ab9d57ebb89f0a426ee77ba27406d2cb798f8",
+      "bytes": 224
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/pt.json",
+      "sha256": "d9b522607522896a6a1f90f284c47501483d5b68d3e138475b4b02c1158b2682",
+      "bytes": 213
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/ru.json",
+      "sha256": "5eab4ae19dc5a043e660800a97f3bc79938bf94e1aa297cab3ace5abd78cd11c",
+      "bytes": 284
+    },
+    {
+      "path": "payload/kernel/agent-loop-0.3.0-rc.3/locale/zh.json",
+      "sha256": "4640bf1aa06b93d73759094420d93afe75777658c77fe5c5ab57f47d73937ce0",
+      "bytes": 155
     },
     {
       "path": "payload/optional/sentinel-0.17.0-turn-resident.patch",
@@ -392,24 +559,24 @@
       "bytes": 8988
     },
     {
-      "path": "payload/ui/ui-chat-0.3.0-rc.2.patch",
-      "sha256": "4d485fb989f25277876fe0424367110d6921b268f82e1aa629a9e6c3ab6d059c",
-      "bytes": 149979
+      "path": "payload/ui/ui-chat-0.3.0-rc.3.patch",
+      "sha256": "47a25d891efbbfba94577778683f9130bc0728371943132af9f65b58264fb911",
+      "bytes": 180882
     },
     {
       "path": "payload/ui/ui-chat/package.json",
-      "sha256": "fa1abedb3021e266cdb9bf4095e76233dea2bd060e39832d93638ee8ffcad6ae",
+      "sha256": "144ff743996f03f1a50f7fbda495fe40d4a66549d7c550eb5aa28a852d2d521d",
       "bytes": 4356
     },
     {
       "path": "payload/ui/ui-chat/lib/client.js",
-      "sha256": "ec782bbfa73dfb3ee72867b0b64181e23c3f777a104bc7b904a1db015e0442cb",
-      "bytes": 799258
+      "sha256": "fc5989e1aaf795ee617a63774334f3081f3bad78b67c642c2d5b925e416838a2",
+      "bytes": 825295
     },
     {
       "path": "payload/ui/ui-chat/lib/index.js",
-      "sha256": "d698584fdae037bdec69c43dd54b4399b6180c9d8eec9e0e0bf422372d0c9cef",
-      "bytes": 2722
+      "sha256": "7e62159c39b7cdd9757c8f612c32d395ea912740f2ab9c5187d1b81f35c32b24",
+      "bytes": 2776
     },
     {
       "path": "payload/ui/ui-chat/lib/assets/running-whale@2x-06738fa29b2f.png",
@@ -418,8 +585,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "e11eaf40edc72c4a17895bbaa0295931f82a80a26d92c4f7c3cbbebcb5b403cd",
-      "bytes": 956
+      "sha256": "8154ab2c8fd95fa313277ab86da0b689364c35f026857667b77b8c5704e1a38d",
+      "bytes": 2055
     },
     {
       "path": "plugin-package/dsh-longer-turn/cordis.patch.yml",
@@ -433,18 +600,18 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/package.json",
-      "sha256": "66746ef6d15cf8e68098dbfaebde7bdbc1e39a048b13a9dceb8c6689ecf2370e",
+      "sha256": "a2a9fd800ebec304f25205d1a716560b37ab3b4879f568cf7d38cf3940d24197",
       "bytes": 1084
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "cd97604542fb457e19b85605d73f835a2d7f76e42b087d1e5a290b52bf6621fa",
-      "bytes": 2316
+      "sha256": "6d8972648ca94b5d9dd48751808017f8e15eb488da7eb7806ae70b6e9ab74e5b",
+      "bytes": 4283
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "6cb4fd7a7c063a80e815a3e1ba3f841d3345bc182953e11f558fcc29139f1caa",
-      "bytes": 2038
+      "sha256": "c147921e0682de765c011f237f13ee67166daaa47d314ec82a6d243867e820a4",
+      "bytes": 3756
     },
     {
       "path": "plugin-package/dsh-longer-turn/locale/en.json",
@@ -458,18 +625,18 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-resident/index.js",
-      "sha256": "55e37ca95fae991f75865cd428f0f3c6dd24cdc70ed7ad4f0079e2641f095917",
-      "bytes": 44297
+      "sha256": "43cb92bf2e45826cd93970ee6043b066b96c42d059322d1cfe8852da013f9146",
+      "bytes": 61811
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/plugin/index.js",
-      "sha256": "19dc82f20b0da1c787c67a3c95a03546d91d9bd8d6ce14c85bd2d8eba0c0e435",
-      "bytes": 12556
+      "sha256": "45d856d45753f1813387020e7e8c9d931f40bcc127721c997a1abf8daa988905",
+      "bytes": 12560
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/plugin/watchers.js",
-      "sha256": "3e12dbb90c2a668729d81b739c599357f877f835e411149ca47bfb20f3bc443d",
-      "bytes": 35771
+      "sha256": "5d85d74d28d92001b6f0fe7009cb6990b6ed03beb54752f30ca184e9f5c4de5b",
+      "bytes": 35775
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/sentinel/compat.js",
@@ -477,29 +644,69 @@
       "bytes": 32593
     },
     {
-      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.2/package.json",
-      "sha256": "f07481f6e16188e1059d3bba9466a47283dda02ae3962e92f6efc4d5be07af7d",
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/package.json",
+      "sha256": "086581a38f9b55b8fc1535849bd66593c648840b533a549ebf303f1da02f22ca",
       "bytes": 2634
     },
     {
-      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.2/lib/index.js",
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js",
       "sha256": "dd39ddacee4666c102abfbb3b812873ed3b11ec374ebd1d001935356db8948fe",
       "bytes": 62977
     },
     {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/de.json",
+      "sha256": "3ef123c2ab010e535383b886392d43caf047fe06dc2872e4816279847088b917",
+      "bytes": 185
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/en.json",
+      "sha256": "623bd21dbacb0ab21a2330cfe3f65ecdb8c0c144532d3a46082dbf08875073fd",
+      "bytes": 46
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/es.json",
+      "sha256": "d101ea63c1994ae1fc8b756c78788935d3836af6453ec102a06af1f24d42c212",
+      "bytes": 216
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/fr.json",
+      "sha256": "0baed1861fb50e1c45e59d68c15aa81fdd195400dcc11aa889d0c0127753d5a7",
+      "bytes": 214
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/ja.json",
+      "sha256": "895e00ee34130abe0efeeb54e09ab9d57ebb89f0a426ee77ba27406d2cb798f8",
+      "bytes": 224
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/pt.json",
+      "sha256": "d9b522607522896a6a1f90f284c47501483d5b68d3e138475b4b02c1158b2682",
+      "bytes": 213
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/ru.json",
+      "sha256": "5eab4ae19dc5a043e660800a97f3bc79938bf94e1aa297cab3ace5abd78cd11c",
+      "bytes": 284
+    },
+    {
+      "path": "plugin-package/dsh-longer-turn/payload/kernel/agent-loop-0.3.0-rc.3/locale/zh.json",
+      "sha256": "4640bf1aa06b93d73759094420d93afe75777658c77fe5c5ab57f47d73937ce0",
+      "bytes": 155
+    },
+    {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/package.json",
-      "sha256": "fa1abedb3021e266cdb9bf4095e76233dea2bd060e39832d93638ee8ffcad6ae",
+      "sha256": "144ff743996f03f1a50f7fbda495fe40d4a66549d7c550eb5aa28a852d2d521d",
       "bytes": 4356
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/lib/client.js",
-      "sha256": "ec782bbfa73dfb3ee72867b0b64181e23c3f777a104bc7b904a1db015e0442cb",
-      "bytes": 799258
+      "sha256": "fc5989e1aaf795ee617a63774334f3081f3bad78b67c642c2d5b925e416838a2",
+      "bytes": 825295
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/lib/index.js",
-      "sha256": "d698584fdae037bdec69c43dd54b4399b6180c9d8eec9e0e0bf422372d0c9cef",
-      "bytes": 2722
+      "sha256": "7e62159c39b7cdd9757c8f612c32d395ea912740f2ab9c5187d1b81f35c32b24",
+      "bytes": 2776
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/ui/ui-chat/lib/assets/running-whale@2x-06738fa29b2f.png",
@@ -538,22 +745,22 @@
     },
     {
       "path": "scripts/build-ui.mjs",
-      "sha256": "19264649f239c847f53b4bb19bcfd822e4873aff03650790016c7aa168c64e55",
+      "sha256": "4874ee0187c81d08cdd4eda47a3d87297ac1eb93b7108ec6fdc9d0f1ecc90064",
       "bytes": 7988
     },
     {
       "path": "scripts/install.sh",
-      "sha256": "e9bbb432bb7a75b9748bf3c662f4e6df16925faa04f9ca94e4435c36f6d014fe",
-      "bytes": 23183
+      "sha256": "05894f4910c9d0d38f2a3c32a80a5672bd9e411e885eb52616c45cea8d849da6",
+      "bytes": 23356
     },
     {
       "path": "scripts/make-manifest.py",
-      "sha256": "84e25126d99b903a026195cfbb80a11a502374e81c0fc9385b16928dbd58a266",
+      "sha256": "082556cf8d91b5e54eb300d2d367260e06ced319307c1b0f233865dc1a33000d",
       "bytes": 3880
     },
     {
       "path": "scripts/make-shadow.mjs",
-      "sha256": "9d39fabdaee5831385990f2f44c387a00ef7bcd15edf3cf82d41ff17a606bb85",
+      "sha256": "99d41ac62516da951c4677b3fba6c5492af4fdc5c3b192874ce29b55a80ba1c7",
       "bytes": 3546
     },
     {
@@ -568,7 +775,7 @@
     },
     {
       "path": "scripts/sync-plugin-package.py",
-      "sha256": "aed875ea6359ea8118c58a2111d0418adf41521f95cb3615aa5ba27901a4e164",
+      "sha256": "e4ec76c4d61a55e03277b8f3e4f8e6bf6c9e3f83699ccfb3e9418ea51eeed0c0",
       "bytes": 4685
     },
     {
@@ -588,8 +795,8 @@
     },
     {
       "path": "source/ui-chat/client/apply.ts",
-      "sha256": "6378513717557a07474f645a517ed34523b6f4f33d3b362ed2027821fddeb1b4",
-      "bytes": 20470
+      "sha256": "a91db32c216e51e4b92cc6e7edb511d99798b8ade13fa20be0a7347d9896760a",
+      "bytes": 24503
     },
     {
       "path": "source/ui-chat/client/file-path.ts",
@@ -603,8 +810,8 @@
     },
     {
       "path": "source/ui-chat/client/locale.ts",
-      "sha256": "d8514765deea6bac39cee56a5b712f0301ba9c0df7c8f4c959e89ff541f517b9",
-      "bytes": 127696
+      "sha256": "682aad153cd99f3d13691584b053ee331fa5ec38f6323c4bcb6835793cc13773",
+      "bytes": 134657
     },
     {
       "path": "source/ui-chat/client/markdown-labels.ts",
@@ -668,8 +875,8 @@
     },
     {
       "path": "source/ui-chat/client/chat/ChatFlow.tsx",
-      "sha256": "531478f6423cb2b7fe6745fc8ee8180a44b6f1393dd006eca238972397ae9529",
-      "bytes": 10805
+      "sha256": "86ec6bd5b40c6d15380b47f335c35e6f9578e5b958d500d5a2d62275cbc852ce",
+      "bytes": 10856
     },
     {
       "path": "source/ui-chat/client/chat/ChatGroupSeat.module.css",
@@ -678,13 +885,13 @@
     },
     {
       "path": "source/ui-chat/client/chat/ChatGroupSeat.tsx",
-      "sha256": "e3ab368365e378b1c69f19d9c6e15c8c967abdd0d790f493dfeb1b70b37a15c3",
-      "bytes": 15563
+      "sha256": "a4ca34ca76637231763d0e1e09e744da83ec304cbd944dee0f1921a70e47fe90",
+      "bytes": 15919
     },
     {
       "path": "source/ui-chat/client/chat/ChatNodeSeat.tsx",
-      "sha256": "e0dd9b13cff6dbc2294885d3dc1c44e1343ac250df89539bb649e89bf971f89f",
-      "bytes": 20071
+      "sha256": "0bf9537ee27620adb2e4b464623a527021caa4757a127791840ac2862bfbaf5c",
+      "bytes": 20696
     },
     {
       "path": "source/ui-chat/client/chat/ChatView.module.css",
@@ -748,8 +955,8 @@
     },
     {
       "path": "source/ui-chat/client/chat/InternalRoundViews.tsx",
-      "sha256": "f5ac6b80d9d4b252fff8039954934726e6799d46450781cd43c55396869deeeb",
-      "bytes": 7363
+      "sha256": "83a2ae98e273dce431051b25bc2b8567916c619824682c6d96be7ada033a0650",
+      "bytes": 8077
     },
     {
       "path": "source/ui-chat/client/chat/MessageIconActions.module.css",
@@ -793,13 +1000,23 @@
     },
     {
       "path": "source/ui-chat/client/chat/Resident.module.css",
-      "sha256": "b443236020503b6f2a6463a82c5bf53d309e68ab49b37ef957f132237b9feb01",
-      "bytes": 10255
+      "sha256": "1dc8bc1105dc8a482b77559bda13c79e3ffcec58dbd7cd58d62b56a80d96ed24",
+      "bytes": 11644
+    },
+    {
+      "path": "source/ui-chat/client/chat/ResidentSessionSwitch.module.css",
+      "sha256": "0cf4d7d25abaab203690ccd07d1fdc1cb428596172eebececde41abc9219a8bc",
+      "bytes": 2447
+    },
+    {
+      "path": "source/ui-chat/client/chat/ResidentSessionSwitch.tsx",
+      "sha256": "bc65c172f39f1f3c5e41be3e8fe472123af0d059aeb173a7db4e5a4a33da370a",
+      "bytes": 1905
     },
     {
       "path": "source/ui-chat/client/chat/ResidentViews.tsx",
-      "sha256": "e2d6ba4534997476b89751313298260e48d20e2672cc0a254dc4560768849707",
-      "bytes": 6967
+      "sha256": "a07936f47c7c20dd6a949c964926b621c670604d3d1582ddfc91086e1d27144c",
+      "bytes": 9609
     },
     {
       "path": "source/ui-chat/client/chat/RunningStatus.tsx",
@@ -898,8 +1115,8 @@
     },
     {
       "path": "source/ui-chat/client/chat/internal-rounds.ts",
-      "sha256": "7cf7e2263a1e71f7042466d8d1e01a9b90b1d26238d1f7067a85784a40f0ed5e",
-      "bytes": 11390
+      "sha256": "9eacdcd39d888013b092acbee2941d0aeb1585c49e1d1a1989d1fd4936ec9c18",
+      "bytes": 12252
     },
     {
       "path": "source/ui-chat/client/chat/message-chrome.ts",
@@ -1038,8 +1255,8 @@
     },
     {
       "path": "source/ui-chat/client/contract/slots.ts",
-      "sha256": "058d4fd3899672bd5a87d71bf952114fd2e91a96f5f6b54e529b00f17fbec942",
-      "bytes": 24917
+      "sha256": "5a32cbe23840e68dfa7803df7652623670658dfdc41aaec375e350f0ad1b9833",
+      "bytes": 25174
     },
     {
       "path": "source/ui-chat/client/contract/snapshot.ts",
@@ -1218,8 +1435,8 @@
     },
     {
       "path": "source/ui-chat/client/resident/resident-turn.ts",
-      "sha256": "39ec31bd7bf943f4c02c33830548dfb9e6e9419c3551dd4d6cf91555a30230de",
-      "bytes": 23528
+      "sha256": "adcbecdf6328cf16fcfffe9d5cab4451702b122da4bf34a5117504080bf1cd87",
+      "bytes": 26754
     },
     {
       "path": "source/ui-chat/client/settings/LinkOpeningRow.tsx",
