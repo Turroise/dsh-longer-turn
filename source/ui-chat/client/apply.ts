@@ -55,7 +55,7 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
-import { setResidentSessionGate } from './resident/resident-turn.ts'
+import { setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -128,33 +128,146 @@ export function apply(ctx: Context): void {
   // Session-level longer-turn switch: Host setting record + RPC, default ON.
   interface ResidentSwitchEntry {
     readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
-    stop?: () => void
+    binding?: SessionBinding | undefined
+    stop?: (() => void) | undefined
     refresh: () => Promise<void>
+    /** Authoritative enabled mutation generation (setEnabled / setting event). */
+    enabledEpoch: number
+    /** True once enabled has been initialized from RPC or an authoritative mutation. */
+    enabledInitialized: boolean
+    /** Monotonic request sequence for status polls (latest response wins). */
+    statusSeq: number
   }
   const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
-  let activeResidentSession: SessionId | undefined
+  const residentNodeStoreFor = (sessionId: SessionId): object | undefined => {
+    try {
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding === undefined) return undefined
+      return ctx.uiConversation.binding(binding).target('chat').getSnapshot()?.nodes
+    } catch { return undefined }
+  }
   const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
     const id = String(sessionId)
     const existing = residentSwitchStores.get(id)
-    if (existing !== undefined && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
-    if (activeResidentSession === sessionId) setResidentSessionGate(enabled)
+    if (existing !== undefined) {
+      existing.enabledEpoch += 1
+      existing.enabledInitialized = true
+      if (existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
+    }
+    setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
+  }
+  const parseLiveStatus = (value: any): ResidentLiveStatus => {
+    const wait = value?.wait !== null && typeof value?.wait === 'object' ? value.wait : {}
+    const list = (...candidates: unknown[]): string[] => {
+      for (const candidate of candidates) {
+        if (Array.isArray(candidate)) return candidate.filter((item: unknown): item is string => typeof item === 'string')
+      }
+      return []
+    }
+    const firstString = (...candidates: unknown[]): string | null => {
+      for (const candidate of candidates) {
+        if (typeof candidate === 'string' && candidate !== '') return candidate
+      }
+      return null
+    }
+    const rawDeadline = [
+      value?.waitDeadline, value?.deadline, value?.deadlineAt, value?.expiresAt, value?.timeoutAt,
+      wait.deadline, wait.deadlineAt, wait.expiresAt, wait.timeoutAt,
+    ].find((candidate: unknown) => (typeof candidate === 'number' && Number.isFinite(candidate)) || (typeof candidate === 'string' && candidate !== ''))
+    let waitDeadline: number | null = null
+    if (typeof rawDeadline === 'number') waitDeadline = rawDeadline < 1e12 ? rawDeadline * 1000 : rawDeadline
+    else if (typeof rawDeadline === 'string') {
+      const parsed = Date.parse(rawDeadline)
+      if (Number.isFinite(parsed)) waitDeadline = parsed
+    }
+    const pendingHolds = list(value?.pendingHolds, wait.pendingHolds)
+    const boundExplicit = value?.boundSources !== undefined || value?.boundHolds !== undefined || value?.holds !== undefined
+      || wait.sources !== undefined || wait.boundSources !== undefined || wait.holds !== undefined
+    const boundSources = boundExplicit
+      ? list(value?.boundSources, value?.boundHolds, value?.holds, wait.sources, wait.boundSources, wait.holds)
+      : list(value?.pendingHolds, wait.pendingHolds)
+    const mode = typeof value?.mode === 'string' ? value.mode : 'off'
+    const turnAuto = value?.turnAuto === true || mode === 'auto' || value?.phase === 'waiting' || value?.waitMode !== undefined
+    const waitReason = firstString(value?.waitReason, value?.reason, value?.wait?.reason, value?.wait?.kind)
+    const awaitUser = value?.awaitUser === true || wait.awaitUser === true || value?.awaitingUser === true || value?.waitMode === 'await-user'
+    const explicitWaiting = value?.waiting === true || wait.waiting === true || value?.parked === true || value?.phase === 'waiting'
+    const waiting = value?.waiting !== undefined || wait.waiting !== undefined
+      ? value?.waiting === true || wait.waiting === true
+      : (explicitWaiting || (mode === 'auto' && pendingHolds.length > 0))
+    const waitMode = firstString(value?.waitMode, wait.waitMode)
+    const wake = value?.recentWake !== null && typeof value?.recentWake === 'object' ? value.recentWake : null
+    const recentWake = wake === null
+      ? firstString(value?.recentWake, wait.recentWake)
+      : firstString(wake.label, wake.kind)
+    const emptyWakeCount = Number.isFinite(value?.emptyWakeCount) ? Math.max(0, Number(value.emptyWakeCount)) : 0
+    const finishDetach = value?.finishDetach === true || wait.finishDetach === true
+    return {
+      mode,
+      pendingHolds,
+      turnAuto,
+      waiting,
+      waitReason,
+      boundSources,
+      awaitUser,
+      waitDeadline,
+      waitMode,
+      recentWake,
+      emptyWakeCount,
+      finishDetach,
+    }
   }
   const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
+    const id = String(sessionId)
+    const entry = residentSwitchStores.get(id)
+    const requestSeq = entry === undefined ? 0 : ++entry.statusSeq
+    const epochBefore = entry?.enabledEpoch ?? 0
+    const hadInitialized = entry?.enabledInitialized === true
     try {
       const result = await ctx.connection.rpc.call('/api', 'turnResident/state', { args: { sessionId } })
       if (!result.ok) return
-      const value = result.value as any
-      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : undefined
-      if (typeof enabled === 'boolean') applyResidentSwitchValue(sessionId, enabled)
+      const raw = result.value as any
+      const value = raw?.value !== undefined && typeof raw.value === 'object' && raw.value !== null ? raw.value : raw
+      const current = residentSwitchStores.get(id)
+      // Only the latest in-flight status request may touch live hints. Enabled
+      // is restored from RPC ONLY for the initial load; once initialized, all
+      // later changes are authoritative (setEnabled result + setting events),
+      // so a delayed/stale poll response can never override a user toggle.
+      const latest = current !== undefined && current.statusSeq === requestSeq
+      const enabledFresh = current !== undefined && current === entry
+        && !hadInitialized && current.enabledEpoch === epochBefore && latest
+      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : undefined
+      if (typeof enabled === 'boolean' && enabledFresh) {
+        if (!current.enabledInitialized) current.enabledInitialized = true
+        if (current.enabled.getSnapshot() !== enabled) current.enabled.set(enabled)
+        setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
+      }
+      // Auto-mode live hints for the outer header (display only; events remain authoritative).
+      if (latest && value !== null && typeof value === 'object') {
+        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
+      }
     } catch { /* keep the default/current value */ }
   }
-  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
-    const id = String(sessionId)
-    let entry = residentSwitchStores.get(id)
-    if (entry !== undefined) return entry
-    const enabled = createSnapshotStore<boolean>(true)
+  /** (Re)bind event + chat-store subscriptions when the session binding changes. */
+  const bindResidentSwitchSubscriptions = (sessionId: SessionId, entry: ResidentSwitchEntry): void => {
     const binding = ctx.sessions.binding(sessionId)
-    const stop = binding?.eventSource.subscribe(() => {
+    if (entry.binding === binding) return
+    entry.stop?.()
+    entry.stop = undefined
+    entry.binding = binding
+    if (binding === undefined) return
+    const stops: Array<() => void> = []
+    let stopped = false
+    const stopAll = (): void => {
+      if (stopped) return
+      stopped = true
+      for (const stop of stops.splice(0)) {
+        try { stop() } catch { /* disposed binding */ }
+      }
+      if (entry.binding === binding) entry.binding = undefined
+      if (entry.stop === stopAll) entry.stop = undefined
+    }
+    entry.stop = stopAll
+    stops.push(binding.eventSource.subscribe(() => {
       const { change } = binding.eventSource.getSnapshot()
       if (change.kind !== 'append') return
       for (const { event } of change.entries) {
@@ -162,15 +275,42 @@ export function apply(ctx: Context): void {
         const value = (event.data as { enabled?: unknown } | undefined)?.enabled
         if (typeof value === 'boolean') applyResidentSwitchValue(sessionId, value)
       }
-    })
-    entry = { enabled, ...(stop === undefined ? {} : { stop }), refresh: () => readResidentSwitch(sessionId) }
-    residentSwitchStores.set(id, entry)
+    }))
+    // A session's chat node store may load or be rebuilt after switching back;
+    // keep its resident gate synchronized with this session's switch value.
+    try {
+      const chat = chatSource(binding)
+      stops.push(chat.subscribe(() => {
+        setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
+      }))
+      setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
+    } catch { /* binding not loaded yet */ }
+    // Host status hints (auto mode / pending holds) are RPC-pushed only to
+    // active sessions; poll gently while this session entry is alive.
+    const statusTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      void readResidentSwitch(sessionId)
+    }, 2500)
+    stops.push(() => clearInterval(statusTimer))
+    // Drop subscriptions when the session binding is disposed; a later reopen
+    // rebinds because the binding identity changes.
+    try {
+      binding.ctx.effect(() => stopAll, 'ui-chat: resident switch binding subscriptions')
+    } catch { /* scope already disposed */ }
+  }
+  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
+    const id = String(sessionId)
+    let entry = residentSwitchStores.get(id)
+    if (entry === undefined) {
+      entry = { enabled: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
+      residentSwitchStores.set(id, entry)
+    }
+    bindResidentSwitchSubscriptions(sessionId, entry)
     return entry
   }
   const activateResidentSwitch = (sessionId: SessionId): void => {
-    activeResidentSession = sessionId
     const entry = ensureResidentSwitch(sessionId)
-    setResidentSessionGate(entry.enabled.getSnapshot())
+    setResidentNodeGate(residentNodeStoreFor(sessionId), entry.enabled.getSnapshot())
     void entry.refresh()
   }
   const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
@@ -465,19 +605,21 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({
       name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
     }, UsagePill)
-    yield ctx.slots.register({
-      name: 'conversation.composer.dock', id: 'resident-switch', order: 20, locale: NS,
-      inject: (sessionId: SessionId) => {
-        const entry = ensureResidentSwitch(sessionId)
-        return {
-          residentSwitch: {
-            enabled: entry.enabled,
-            setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
-          },
-        }
-      },
-    }, ResidentSessionSwitch)
   })
+  // The switch is an inline item on the composer's bottom stats/control row,
+  // to the left of the model/effort/context controls (conversation.input.right).
+  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
+    name: 'conversation.input.right', id: 'resident-switch', order: 0, locale: NS,
+    inject: (sessionId: SessionId) => {
+      const entry = ensureResidentSwitch(sessionId)
+      return {
+        residentSwitch: {
+          enabled: entry.enabled,
+          setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
+        },
+      }
+    },
+  }, ResidentSessionSwitch))
 
   ctx.slots.inject('conversation.approval.detail', () =>
     ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))

@@ -10,7 +10,7 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 import {
-  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
+  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentLiveStatus, useResidentNodeGate,
 } from '../resident/resident-turn.ts'
 import { aggregateRoundStats, collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
@@ -34,6 +34,8 @@ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
   readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
   /** Internal round owning this row, when the turn uses round presentation. */
   readonly internalRound?: InternalRoundRef | undefined
+  /** Member of a native process group whose root manages resident visibility. */
+  readonly insideGroup?: boolean | undefined
 }
 
 type RoutedChatNodeOwner = {
@@ -61,10 +63,12 @@ function turnOf(node: ChatNode | undefined): number | undefined {
  */
 export const ChatNodeSeat = memo(function ChatNodeSeat({
   nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation, internalRound,
+  insideGroup,
   cwd, openFile, inspectCall, inspectRequest, forkAt,
   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
 }: ChatNodeSeatProps) {
-  useResidentSessionGate()
+  const sessionEnabled = useResidentNodeGate(nodeStore)
+  const liveStatus = useResidentLiveStatus(nodeStore)
   const bottom = useChatNodeBottom(nodeKey)
   const node = useChatNode(nodeKey)
   const routedNode = node as ChatNode | undefined
@@ -73,7 +77,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const processSpec = processPresentation?.spec
   const residentMode = usePresentation(policy => policy.residentProcess)
   const residentData = processPresentation?.resident
-  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
+  const residentActive = turn !== undefined && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode)
   const residentQualified = residentData?.report !== null && residentData?.report !== undefined
   const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
   const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
@@ -183,7 +187,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   let residentHidden = false
   if (residentActive) {
     if (residentKind === 'resident-process') {
-      residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
+      // Hide only turns that have no process container at all. Auto/ON and
+      // `/long-turn` forced turns keep the outer control + header-only round
+      // even when their only content is a plain final answer (hasProcess=true).
+      residentHidden = residentData === undefined || residentData.hasProcess !== true
     } else if (residentKind === 'resident-entry') {
       residentHidden = true
     } else if (humanVisible || errorVisible || degradedVisible) {
@@ -202,6 +209,10 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   } else if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
     residentHidden = true
   }
+  // Round blocks and native group roots own resident visibility for their
+  // descendants (one animated row per block/group, no nested per-row motion),
+  // so their member nodes never hide individually.
+  if (residentActive && (roundMode || insideGroup === true)) residentHidden = false
   // Browser find (beforematch) on a nested hidden wrapper must reveal every
   // enclosing resident level, not just one of them. Opening both is a no-op
   // for the level already open and keeps the matched node in the DOM.
@@ -284,6 +295,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     ? null
     : {
       ...groupPart === undefined ? {} : { groupPart },
+      useGroupAction,
       cwd,
       openFile,
       inspectCall,
@@ -303,6 +315,16 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
           outerOpen,
           outerFoldable,
           outerCollapsed,
+          pendingHolds: liveStatus.pendingHolds,
+          boundHolds: liveStatus.boundSources,
+          waiting: liveStatus.waiting,
+          waitReason: liveStatus.waitReason,
+          awaitUser: liveStatus.awaitUser,
+          waitDeadline: liveStatus.waitDeadline,
+          waitMode: liveStatus.waitMode,
+          recentWake: liveStatus.recentWake,
+          emptyWakeCount: liveStatus.emptyWakeCount,
+          finishDetach: liveStatus.finishDetach,
           entries: displayEntries,
           ...(roundCount === undefined ? {} : { roundCount }),
           ...(turnStats === undefined ? {} : { stats: turnStats }),
@@ -311,12 +333,13 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
           entryOpen: (_step: number) => entryOpen,
           setOuterOpen: setResidentOuter,
           setEntryOpen: setResidentEntry,
+          useGroupAction,
         },
       } : {}),
     }, [
     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
     loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
+    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen, useGroupAction, liveStatus,
   ])
   if (routedNode === undefined || owner === null) return null
   // Rounds replace the synthetic per-step entry headers.
@@ -342,6 +365,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       data-turn-process-member={processMember || undefined}
       data-turn-process-hidden={processHidden || undefined}
       data-resident-active={residentActive || undefined}
+      data-resident-forced={residentActive && residentData?.forced === true ? 'true' : undefined}
       data-resident-hidden={residentHiddenFinal || undefined}
       data-resident-member={residentActive && residentEntry !== undefined ? `${residentData.turn}:${residentEntry.step}` : undefined}
       data-resident-final-step={inFinalStep || undefined}

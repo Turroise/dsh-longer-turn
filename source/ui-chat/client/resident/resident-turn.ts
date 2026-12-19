@@ -1,5 +1,5 @@
 /**
- * Turn-resident two-level process projection (DSH 0.3.0-rc.3 contract v1).
+ * Turn-resident two-level process projection (DSH 0.3.0-rc.4 contract v1).
  * Reads only durable session events: standard interaction events plus
  * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
  */
@@ -39,6 +39,10 @@ export interface ResidentReportData {
 export interface ResidentTurnData {
   readonly turn: number
   readonly resident: boolean
+  /** Auto mode: Host enabled=true starts a long-turn turn without requiring an explicit enable call. */
+  readonly auto: boolean
+  /** Explicit per-turn `/long-turn` force record: presentation applies even when the session switch is OFF. */
+  readonly forced: boolean
   readonly degraded: boolean
   readonly eligibleOrdinary: boolean
   /** Whether this turn has non-answer process content worth folding (running ordinary turns included). */
@@ -105,6 +109,8 @@ interface ReportState {
 interface ResidentState {
   readonly turn: number
   resident: boolean
+  auto: boolean
+  forced: boolean
   degraded: boolean
   readonly steps: Map<number, StepState>
   readonly reports: ReportState[]
@@ -122,7 +128,7 @@ function eventTurn(event: { type: string; data?: unknown }): number | undefined 
 }
 
 function initialState(turn: number): ResidentState {
-  return { turn, resident: false, degraded: false, steps: new Map(), reports: [], turnClosed: false }
+  return { turn, resident: false, auto: false, forced: false, degraded: false, steps: new Map(), reports: [], turnClosed: false }
 }
 
 function ensureStep(state: ResidentState, step: number): StepState {
@@ -151,6 +157,21 @@ function applyMatch(state: ResidentState, match: any): ResidentState {
   }
   if (type === 'plugin:turn-resident/turn') {
     if (data.resident !== false) state.resident = true
+    if (data.auto === true) state.auto = true
+    if (data.forced === true || data.force === true || data.longTurn === true || data.longTurnForced === true
+      || (data.source === 'command' && data.forced !== false && data.longTurn !== false)) state.forced = true
+    return state
+  }
+  // Durable per-turn force record written by the `/long-turn` Host handler.
+  // The Host contract uses `plugin:turn-resident/command` with
+  // kind:'force', phase:'applied', forced:true; older aliases stay tolerated.
+  if (type === 'plugin:turn-resident/command') {
+    if ((data.kind === 'force' || data.kind === undefined) && (data.phase === undefined || data.phase === 'applied') && data.forced === true) state.forced = true
+    return state
+  }
+  if (type === 'plugin:turn-resident/force' || type === 'plugin:turn-resident/long-turn'
+    || type === 'plugin:turn-resident/force-long-turn' || type === 'plugin:turn-resident/turn-force') {
+    if (data.forced !== false && data.longTurn !== false) state.forced = true
     return state
   }
   if (type === 'plugin:turn-resident/degraded') {
@@ -297,7 +318,11 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
   }
   const stepNumbers = [...state.steps.keys()].sort((a, b) => a - b)
   let ordinaryFinalStep: number | null = null
-  if (!state.resident && state.turnClosed && state.endKind === 'completed') {
+  // Ordinary turns and auto-mode turns without a qualified report complete as
+  // normal turns: their last visible answer is the final answer exposed outside
+  // the process fold.
+  const autoWithoutReport = state.resident && (state.auto || state.forced) && qualifiedReport(state) === undefined
+  if ((!state.resident || autoWithoutReport) && state.turnClosed && state.endKind === 'completed') {
     for (const stepNo of [...stepNumbers].reverse()) {
       const step = state.steps.get(stepNo)!
       if (!step.assistantSeen) continue
@@ -305,7 +330,7 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
       break
     }
   }
-  const finalStep = state.resident ? report?.reportStep ?? null : ordinaryFinalStep
+  const finalStep = state.resident ? (report?.reportStep ?? ((state.auto || state.forced) ? ordinaryFinalStep : null)) : ordinaryFinalStep
   const entries: ResidentEntryData[] = []
   for (const stepNo of stepNumbers) {
     const step = state.steps.get(stepNo)!
@@ -340,6 +365,8 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
   return {
     turn: state.turn,
     resident: state.resident,
+    auto: state.auto,
+    forced: state.forced,
     degraded: state.degraded,
     eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
     hasProcess: hasTurnProcess(state, entries, finalStep),
@@ -363,28 +390,41 @@ function deriveTurnData(state: ResidentState): ResidentTurnData {
 
 export type ResidentTurnStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
 
-/** Session-level switch (Host setting record / RPC); default ON. */
-export const residentSessionGate = createSnapshotStore<boolean>(true)
+/** Per-session switch gates keyed by that session's Chat node store; default ON. */
+const residentGateByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<boolean>>>()
 
-export function setResidentSessionGate(enabled: boolean): void {
-  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled)
+function residentGateStore(nodeStore: object) {
+  let store = residentGateByStore.get(nodeStore)
+  if (store === undefined) {
+    store = createSnapshotStore<boolean>(true)
+    residentGateByStore.set(nodeStore, store)
+  }
+  return store
 }
 
-export function useResidentSessionGate(): boolean {
-  return useSyncExternalStore(residentSessionGate.subscribe, residentSessionGate.getSnapshot)
+export function setResidentNodeGate(nodeStore: object | undefined, enabled: boolean): void {
+  if (nodeStore === undefined) return
+  const store = residentGateStore(nodeStore)
+  if (store.getSnapshot() !== enabled) store.set(enabled)
+}
+
+export function useResidentNodeGate(nodeStore: object): boolean {
+  const store = residentGateStore(nodeStore)
+  return useSyncExternalStore(store.subscribe, store.getSnapshot)
 }
 
 /** Whether the session-level switch permits the resident presentation. */
 export function residentSessionEnabled(data: ResidentTurnData | undefined): boolean {
-  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot()
+  return data?.sessionEnabled !== false
 }
 
 /** Accurate task status derived only from real turn events and ledger entries. */
 export function residentTurnStatus(data: ResidentTurnData): ResidentTurnStatus {
   if (data.turnClosed) {
     if (data.endKind === 'completed') {
-      // A closed resident turn without a qualified final report is not a normal completion.
-      if (data.resident && data.report === null) return 'failed'
+      // Auto-mode turns complete as ordinary turns (no qualified report needed);
+      // a manual/resident turn without a qualified final report is not a normal completion.
+      if (data.resident && data.report === null && !data.auto && !data.forced) return 'failed'
       return 'completed'
     }
     const kind = data.endKind ?? ''
@@ -417,6 +457,11 @@ function entryForStep(data: ResidentTurnData, step: number): ResidentEntryData |
 function hasTurnProcess(state: ResidentState, entries: readonly ResidentEntryData[], finalStep: number | null): boolean {
   if (entries.length === 0) return false
   if (state.resident) {
+    // Auto / `/long-turn` forced turns are outer task containers even when the
+    // model's only content is a plain final answer (no reasoning/tool calls):
+    // the long-turn toggle + round header must still render instead of the
+    // native turn-process row. Manual resident turns keep the process filter.
+    if (state.auto || state.forced) return true
     return entries.some(entry => !entry.isFinalReport || entry.hasReasoning || entry.toolCallCount > 0)
   }
   // Ordinary turn: a lone visible answer with no reasoning/tools is not process.
@@ -479,6 +524,9 @@ export const residentTurnDefinition: any = {
     if (event.type === 'step/start' || event.type === 'step/end' || event.type === 'assistant/message'
       || event.type === 'assistant/live-chunk' || event.type === 'tool/call' || event.type === 'tool/result'
       || event.type === 'turn/end' || event.type === 'plugin:turn-resident/turn'
+      || event.type === 'plugin:turn-resident/command'
+      || event.type === 'plugin:turn-resident/force' || event.type === 'plugin:turn-resident/long-turn'
+      || event.type === 'plugin:turn-resident/force-long-turn' || event.type === 'plugin:turn-resident/turn-force'
       || event.type === 'plugin:turn-resident/final-report' || event.type === 'plugin:turn-resident/degraded') {
       const turn = eventTurn(event)
       return turn === undefined ? null : { id: String(turn), role: 'update' }
@@ -533,6 +581,11 @@ export function registerResidentTurnNodes(ctx: Context): void {
       'tool/result': turnMatch,
       'turn/end': turnMatch,
       'plugin:turn-resident/turn': turnMatch,
+      'plugin:turn-resident/command': turnMatch,
+      'plugin:turn-resident/force': turnMatch,
+      'plugin:turn-resident/long-turn': turnMatch,
+      'plugin:turn-resident/force-long-turn': turnMatch,
+      'plugin:turn-resident/turn-force': turnMatch,
       'plugin:turn-resident/final-report': turnMatch,
       'plugin:turn-resident/degraded': turnMatch,
     },
@@ -616,8 +669,10 @@ export function residentPresentationActive(data: ResidentTurnData | undefined, m
 /** Whether the outer whole-turn process may collapse: qualified report, or eligible ordinary turn (extended scope). */
 export function residentOuterEligible(data: ResidentTurnData): boolean {
   if (!data.turnClosed || data.endKind !== 'completed') return false
-  if (data.resident) return data.report !== null
-  return data.eligibleOrdinary
+  // Auto / `/long-turn` forced turns complete as normal outer containers even
+  // without a qualified final report (report path still wins when present).
+  if (data.resident) return data.auto || data.forced || data.report !== null
+  return data.eligibleOrdinary || data.forced
 }
 
 /**
@@ -625,24 +680,84 @@ export function residentOuterEligible(data: ResidentTurnData): boolean {
  * once process content exists, or a completed turn that qualifies for collapse.
  */
 export function residentOuterFoldable(data: ResidentTurnData): boolean {
-  if (!data.hasProcess) return false
-  return !data.turnClosed || residentOuterEligible(data)
+  // Manual folding is allowed whenever there is process content, including
+  // closed stopped/failed/interrupted turns and auto-mode turns (auto completed
+  // without a qualified report is eligible/default-collapsed via
+  // residentOuterEligible; manual toggle remains available in every state).
+  // Auto-collapse eligibility stays separate and only controls the default.
+  return data.hasProcess
 }
 
 /**
  * Stable identity of one outer process disclosure choice. A completed
  * qualified turn keys by its report/final answer (default collapsed); a
  * running turn keys by its turn number (default open) so step and streaming
- * updates never reset the reader's manual choice; a completed unqualified turn
- * yields 0 and stays open.
+ * updates never reset the reader's manual choice; a completed unqualified or
+ * auto-completed (no qualified report) turn keys by its turn number so the
+ * default-open state can still be manually collapsed and persists.
  */
 export function residentOuterKey(data: ResidentTurnData, eligible: boolean): number {
   if (eligible) {
     if (data.report !== null) return data.report.reportSeq
     const finalEntry = data.entries.find(entry => entry.isFinalReport)
-    return finalEntry?.assistantSeq || data.finalStep || 0
+    const lastEntry = data.entries.at(-1)
+    return finalEntry?.assistantSeq || data.finalStep || lastEntry?.assistantSeq || data.turn
   }
-  return data.turnClosed ? 0 : -Math.max(1, data.turn)
+  if (data.turnClosed) return Math.max(1, data.turn)
+  return -Math.max(1, data.turn)
 }
 
 export { entryForStep }
+
+
+/** Live Host status hints (RPC poll) keyed per session node store; display-only. */
+export interface ResidentLiveStatus {
+  readonly mode: string
+  readonly pendingHolds: readonly string[]
+  readonly turnAuto: boolean
+  /** Host wait intent: active wait, human-readable reason, bound sources, user/timer wake. */
+  readonly waiting: boolean
+  readonly waitReason: string | null
+  readonly boundSources: readonly string[]
+  readonly awaitUser: boolean
+  readonly waitDeadline: number | null
+  readonly waitMode: string | null
+  readonly recentWake: string | null
+  readonly emptyWakeCount: number
+  readonly finishDetach: boolean
+}
+
+const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
+const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
+  mode: 'off', pendingHolds: [], turnAuto: false,
+  waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
+  waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
+}
+
+function residentLiveStore(nodeStore: object) {
+  let store = residentLiveByStore.get(nodeStore)
+  if (store === undefined) {
+    store = createSnapshotStore<ResidentLiveStatus>(EMPTY_LIVE_STATUS)
+    residentLiveByStore.set(nodeStore, store)
+  }
+  return store
+}
+
+export function setResidentLiveStatus(nodeStore: object | undefined, status: ResidentLiveStatus): void {
+  if (nodeStore === undefined) return
+  const store = residentLiveStore(nodeStore)
+  const prev = store.getSnapshot()
+  const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, index) => item === b[index])
+  if (prev.mode === status.mode && prev.turnAuto === status.turnAuto
+    && prev.waiting === status.waiting && prev.waitReason === status.waitReason
+    && prev.awaitUser === status.awaitUser && prev.waitDeadline === status.waitDeadline
+    && prev.waitMode === status.waitMode && prev.recentWake === status.recentWake
+    && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
+    && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
+  store.set(status)
+}
+
+export function useResidentLiveStatus(nodeStore: object): ResidentLiveStatus {
+  const store = residentLiveStore(nodeStore)
+  return useSyncExternalStore(store.subscribe, store.getSnapshot)
+}

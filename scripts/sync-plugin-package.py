@@ -18,7 +18,7 @@ src = os.path.join(root, 'payload')
 SUBTREES = [
     'host/turn-resident',
     'host/turn-watcher',
-    'kernel/agent-loop-0.3.0-rc.3',
+    'kernel/agent-loop-0.3.0-rc.4',
     'ui/ui-chat',
 ]
 # Only the runtime files travel in the bundle; patches, manifest helpers and
@@ -75,10 +75,11 @@ if manifest.get('dsh', {}).get('bundle', {}).get('patch') != './cordis.patch.yml
 required = [
     'payload/host/turn-resident/index.js',
     'payload/host/turn-watcher/plugin/index.js',
+    'payload/host/turn-watcher/plugin/resident-gate.js',
     'payload/host/turn-watcher/plugin/watchers.js',
     'payload/host/turn-watcher/sentinel/compat.js',
-    'payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js',
-    'payload/kernel/agent-loop-0.3.0-rc.3/package.json',
+    'payload/kernel/agent-loop-0.3.0-rc.4/lib/index.js',
+    'payload/kernel/agent-loop-0.3.0-rc.4/package.json',
     'payload/ui/ui-chat/lib/index.js',
     'payload/ui/ui-chat/lib/client.js',
     'payload/ui/ui-chat/package.json',

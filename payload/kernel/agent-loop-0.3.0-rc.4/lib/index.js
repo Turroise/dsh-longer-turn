@@ -837,7 +837,40 @@ var ReactLoopAgent = class {
 					turnEnds = { kind: "blocked" };
 					return false;
 				}
-				if (turnEnds && decision.messages.length === 0) break;
+				if (turnEnds && decision.messages.length === 0) {
+					// turn-resident kernel extension: a resident turn must not end just
+					// because a pre-step listener filtered the wake-up message down to
+					// nothing (e.g. AgentTeams mailbox admission drops a redundant
+					// background-subagent settlement notice). Re-evaluate the stop
+					// boundary: agent/turn-stopping refreshes holds (disarming when none
+					// remain), then either park again or fall through to a normal end.
+						if (this.inbox.nextStep.length === 0) {
+							await this.dispatch.serial("agent/turn-stopping", {
+								turn,
+								signal,
+								// turn-resident v0.0.5: mark a stop boundary reached
+								// after a park wake whose pre-step messages were all
+								// filtered away, so the Host can inject an all-gone
+								// synthetic step or bound consecutive empty wakes.
+								emptyWake: true
+							});
+						signal.throwIfAborted();
+					}
+					if (this.turnSealed) break;
+					let emptyResidentTarget = null;
+					if (this.inbox.nextStep.length === 0 && this.residency.enabled) {
+						if (this.inbox.nextTurn.length > 0) emptyResidentTarget = "next-turn";
+						else {
+							const outcome = await this.parkTurn(turn, signal);
+							if (outcome === "aborted") signal.throwIfAborted();
+							if (this.inbox.nextStep.length > 0) emptyResidentTarget = "next-step";
+							else if (this.inbox.nextTurn.length > 0) emptyResidentTarget = "next-turn";
+						}
+					}
+					if (this.inbox.nextStep.length === 0 && emptyResidentTarget !== "next-turn") break;
+					target = emptyResidentTarget ?? "next-step";
+					continue;
+				}
 				if (phase.step === 0 && decision.messages.length === 0) {
 					turnEnds = { kind: "completed" };
 					return false;

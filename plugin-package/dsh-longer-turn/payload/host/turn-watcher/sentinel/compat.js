@@ -359,6 +359,84 @@ export class SentinelCompat {
     if (!this.disabled) this.save()
   }
 
+  /**
+   * Read-only snapshot of pending sentinel work for one session.
+   *
+   * Returns one plain descriptor per unprocessed fire currently visible to
+   * compat: fired rows in the sidecar that are not processed and not yet in a
+   * batch (`batched:false, batchId:null`), plus frozen pending-batch fires that
+   * are still unprocessed (including guard-delegated batches whose sidecar row
+   * was already watermarked by sentinel). Batched sidecar fires appear once
+   * with `batched:true` and their `batchId`.
+   *
+   * Never delivers, never mutates `processed`/`pendingBatches`/`stats`, never
+   * writes the sidecar or state file, and never triggers a scan. Core's
+   * `turn-resident` auto-hold probe consumes this as an array (length = pending
+   * fire count) and counts `sentinel-N` toward parking the turn. When compat is
+   * disabled (patched sentinel mode) it owns no pending work and returns [].
+   *
+   * @param {string} sessionId
+   * @returns {Array<{sessionId:string, key:string, watchId:string|null, at:string|null, eventId:string|null, batchId:string|null, batched:boolean, timeout?:boolean}>}
+   */
+  pendingFor(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId.length === 0) return []
+    if (this.disabled) return []
+    const pending = new Map()
+    try {
+      const text = existsSync(this.sidecarPath) ? readFileSync(this.sidecarPath, 'utf8') : ''
+      if (text.length > 0) {
+        const { sessions } = foldSentinelSidecar(text)
+        const session = sessions.get(sessionId)
+        for (const entry of session?.pending ?? []) {
+          if (this.processed.has(entry.key)) continue
+          pending.set(entry.key, {
+            sessionId,
+            key: entry.key,
+            watchId: entry.watchId,
+            at: entry.at,
+            eventId: entry.eventId,
+            batchId: null,
+            batched: false,
+            ...(entry.timeout === true ? { timeout: true } : {}),
+          })
+        }
+      }
+    } catch {
+      // An unreadable sidecar does not hide pending batches; keep those below.
+    }
+    for (const batch of this.pendingBatches) {
+      if (!batch || batch.sessionId !== sessionId) continue
+      const keys = Array.isArray(batch.fireKeys) ? batch.fireKeys : []
+      const ats = Array.isArray(batch.fireAts) ? batch.fireAts : []
+      const eventIds = Array.isArray(batch.eventIds) ? batch.eventIds : []
+      for (let index = 0; index < keys.length; index += 1) {
+        const key = keys[index]
+        if (typeof key !== 'string' || this.processed.has(key)) continue
+        const existing = pending.get(key)
+        if (existing) {
+          existing.batchId = batch.batchId
+          existing.batched = true
+          continue
+        }
+        // fireKey is `${sessionId}|${watchId}|${at}`; tolerate unexpected keys.
+        const rest = key.startsWith(`${sessionId}|`) ? key.slice(sessionId.length + 1) : key
+        const separator = rest.lastIndexOf('|')
+        const watchId = separator > 0 ? rest.slice(0, separator) : null
+        const fallbackAt = separator >= 0 ? rest.slice(separator + 1) : null
+        pending.set(key, {
+          sessionId,
+          key,
+          watchId,
+          at: typeof ats[index] === 'string' ? ats[index] : fallbackAt,
+          eventId: typeof eventIds[index] === 'string' ? eventIds[index] : null,
+          batchId: batch.batchId,
+          batched: true,
+        })
+      }
+    }
+    return [...pending.values()]
+  }
+
   status() {
     const result = {
       sidecarPath: this.sidecarPath,

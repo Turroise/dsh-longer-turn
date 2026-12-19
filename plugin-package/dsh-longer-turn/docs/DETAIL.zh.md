@@ -1,6 +1,6 @@
 # dsh-longer-turn
 
-事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.3.0-rc.3）。
+事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.3.0-rc.4）。
 
 这个 bundle 把三部分作为一个可在 Plugins 页面管理的条目一起安装：
 
@@ -14,6 +14,24 @@
 
 常驻模式默认按会话关闭。用 `turn_resident_enable` 开启，或在 profile 的 `turn-resident` 行配置 `autoEnable: true`。任务完成时调用 `turn_resident_finish`，随后按两步式最终报告执行：(1) 调用 `turn_resident_report_submit` 提交 `coveredSteps`/`unresolved`（不带报告正文）；(2) 下一个 assistant 响应以纯文本、无工具调用写出完整可见最终报告。Host 校验覆盖并在该纯文本边界封口。这使最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）。
 
+## v0.0.5：内联开关、按会话即时 OFF/ON、逐事件轮次
+
+- **外层交互行位于最终报告上方**：每个 turn 只有一个外层开关簇，位于所有内部轮次之后、最终报告之前（不再出现在轮次中间）；点击后向上展开，轮次保持时间顺序；收起时只留开关行与最终报告。
+- **轮次事件默认收起**：轮次默认显示单行标题；点击标题才展开有界滚动事件列表；轮次可见输出保持可见。页脚/重复统计/末尾简报已移除；标题顺序为 标题 → 事件指示 → 触发 → 时间 → 状态 → 时长。
+- **OFF 主题原生一致**：关闭后不渲染常驻节点；原生过程组保留主题滚动框与逐事件行。
+- **`/long-turn` 命令**：`/long-turn <task>` 或 `/long-turn` armed 下一条消息，通过按 turn 持久化的 force 记录强制该轮长轮次（UI 开关 OFF 也可生效、幂等、不改持久开关、不跨会话）；Host 通过 `ctx.commands.register` 注册，handler 不把命令行发给模型。
+
+- 会话级开关改名 **长轮次模式**（英文 Long-turn mode），移到官方输入框底部控制行、紧邻模型/状态统计左侧，使用正常 flex 流；在 1440/1280/390 与默认/`dsh-claude-style` 双主题下零重叠。
+- 关闭开关后立即把该会话**所有**轮次（包含已渲染历史）恢复为原生 DSH / 主题呈现，无需刷新；再次开启立即恢复长轮次呈现；其它会话不受影响；持久化 `plugin:turn-resident/setting` 记录仍为真源（默认开启）。
+- 每个内部轮次按思考/工具/记录逐事件显示原生行（默认收起在轮次标题后，展开后逐事件显示），轮次事件指示位于轮次标题与触发指令之间；每轮全部事件共用一个有界滚动框与渐变遮罩，可见 assistant 输出留在框外（每轮统计页脚已移除）。
+- 初始加载后 2.5s 状态轮询只更新 `mode`/`pendingHolds`/`turnAuto`，绝不覆盖用户刚提交的 OFF/ON（权威：`setEnabled` 结果与 setting 事件），标签页隐藏时暂停轮询。无合格报告的停止/失败/auto 轮次没有伪造最终答案：手动折叠外层时最后一条 assistant 输出随过程一起隐藏（产品决定已文档化）。
+- 外层展开/收纳把统计行（现为 clip wrapper `[data-resident-stats="true"]`，内部 `.statsRow`）与轮次块放入同一 200ms ease-out 时钟，不再有 50ms delay（原生行不变，尊重 reduced motion）；外层按钮带 `data-turn-trigger`（主题私有依赖：`dsh-claude-style` 0.23.4 的 `[data-turn-process], [data-turn-trigger]` 守卫），避开通用折叠拦截。最终主题基准：final-answer 最大单帧位移展开 80.6→35.3px / 收纳 52.0→35.4px；正常帧最大 13.4–13.5%/帧（双主题，与主题原生 step-process 13.4–13.6% 对齐）；动效窗口 367→183ms，最差帧 16.8ms，>20ms 帧 0，TaskDuration 124.3→112.1ms；`clickMs` 原始中位数（展开/收纳，含 Playwright 开销，非帧指标）：before-theme 78/40ms、after-theme 68/78ms、after-default 58/73ms。`flow-motion` 混合 closing+revealing 批次 TDZ 已修复，双主题 rapid-toggle 回归（70ms 中断+4×55ms）通过。
+- auto sentinel 投递门控：打包新增 `watcher/plugin/resident-gate.js`，`isResident` 接受 `auto`/`resident`（拒绝 OFF），sentinel 触发可投递唤醒；旧 auto 12h 长测因 ~5h sentinel 未送达作废，短 auto smoke 已通过，最终 1 小时多事件 auto 运行包含同 turn 两次 sentinel 唤醒。
+- AgentTeams auto 长轮次 hold 修复：空 pre-step decision（被 AgentTeams mailbox admission 过滤的冗余 `subagent-settled` 通知）现在会重新执行 stop/hold 边界——仍有 hold 则再次 park、同 turn 消费 `followup`/`nextTurn`、正常 claim 新 `nextStep` 消息；仅无 holds 时 auto `turn/end`（Host 550/550；真实 3080 多成员窗口通过 7/7，含最终部署后 captain turn 的 6 次同 turn 完成通知与结束时 4 个成员 idle）。
+- 纯回答的 auto/forced 轮始终算作过程容器（无原生 turn-process 泄漏/重复 Completed）；无成员轮次在开关前生成仅标题轮次块；`suite-plain-long-turn`（4 项），UI 160/160。
+- 长轮次生命周期：每个停点由模型声明完成/等待/继续意图；auto 默认只等待本轮拥有且仍 live 的 holds（无关历史 hold 忽略）；`turn_resident_wait` 绑定 live 源/`awaitUser`/一次性 `timeoutMs`，无唤醒路径会被拒绝；`turn_resident_finish({detach:true})` 可在有 hold 时显式完成且不杀 holds；park 空唤醒与 all-gone/超时/丢失 holds 注入同 turn synthetic 系统步骤；连续空唤醒 >3 次 fail-open；不设任意短墙钟上限。等待状态/源/截止时间经 RPC、持久记录与外层 waiting UI 暴露；synthetic 触发显示可读标签（`系统[等待源结束]` 等）。离线覆盖 Host 550/550、UI 160/160。
+- DSH pin 保持 0.3.0-rc.4，两步式 dsh-Go 最终报告与 v0.0.3 行为不变。**v0.0.5 已发布并验证：** 离线检查 UI 160/160、Host 550/550、watcher 142/142、Plugins 8/8、joint smoke 22/22+22/22。最终构建真实 3080 验收：watcher-min 123/123、job 133/133、`/long-turn` OFF+ON 13/13、lifecycle 5/5（await-user、timeout、finish-detach、no-source、unrelated-hold）、1 小时多事件 auto 11/11（10:11:15–11:14:08 CST，3,773s 单 turn，6 次唤醒 = 4 job + 2 sentinel，5 次 adapter 请求，0 次 idle 请求，合格最终报告）、AgentTeams `--members` turn 114 7/7 与最终部署后 captain turn 118 7/7（6 次完成通知作为同 turn 内部步骤，结束时 4 个成员均 idle）。已知限制：实时 lifecycle 运行中 all-gone live 路径为 NOT_RUN（现场 harness 缺少 silent-disappear 源）；其语义由 headless Host 550/550 与 lifecycle self-test 覆盖；其余 lifecycle 路径均已真机验证。开关 ON 时所有轮次逐事件显示；停止/失败轮次可手动折叠；开关 ON 时 Host 运行 auto 模式，pending holds 来自 job/子代理/watcher/`SentinelCompat.pendingFor`，无 hold 时原生结束。
+
 ## v0.0.3：外层任务容器、统计、滚动与会话开关
 
 - 每个符合条件的 turn 有可点击的任务容器头部，显示真实状态（运行中/等待中/已完成/失败/已停止）与来自 `turn/start`/`turn/end` 事件的总耗时；收起时头部仍可见，最终报告、人工消息与停止/错误/降级提示保持在外层之外。
@@ -24,4 +42,4 @@
 
 ## 兼容与回滚
 
-钉住 DSH 0.3.0-rc.3 与重建的 `@deepseek-ai/dsh-client-ui-chat` 0.3.0-rc.3。安装脚本会备份 profile 清单与补丁，回滚时恢复备份并移除暂存包。真实 profile 的变更通过 DSH 的 profile reload/HMR 生效；未开启 HMR 时重启生效。
+钉住 DSH 0.3.0-rc.4 与重建的 `@deepseek-ai/dsh-client-ui-chat` 0.3.0-rc.4。安装脚本会备份 profile 清单与补丁，回滚时恢复备份并移除暂存包。真实 profile 的变更通过 DSH 的 profile reload/HMR 生效；未开启 HMR 时重启生效。

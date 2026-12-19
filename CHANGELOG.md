@@ -3,6 +3,192 @@
 All notable changes to `dsh-longer-turn` (formerly `dsh-turn-resident`) are documented here.
 The project follows semantic versioning within the `0.0.x` line established by v0.0.1 and v0.0.2.
 
+## [0.0.5] — 2026-12-19 (released)
+
+This release continues the `0.0.x` line from released v0.0.3 and is the **latest release** (v0.0.3 is
+the prior release). The intermediate v0.0.4 candidate was never released and is folded into v0.0.5.
+Offline checks and real 3080 acceptance on the installed v0.0.5 build have passed; the one known
+limitation (the all-gone live path is covered by headless tests, not a fresh live case) is documented
+under Verification.
+
+### Added
+
+- **`/long-turn` slash command.** `/long-turn <task>` or `/long-turn` to arm the next message
+  explicitly enables long-turn behavior for that turn through a durable per-turn force record that
+  auto mode and the UI both recognize. It works when the session switch is OFF (only the forced turn
+  uses long-turn presentation), is idempotent, does not change the durable switch, and does not leak
+  across sessions. The Host registers it with `ctx.commands.register`; the handler never forwards the
+  command line to the model.
+- **Long-turn lifecycle: wait/finish intent, owned holds, all-gone wakes.** At every stop boundary
+  the model declares completion/wait/continue intent and the Host guarantees wakeability, ownership
+  and bounds. Auto mode waits by default only for turn-owned live holds (new/grown jobs, watchers,
+  probes, sentinel counts, and running subagents/AgentTeams members); unrelated pre-existing holds
+  are ignored. `turn_resident_wait` explicitly binds live sources, `awaitUser`, or a one-shot
+  `timeoutMs` checkpoint; unknown/settled sources or no wake path are rejected with actionable hints
+  and never park. `turn_resident_finish({detach:true})` lets auto/forced turns complete while holds
+  remain, without killing them or altering the durable switch. Empty park wakes and all-gone /
+  timed-out / lost-holds conditions inject a same-turn synthetic system step (`wait sources
+  ended`/`timed out`/`sources lost`) so the model re-evaluates; consecutive empty wakes are capped
+  (>3 fails open with a reason); no arbitrary short wall-clock cap is imposed. Restart/resume with
+  lost holds injects a re-evaluation step. Waiting state/reason/source/deadline appear in
+  `turnResident/state`, durable `plugin:turn-resident/wait` records and the waiting UI; synthetic
+  triggers render readable labels. Covered by Host auto-wait/ownership/all-gone/timeout/resume
+  scenarios (Host **550/550**) and UI waiting/synthetic checks (UI **160/160**).
+
+### Changed
+
+- **Plain-answer auto/forced turns use the long-turn container too.** Auto/forced resident turns now
+  always count as process containers even when their only entry is the final answer;
+  `resident-process` is hidden only when `hasProcess !== true`, and `ChatFlow` creates a header-only
+  round block for a member-less round before the toggle so the single
+  `rounds → stats → toggle → final` order is preserved. This removes the native turn-process leak
+  and duplicate `Completed` status; forced record order is order-independent and covered by the new
+  `suite-plain-long-turn` (4 checks). UI **160/160**.
+- **Outer toggle row moved directly above the final report.** Each turn has one outer toggle cluster,
+  placed after all internal rounds and immediately before the final report (never in the middle of a
+  round); clicking it expands the process upward while rounds keep chronological order, and the
+  collapsed state leaves only the toggle row plus the final report. The stats clip stays inside the
+  toggle cluster.
+- **Round events are collapsed by default.** Each internal round opens as a compact single-line
+  header; clicking the round header opens its bounded scrollable event list, and the round's visible
+  output report stays visible.
+- **Simplified single-line round header.** The header shows `Round N → event indicators → trigger →
+  HH:MM → status → duration`, with the duration after the status and **without parentheses** (e.g.
+  `Internal round 1 Thinking×2 Tools×2 Records×2 User 19:50 Done 4s`); the footer, duplicate per-round
+  statistics and last-text brief were removed. Event indicators remain between the title and trigger
+  instruction.
+- **OFF restores full theme-native process presentation.** With Long-turn mode OFF no resident nodes
+  are rendered; native process groups keep the theme's scroll box and separate per-event rows
+  (no aggregated single row), matching stock DSH/`dsh-claude-style`.
+
+- **Session switch renamed and moved inline.** The per-session switch is now labeled **Long-turn
+  mode** (Chinese: **长轮次模式**) and sits in the official composer bottom control row
+  (`conversation.input.right`) immediately left of the model/effort/context stats, using normal flex
+  flow with reserved gaps instead of absolute positioning. The control uses the official `Switch`
+  primitive (36×20, official label typography) with the existing data hooks and an inner
+  `role=switch`/`aria-checked` button. Verified zero overlap at 1440/1280/390 in default and
+  `dsh-claude-style` themes; at ≤520px only the accessible switch track remains.
+- **Instant per-session OFF/ON, including history.** The switch gate is keyed per session
+  (`ChatNodeStore`) and synchronized from the durable `plugin:turn-resident/setting` record, RPC state
+  and chat snapshots. Turning it OFF immediately removes every long-turn container, round block, stats
+  row and footer for **all** turns of that session (including already-rendered history), restoring
+  native DSH / `dsh-claude-style` rendering without a reload; turning it ON restores them immediately.
+  Other sessions are unaffected; the persisted setting and `turnResident/state` /
+  `turnResident/setEnabled` RPC remain the source of truth (default on).
+- **All ON turns show one row per event.** When Long-turn mode is ON, every turn with process content
+  — ordinary single-round, multi-round, auto and resident — renders per-event rounds. The aggregate
+  "N thoughts / M commands" process header and theme process summary are suppressed; every thinking,
+  tool and record event is its own native row (collapsed by default behind the round header, one row
+  per event when opened), and multiple think/tool blocks in the same step each get their own row.
+  OFF still renders the official/theme native presentation. Per-round event indicators
+  (thinking/tool/record counts) sit immediately right of the round title and left of the trigger
+  instruction. All events of a round live in one bounded scroll box
+  (`[data-resident-round-events]`, `max-height: min(360px, 45vh)`, scrollbar and fade masks);
+  visible assistant output stays outside the box (the per-round stats footer was removed).
+- **Stopped, interrupted and failed turns can be folded manually.** The outer fold is decoupled from
+  auto-collapse eligibility; any turn with process content has an enabled outer control with a stable
+  key, and round toggles and individual event rows (`[data-disclosure-row]`) remain clickable after an
+  aborted/error turn end. Outer and round controls carry `data-turn-trigger`. Closed unqualified turns
+  (no qualified report) have no fabricated final answer: collapsing one manually hides its last
+  assistant output together with the process.
+- **Auto long-turn mode (Host).** With the switch ON (`enabled=true`, default), the Host selects auto
+  long-turn mode without an explicit `turn_resident_enable`. At each `agent/turn-stopping` boundary it
+  checks pending holds synchronously (no awaits, no model calls): running/stopping background jobs,
+  running subagent descendants, active watches and undelivered watcher events, and sentinel-compat
+  pending fires (`SentinelCompat.pendingFor(sessionId)`, with per-session `pendingBatches` fallback).
+  With holds the existing kernel patch parks and wakes the same turn; with no holds the turn ends
+  natively (`turn/end completed`). Auto turns record `resident:true, auto:true`; a normally completed
+  auto turn without a qualified report shows Completed and collapses by default with its last answer
+  exposed. `turnResident/state` adds `mode:"auto"`, `pendingHolds` and optional `turnAuto`;
+  `pendingHolds` is a 2.5s-polled header hint (`data-resident-pending-holds`, title; display-only,
+  events remain authoritative). Manual `turn_resident_enable` upgrades to strict resident,
+  `turn_resident_finish` enters the two-step report protocol, and OFF remains fail-open.
+- **Watcher sentinel pending queries.** `SentinelCompat.pendingFor(sessionId)` returns read-only
+  descriptors for undelivered sentinel fires so Host auto holds account for watcher-sidecar batches;
+  the per-session `pendingBatches` fallback remains when it is absent.
+- **Outer expand/collapse motion aligned with official/theme transitions.** The stats row (now a
+  padding-free clip wrapper `[data-resident-stats="true"]` around `.statsRow`) and all round blocks
+  of a folding turn move together on one motion clock: resident rounds use the theme's 200ms ease-out
+  (`duration-move`) with no 50ms delay, native rows keep the official motion, and reduced motion
+  still commits immediately. The outer process button and round toggles carry `data-turn-trigger`
+  (a theme-private dependency: `dsh-claude-style` 0.23.4's generic collapse handler guards on
+  `[data-turn-process], [data-turn-trigger]`, so clicks are not deferred or intercepted). Final theme benchmark (120-line reasoning +
+  tool, 1440×1000): max final-answer step 80.6→35.3px expand and 52.0→35.4px collapse, normal-frame
+  max step 13.4–13.5% in both themes (matching the theme's native step-process fold at 13.4–13.6%);
+  collapse motion window 367→183ms; worst frame 16.8ms with 0 frames >20ms; TaskDuration
+  124.3→112.1ms. Default theme: normal-frame 13.4–13.5% max step over 183ms. `clickMs` includes
+  Playwright dispatch overhead and is not a frame metric; raw medians (expand/collapse):
+  before-theme 78/40ms, after-theme 68/78ms, after-default 58/73ms.
+
+- **Auto long turns no longer end while AgentTeams subagents are still running.** A redundant
+  `subagent-settled` notice filtered to an empty pre-step decision by AgentTeams mailbox admission
+  previously hit the kernel `turnEnds && messages.length === 0` break and wrote
+  `turn/end completed` while other descendants were running. The kernel now re-runs the
+  stop-boundary hold evaluation on an empty decision: fresh holds re-arm residency and re-park,
+  `nextTurn` (`followup`) input is consumed in the same turn as the next step, and `nextStep`
+  messages are claimed normally; `turn/end` only happens when no holds remain (auto), the turn is
+  sealed by a qualified report, or the plugin fails open. New headless `auto-subagent-notice`
+  scenario; Host suite **550/550**.
+- **Internal round duration position.** Duration follows the status without parentheses:
+  `Round N → event indicators → trigger → HH:MM → status → duration` (e.g.
+  `Internal round 1 Thinking×2 Tools×2 Records×2 User 19:50 Done 4s`).
+### Fixed
+
+- **Session-switch stale-poll race.** The 2.5s `turnResident/state` poll now restores `enabled` only on
+  initial load; after initialization it updates only `mode`/`pendingHolds`/`turnAuto` and never
+  overwrites a user toggle. The authoritative sources remain the `setEnabled` result and setting
+  events; an in-flight initial response is epoch-guarded, and polling pauses while the tab is hidden.
+  A stale-state regression verifies that a delayed poll cannot flip a freshly submitted OFF or ON
+  back to the old value.
+- **Flow-motion TDZ crash and rapid toggling.** `residentBatch` is now declared before the style loop
+  in `flow-motion.ts`, so a mixed closing+revealing batch (rapid expand then collapse within the
+  200ms reveal) no longer throws `ReferenceError: Cannot access 'residentBatch' before
+  initialization`. A dual-theme regression covers a 70ms expand interrupt plus four 55ms toggles
+  (no page/console errors, clean inline styles, restored state).
+
+- **Auto-mode sentinel delivery gate.** The watcher plugin now resolves long-turn mode through a new
+  packaged `plugin/resident-gate.js` module: `isResident` accepts `auto` and `resident` and rejects
+  OFF/unknown/errors, so sentinel fires are delivered and can wake auto-mode turns.
+  `SentinelCompat.pendingFor` is unchanged. The prior auto-mode 12-hour run was invalidated by a
+  sentinel delivery failure at about 5 hours and is not acceptance evidence; the short auto-mode wake
+  smoke (job + sentinel + watcher) passed, and the final 1-hour multi-event auto run included two
+  sentinel wakes in the same turn.
+
+### Baseline
+
+- DSH pin is now **0.3.0-rc.4** (`agent-loop` and rebuilt `ui-chat` 0.3.0-rc.4; official rc.4
+  `agent-loop`/`ui-chat` source and lib are byte-identical to rc.3, only package metadata changed);
+  optional `dsh-claude-style` accepts 0.23.2/0.23.3/0.23.4 (0.23.4 is the current verification
+  environment); plugin version is **0.0.5**. The kernel overlay path is
+  `agent-loop-0.3.0-rc.4*` and the UI patch is `ui-chat-0.3.0-rc.4.patch`. Two-step dsh-Go final
+  report, outer container/status/stats/scroll, auto mode and v0.0.3 behavior are unchanged.
+
+### Verification (released; offline + real 3080)
+
+- WebUI suite **160/160 PASS** on DSH 0.3.0-rc.4 (real profile unchanged), covering the outer toggle
+  above the final report, collapsed round events, simplified round header, OFF theme-native scroll
+  box/per-event rows, official `Switch` layout at 1440/1280/390 in both themes, `/long-turn` per-turn
+  force with the switch OFF/ON, per-session historical OFF/ON, auto-completed rendering/pendingHolds,
+  outer motion/perf and stale-poll regression checks.
+- Host suite **550/550 PASS** (including `/long-turn` command scenarios and auto holds); watcher suite
+  **142/142 PASS** (including `resident-gate` auto sentinel delivery and `SentinelCompat.pendingFor`).
+- Package checks: Plugins visibility/switching **8/8**; joint smoke **22/22 shadow + 22/22 profile**
+  (internal and public trees); manifests 0 mismatch; public sanitized UI rebuild; offline verification
+  artifacts are retained in the development workspace.
+- **Final-build real 3080 acceptance (2026-12-18/19):** watcher-min **123/123** (stamp 2026-12-19T0028);
+  job **133/133** (stamp 2026-12-19T0045); `/long-turn` **13/13** (stamp 2026-12-19T1018, OFF+ON);
+  lifecycle **5/5** (stamp 2026-12-19T1020: await-user, timeout, finish-detach, no-source,
+  unrelated-hold); 1-hour multi-event auto **11/11** (stamp 2026-12-19T1012: 10:11:15–11:14:08 CST,
+  3,773s single turn, 6 wakes = 4 jobs + 2 sentinel, 5 adapter requests, 0 idle requests, qualified
+  final report and turn end); AgentTeams `--members` **7/7** for turn 114 and **7/7** for the final
+  post-deploy captain turn 118 (6 completion notifications as same-turn internal steps, 4 members
+  idle at captain end).
+- **Known limitation:** the all-gone live path was **NOT_RUN** in the live lifecycle run because the
+  fresh harness lacks a silent-disappear source; all-gone semantics are covered by the headless core
+  **550/550** suite and the lifecycle self-test. All other lifecycle paths were real-verified.
+- v0.0.4 was never released and the previous 12-hour plan is cancelled. Prior v0.0.3 live evidence is
+  retained as historical and does not replace v0.0.5 validation.
+
 ## [0.0.3] — 2026-12-16 (released)
 
 This release continues the v0.0.2 version line. The earlier `v1.0.0` tag and GitHub release were

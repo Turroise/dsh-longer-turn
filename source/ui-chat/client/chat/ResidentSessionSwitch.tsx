@@ -1,5 +1,6 @@
 /** Session-scoped on/off switch for the longer-turn presentation (composer dock, right aligned). */
 import { useSyncExternalStore, useState } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './ResidentSessionSwitch.module.css'
 
 export interface ResidentSessionSwitchInjected {
@@ -13,12 +14,12 @@ export function ResidentSessionSwitch({ residentSwitch, t }: any) {
   const enabled = useSyncExternalStore(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot) as boolean
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const toggle = async (): Promise<void> => {
+  const toggle = async (next: boolean): Promise<void> => {
     if (pending) return
     setPending(true)
     setError(null)
     try {
-      await residentSwitch.setEnabled(!enabled)
+      await residentSwitch.setEnabled(next)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -27,24 +28,21 @@ export function ResidentSessionSwitch({ residentSwitch, t }: any) {
   }
   const label = t('resident.switch.label')
   return (
-    <div className={css.row} data-resident-switch-row="true">
-      <button
-        type="button"
-        role="switch"
-        className={css.switch}
-        aria-checked={enabled}
-        aria-label={label}
-        title={t('resident.switch.hint')}
+    <div className={css.entry} data-resident-switch-row="true">
+      <span className={css.label} data-resident-switch-label>{label}</span>
+      <span
+        className={css.control}
         data-resident-session-switch="true"
         data-resident-session-enabled={enabled ? 'true' : 'false'}
-        disabled={pending}
-        onClick={() => { void toggle() }}
       >
-        <span className={css.label} data-resident-switch-label>{label}</span>
-        <span className={css.track} data-on={enabled ? 'true' : 'false'} aria-hidden="true">
-          <span className={css.knob} />
-        </span>
-      </button>
+        <Switch
+          checked={enabled}
+          onChange={(next) => { void toggle(next) }}
+          label={label}
+          title={t('resident.switch.hint')}
+          disabled={pending}
+        />
+      </span>
       {error !== null && <span className={css.error} role="status" data-resident-switch-error>{error}</span>}
     </div>
   )

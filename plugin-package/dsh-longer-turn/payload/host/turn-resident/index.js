@@ -19,7 +19,11 @@ const RECORD_REPORT = 'plugin:turn-resident/final-report'
 const RECORD_EVENT = 'plugin:turn-resident/event'
 const RECORD_DEGRADED = 'plugin:turn-resident/degraded'
 const RECORD_SETTING = 'plugin:turn-resident/setting'
+const RECORD_COMMAND = 'plugin:turn-resident/command'
+const RECORD_WAIT = 'plugin:turn-resident/wait'
 const DEFAULT_ENABLED = true
+const MAX_EMPTY_WAKES = 3
+const DEFAULT_WAIT_RECHECK_MS = 30000
 
 function previewOf(content) {
   const texts = []
@@ -67,13 +71,113 @@ export function finalizeDelivered(state, dedupeKey, record, appendReceipt) {
 /**
  * Install the Host core into a Cordis context.
  * @param ctx - Cordis context with agents/tools/sessions services.
- * @param config - optional { maxReportAttempts?: number, autoEnable?: boolean }
+ * @param config - optional { maxReportAttempts?: number } (enabled=true is always auto mode)
  */
+export function sessionHeader(session) {
+  try {
+    if (session && session.header && typeof session.header === 'object') return session.header
+    if (session && typeof session.headerSnapshot === 'function') return session.headerSnapshot()
+  } catch { /* contained */ }
+  return undefined
+}
+
+/** Whether a running agent belongs to a descendant session of sessionId (subagent / AgentTeams members). */
+export function isDescendantAgent(ctx, agent, sessionId) {
+  try {
+    let header = sessionHeader(agent?.session)
+    const seen = new Set()
+    while (header && typeof header.parentSession === 'string' && header.parentSession.length > 0) {
+      if (header.parentSession === sessionId) return true
+      if (seen.has(header.parentSession)) return false
+      seen.add(header.parentSession)
+      const parentSession = ctx.sessions?.get?.(header.parentSession)
+      header = sessionHeader(parentSession)
+    }
+  } catch { /* contained */ }
+  return false
+}
+
+export function collectPendingHolds(ctx, state, holdProbes = new Map()) {
+  const holds = []
+  const sid = state.sessionId
+  // DSH background jobs owned by this agent/session.
+  try {
+    const jobs = ctx.get?.('jobs')
+    if (jobs && typeof jobs.list === 'function') {
+      const listed = jobs.list(sid)
+      const list = Array.isArray(listed) ? listed : (listed?.jobs ?? [])
+      for (const job of list) {
+        if (job && (job.status === 'running' || job.status === 'stopping')) holds.push(`job:${job.id ?? 'unknown'}:${job.status}`)
+      }
+    }
+  } catch { /* probe failure must not block turn end */ }
+  // Running subagent / AgentTeams descendants (parentSession chain in session header).
+  try {
+    let all = []
+    const raw = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : []
+    all = Array.isArray(raw) ? raw : [...raw]
+    for (const other of all) {
+      if (!other || other === state.agent || other.status !== 'running') continue
+      if (isDescendantAgent(ctx, other, sid)) holds.push(`subagent:${other.session?.id ?? 'unknown'}`)
+    }
+  } catch { /* contained */ }
+  // Active watchers and undelivered watcher events for this session.
+  try {
+    const watchers = ctx.get?.('watchers')
+    if (watchers && typeof watchers.list === 'function') {
+      for (const watch of watchers.list(sid) ?? []) {
+        if (watch) holds.push(`watcher:${watch.id ?? 'unknown'}`)
+      }
+      if (typeof watchers.eventsFor === 'function') {
+        const pending = (watchers.eventsFor(sid, { pendingOnly: true }) ?? []).length
+        if (pending > 0) holds.push(`watcher-events:${pending}`)
+      }
+    }
+  } catch { /* contained */ }
+  // Sentinel-compat pending fires (timeout/pattern subscriptions and
+  // unconsumed sidecar fires). Consumes the optional read-only pendingFor()
+  // query; falls back to per-session pending batches when present.
+  try {
+    const compat = ctx.get?.('sentinelCompat')
+    if (compat) {
+      let pending = 0
+      if (typeof compat.pendingFor === 'function') {
+        const value = compat.pendingFor(sid)
+        pending = Array.isArray(value) ? value.length : (typeof value === 'number' ? value : (value?.pending ?? value?.count ?? 0))
+      } else if (Array.isArray(compat.pendingBatches)) {
+        pending = compat.pendingBatches.filter(batch => batch && batch.sessionId === sid).length
+      }
+      if (pending > 0) holds.push(`sentinel:${pending}`)
+    }
+  } catch { /* contained */ }
+  // Generic extension point for other plugins (and AgentTeams pending tasks).
+  for (const [id, probe] of holdProbes) {
+    try {
+      const value = probe({ agent: state.agent, session: state.session, sessionId: sid, state })
+      if (Array.isArray(value)) {
+        for (const item of value) if (item) holds.push(`probe:${id}${typeof item === 'string' ? `:${item}` : ''}`)
+      } else if (value) {
+        holds.push(`probe:${id}${typeof value === 'string' ? `:${value}` : ''}`)
+      }
+    } catch { /* contained */ }
+  }
+  return holds
+}
+
+
 export function apply(ctx, config = {}) {
   const maxReportAttempts = Number.isInteger(config?.maxReportAttempts) && config.maxReportAttempts > 0
     ? config.maxReportAttempts
     : 5
-  const autoEnable = config?.autoEnable === true
+  function waitRecheckMs() {
+    const env = Number(process.env.TR_WAIT_RECHECK_MS)
+    if (Number.isFinite(env) && env > 0) return env
+    const cfg = Number(config?.waitRecheckMs)
+    if (Number.isFinite(cfg) && cfg > 0) return cfg
+    return DEFAULT_WAIT_RECHECK_MS
+  }
+  /** @type {Map<string, (ctxArg: any) => any>} */
+  const holdProbes = new Map()
 
   /** @type {Map<object, any>} */
   const byAgent = new Map()
@@ -90,6 +194,10 @@ export function apply(ctx, config = {}) {
         phase: state.phase,
         mode: state.mode,
         turn: state.turn,
+        ...(state.pendingHolds?.length ? { pendingHolds: [...state.pendingHolds] } : {}),
+        ...(state.turnAuto === true ? { turnAuto: true } : {}),
+        ...(state.turnForced === true ? { turnForced: true } : {}),
+        ...(state.pendingArmed ? { pendingArm: { ...state.pendingArmed } } : {}),
         ...(state.reason ? { reason: state.reason } : {}),
         ...(state.lastExit ? { lastExit: state.lastExit } : {}),
         ...(state.parkedSince !== undefined ? { parkedSince: state.parkedSince } : {}),
@@ -97,9 +205,27 @@ export function apply(ctx, config = {}) {
         ...(state.turnEndedAt != null ? { turnEndedAt: state.turnEndedAt } : {}),
         ...(state.turnEndReason != null ? { turnEndReason: state.turnEndReason } : {}),
         ...(durationOf(state) != null ? { durationMs: durationOf(state) } : {}),
+        ...waitStatusFields(state),
       })
     } catch (error) {
       ctx.logger?.warn?.(`turn-resident: state emit failed: ${String(error)}`)
+    }
+  }
+
+  function waitStatusFields(state) {
+    return {
+      waiting: state.waiting === true,
+      waitMode: state.waitMode ?? null,
+      waitReason: state.waitReason ?? null,
+      boundSources: [...(state.boundSources ?? [])],
+      awaitUser: state.awaitUser === true,
+      waitDeadline: state.waitDeadline ?? null,
+      waitTimeoutMs: state.waitTimeoutMs ?? null,
+      waitDeclaredAt: state.waitDeclaredAt ?? null,
+      waitId: state.waitId ?? null,
+      recentWake: state.recentWake ? { ...state.recentWake } : null,
+      emptyWakeCount: state.emptyWakeCount ?? 0,
+      finishDetach: state.finishDetach === true,
     }
   }
 
@@ -181,6 +307,7 @@ export function apply(ctx, config = {}) {
       if (state.turnResident === true) {
         const qualified = state.finalReport?.status === 'qualified' && state.finalReport?.turn === state.turn
         if (qualified) return 'completed'
+        if (state.turnAuto === true) return 'completed'
         if (state.lastExit === 'disabled' || state.lastExit === 'cancelled') return 'stopped'
         return 'failed'
       }
@@ -214,6 +341,26 @@ export function apply(ctx, config = {}) {
     state.openTurn = null
     state.openStep = null
     state.parkedSince = undefined
+    state.pendingHolds = []
+    clearWaitTimers(state)
+    state.waitIntent = null
+    state.activeWait = null
+    state.waiting = false
+    state.waitMode = null
+    state.waitReason = null
+    state.boundSources = []
+    state.awaitUser = false
+    state.waitDeadline = null
+    state.waitTimeoutMs = null
+    state.waitDeclaredAt = null
+    state.waitId = null
+    state.emptyWakeCount = 0
+    state.finishDetach = false
+    state.turnBaseline = null
+    state.lastStep = null
+    state.turnAuto = false
+    state.turnForced = false
+    state.forcedTurn = null
     setPhase(state, 'off', { lastExit, ...extra })
   }
 
@@ -223,8 +370,16 @@ export function apply(ctx, config = {}) {
     try {
       const events = session.snapshotEvents()
       let lastResidentTurn = null
+      let lastAutoTurn = null
+      let lastForcedTurn = null
       let lastStart = null
       let lastSetting = null
+      const armRecords = new Map()
+      const consumedArms = new Set()
+      const forcedTurns = new Set()
+      let lastArmId = null
+      const waitRecords = new Map()
+      const consumedWaits = new Set()
       const reportByTurn = new Map()
       const endByTurn = new Map()
       const endEventByTurn = new Map()
@@ -233,8 +388,36 @@ export function apply(ctx, config = {}) {
           state.delivered.set(event.data.eventId, event.data)
         } else if (event.type === RECORD_SETTING && event.data && typeof event.data.enabled === 'boolean') {
           lastSetting = event
+        } else if (event.type === RECORD_COMMAND && event.data && typeof event.data === 'object') {
+          if (event.data.kind === 'arm' && event.data.phase === 'armed' && typeof event.data.armId === 'string') {
+            armRecords.set(event.data.armId, event.data)
+            lastArmId = event.data.armId
+          } else if (event.data.kind === 'force' && event.data.phase === 'applied' && event.data.forced === true) {
+            if (typeof event.data.armId === 'string') consumedArms.add(event.data.armId)
+            if (typeof event.data.turn === 'number') {
+              forcedTurns.add(event.data.turn)
+              lastForcedTurn = event.data.turn
+            }
+          }
+        } else if (event.type === RECORD_WAIT && event.data && typeof event.data === 'object') {
+          const data = event.data
+          if (data.kind === 'wait' && data.phase === 'declared' && typeof data.waitId === 'string') {
+            waitRecords.set(data.waitId, data)
+          } else if (data.kind === 'wait' && data.phase === 'consumed' && typeof data.waitId === 'string') {
+            consumedWaits.add(data.waitId)
+          } else if (data.kind === 'wake' && typeof data.waitId === 'string'
+            && (data.phase === 'all-gone' || data.phase === 'timeout' || data.phase === 'lost-holds' || data.phase === 'empty-limit')) {
+            consumedWaits.add(data.waitId)
+          }
         } else if (event.type === RECORD_TURN && event.data && typeof event.data.turn === 'number') {
-          if (event.data.resident === true) lastResidentTurn = event.data.turn
+          if (event.data.resident === true) {
+            lastResidentTurn = event.data.turn
+            if (event.data.auto === true) lastAutoTurn = event.data.turn
+            if (event.data.forced === true) {
+              forcedTurns.add(event.data.turn)
+              lastForcedTurn = event.data.turn
+            }
+          }
         } else if (event.type === RECORD_REPORT && event.data && typeof event.data.turn === 'number') {
           reportByTurn.set(event.data.turn, event.data)
         } else if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
@@ -250,11 +433,24 @@ export function apply(ctx, config = {}) {
         state.settingTime = typeof lastSetting.data.time === 'number' ? lastSetting.data.time : lastSetting.time
         state.settingSeq = lastSetting.seq
       }
+      for (const [armId, record] of armRecords) {
+        if (consumedArms.has(armId)) continue
+        state.pendingArmed = {
+          armId,
+          ...(typeof record.commandId === 'string' ? { commandId: record.commandId } : {}),
+          ...(typeof record.time === 'number' ? { time: record.time } : {}),
+        }
+      }
+      if (state.pendingArmed === null && lastArmId !== null && !consumedArms.has(lastArmId)) {
+        const record = armRecords.get(lastArmId)
+        if (record) state.pendingArmed = { armId: lastArmId, ...(typeof record.commandId === 'string' ? { commandId: record.commandId } : {}), ...(typeof record.time === 'number' ? { time: record.time } : {}) }
+      }
       if (lastStart) {
         const lastTurn = lastStart.data.turn
         state.turn = lastTurn
         state.turnStartedAt = lastStart.time
         state.turnResident = lastTurn === lastResidentTurn
+        state.turnAuto = lastTurn === lastAutoTurn
         const lastEndEvent = endEventByTurn.get(lastTurn)
         state.turnEndedAt = lastEndEvent ? lastEndEvent.time : null
         state.turnEndReason = lastEndEvent
@@ -262,16 +458,40 @@ export function apply(ctx, config = {}) {
           : null
         const lastReport = reportByTurn.get(lastTurn)
         if (lastReport) state.finalReport = lastReport
+        // A forced turn that is still open after a resume keeps its per-turn
+        // force; a closed forced turn expired at turn/end.
+        if (lastEndEvent === undefined && forcedTurns.has(lastTurn)) {
+          state.forcedTurn = lastTurn
+          state.turnForced = true
+          state.turnResident = true
+          state.turnAuto = true
+        }
       }
       if (source === 'resume' && lastResidentTurn !== null && state.enabled !== false) {
         const ended = endByTurn.get(lastResidentTurn)
         const report = reportByTurn.get(lastResidentTurn)
         const lost = ended === undefined || ended?.kind === 'interrupted'
         if (lost && report?.status !== 'qualified') {
-          state.mode = 'resident'
+          const lostAuto = lastResidentTurn === lastAutoTurn
+          state.mode = lostAuto ? 'auto' : 'resident'
           state.reason = 'resumed-after-restart'
           state.pendingDegraded = { lostTurn: lastResidentTurn, reason: 'host-restart-new-turn' }
-          if (typeof agent.enableTurnResidency === 'function') {
+          let openWait = null
+          for (const record of waitRecords.values()) {
+            if (consumedWaits.has(record.waitId)) continue
+            if (record.turn !== lastResidentTurn) continue
+            if (openWait === null || (record.time ?? 0) >= (openWait.time ?? 0)) openWait = record
+          }
+          if (openWait !== null) {
+            state.pendingLostWait = {
+              waitId: openWait.waitId,
+              turn: openWait.turn,
+              boundSources: Array.isArray(openWait.boundSources) ? [...openWait.boundSources] : [],
+              awaitUser: openWait.awaitUser === true,
+              timeoutMs: Number(openWait.timeoutMs) || 0,
+            }
+          }
+          if (!lostAuto && typeof agent.enableTurnResidency === 'function') {
             agent.enableTurnResidency({ reason: 'resumed-after-restart' })
           }
           const degraded = {
@@ -367,16 +587,226 @@ export function apply(ctx, config = {}) {
       turnEndedAt: null,
       turnEndReason: null,
       turnResident: false,
+      turnAuto: false,
+      turnForced: false,
+      forcedTurn: null,
+      pendingArmed: null,
+      forceCounter: 0,
+      pendingHolds: [],
+      turnBaseline: null,
+      waitIntent: null,
+      activeWait: null,
+      waiting: false,
+      waitMode: null,
+      waitReason: null,
+      boundSources: [],
+      awaitUser: false,
+      waitDeadline: null,
+      waitTimeoutMs: null,
+      waitDeclaredAt: null,
+      waitId: null,
+      recentWake: null,
+      emptyWakeCount: 0,
+      finishDetach: false,
+      waitCounter: 0,
+      waitTimer: null,
+      recheckTimer: null,
+      pendingLostWait: null,
+      lastStep: null,
       deliveredSkipped: 0,
     }
     byAgent.set(agent, state)
     bySession.set(state.sessionId, state)
     resumeScan(state, source)
 
-    if (autoEnable && state.enabled !== false) {
-      enableAgent(agent, { reason: 'auto-enable' })
-    }
+    if (state.enabled !== false && state.mode === 'off') enterAutoState(state, 'auto')
     return state
+  }
+
+  function enterAutoState(state, reason = 'auto') {
+    if (state.enabled === false) return false
+    if (state.mode === 'resident' || state.mode === 'degraded') return false
+    state.mode = 'auto'
+    state.reason = reason
+    state.lastExit = null
+    state.pendingHolds = []
+    // Auto mode never parks unconditionally: clear any stale kernel arm and
+    // decide at each agent/turn-stopping boundary from live pending holds.
+    try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
+    if (state.turnOpen) {
+      state.turnResident = true
+      state.turnAuto = true
+      setPhase(state, 'active', { reason })
+      if (state.turn !== null && state.turnMarkerFor !== state.turn) {
+        state.turnMarkerFor = state.turn
+        const turn = state.turn
+        queueMicrotask(() => {
+          appendRecordSafe(state, RECORD_TURN, {
+            v: 1, turn, resident: true, auto: true, reason,
+            hostEpoch: `${process.pid}-${Date.now()}`, time: Date.now(),
+          })
+        })
+      }
+    } else {
+      setPhase(state, 'armed', { reason })
+    }
+    return true
+  }
+
+  function isForcedTurn(state) {
+    return state.turnForced === true && state.forcedTurn !== null && state.forcedTurn === state.turn
+  }
+
+  function isAutoLike(state) {
+    return state.mode === 'auto' || isForcedTurn(state)
+  }
+
+  /** Reset per-turn accounting when a forced OFF turn is discovered at user/message. */
+  function resetTurnTracking(state) {
+    state.ledger = []
+    state.stepSources = new Map()
+    state.finalReport = null
+    state.finalizingLedger = null
+    state.reportAttemptSteps = new Set()
+    state.pendingSubmission = null
+    state.reportDraft = null
+    state.attempts = 0
+    state.pendingHolds = []
+    state.openStep = null
+    clearWaitTimers(state)
+    state.waitIntent = null
+    state.activeWait = null
+    state.waiting = false
+    state.waitMode = null
+    state.waitReason = null
+    state.boundSources = []
+    state.awaitUser = false
+    state.waitDeadline = null
+    state.waitTimeoutMs = null
+    state.waitDeclaredAt = null
+    state.waitId = null
+    state.recentWake = null
+    state.emptyWakeCount = 0
+    state.finishDetach = false
+    state.lastStep = null
+    state.turnBaseline = null
+  }
+
+  function messageSource(event) {
+    const data = event.data && typeof event.data === 'object' ? event.data : {}
+    const message = data.message && typeof data.message === 'object' ? data.message : data
+    const source = message?.source ?? data.source ?? null
+    return { message, source, kind: typeof source?.kind === 'string' ? source.kind : undefined }
+  }
+
+  /**
+   * Durable one-shot arm: the next ordinary user message (source.kind='user')
+   * in this session starts a forced long-turn turn, even when the persistent
+   * session switch is OFF.
+   */
+  function armLongTurn(state, commandId) {
+    if (state.pendingArmed) return { armed: false, already: true, ...state.pendingArmed }
+    const armId = `arm-${process.pid}-${Date.now()}-${++state.forceCounter}`
+    const record = jsonSafe({
+      v: 1,
+      kind: 'arm',
+      phase: 'armed',
+      armId,
+      commandId: typeof commandId === 'string' ? commandId : undefined,
+      source: 'command',
+      time: Date.now(),
+    })
+    const seq = appendRecordSafe(state, RECORD_COMMAND, record)
+    if (seq === undefined) return { armed: false, reason: 'persist-failed' }
+    state.pendingArmed = { armId, commandId: record.commandId, time: record.time, seq }
+    emitState(state)
+    return { armed: true, already: false, armId, seq }
+  }
+
+  /**
+   * Apply the one-turn forced auto semantics when a /long-turn task message or
+   * an armed ordinary user message enters the current turn. Runs for both
+   * enabled=false (OFF) and enabled=true sessions without changing the
+   * persistent setting record or the session-level switch.
+   */
+  function applyLongTurnForce(state, event, cause) {
+    const { message, source, kind } = messageSource(event)
+    let detail = null
+    if (kind === 'long-turn-command') {
+      detail = {
+        cause: 'task',
+        commandId: typeof source?.commandId === 'string' ? source.commandId : undefined,
+        messageId: typeof message?.id === 'string' ? message.id : undefined,
+      }
+    } else if (kind === 'user' && state.pendingArmed) {
+      const armed = state.pendingArmed
+      state.pendingArmed = null
+      detail = {
+        cause: 'arm',
+        armId: armed.armId,
+        commandId: armed.commandId,
+        messageId: typeof message?.id === 'string' ? message.id : undefined,
+      }
+    }
+    if (detail === null) return false
+    if (state.turn === null || typeof state.turn !== 'number' || !state.turnOpen) return false
+    const turn = state.turn
+    const already = isForcedTurn(state)
+    state.forcedTurn = turn
+    state.turnForced = true
+    state.forceCounter += 1
+    state.reason = cause === 'arm' || detail.cause === 'arm' ? 'long-turn-command-arm' : 'long-turn-command'
+    if (state.enabled === false) {
+      // Forced OFF turn: behave like an auto turn for this turn only. The
+      // persistent switch stays OFF and state.mode stays 'off'.
+      if (!already) resetTurnTracking(state)
+      captureTurnBaseline(state)
+      state.turnResident = true
+      state.turnAuto = true
+      if (state.phase === 'off') setPhase(state, 'active', { reason: state.reason })
+      try { state.agent.disableTurnResidency?.('force-evaluate') } catch { /* fail-open */ }
+    } else if (state.mode === 'off' && !already) {
+      state.turnResident = true
+      state.turnAuto = true
+      resetTurnTracking(state)
+    }
+    const forceId = `force-${process.pid}-${Date.now()}-${state.forceCounter}`
+    const applied = jsonSafe({
+      v: 1,
+      kind: 'force',
+      phase: 'applied',
+      forceId,
+      turn,
+      forced: true,
+      source: 'command',
+      ...(detail.armId ? { armId: detail.armId } : {}),
+      ...(detail.commandId ? { commandId: detail.commandId } : {}),
+      ...(detail.messageId ? { messageId: detail.messageId } : {}),
+      time: Date.now(),
+    })
+    queueMicrotask(() => { appendRecordSafe(state, RECORD_COMMAND, applied) })
+    // OFF turns have no turn/start auto record: write the single forced turn
+    // record UI reads (resident+auto+forced). ON auto turns already wrote their
+    // unique turn record and the force record above marks them as forced.
+    if (state.enabled === false) {
+      const turnRecord = jsonSafe({
+        v: 1,
+        turn,
+        resident: true,
+        auto: true,
+        forced: true,
+        source: 'command',
+        reason: state.reason ?? 'long-turn-command',
+        ...(detail.armId ? { armId: detail.armId } : {}),
+        ...(detail.commandId ? { commandId: detail.commandId } : {}),
+        hostEpoch: `${process.pid}-${Date.now()}`,
+        time: Date.now(),
+      })
+      state.turnMarkerFor = turn
+      queueMicrotask(() => { appendRecordSafe(state, RECORD_TURN, turnRecord) })
+    }
+    emitState(state)
+    return true
   }
 
   function enableAgent(agent, opts = {}) {
@@ -395,6 +825,8 @@ export function apply(ctx, config = {}) {
     state.mode = 'resident'
     state.reason = typeof opts.reason === 'string' ? opts.reason : 'enabled'
     state.lastExit = null
+    state.pendingHolds = []
+    state.turnAuto = false
     agent.enableTurnResidency({ reason: state.reason })
     if (state.phase === 'off' || state.phase === 'degraded') {
       setPhase(state, state.turnOpen ? 'active' : 'armed')
@@ -420,8 +852,8 @@ export function apply(ctx, config = {}) {
     return true
   }
 
-  function armKernelResidency(state) {
-    if (state.mode !== 'resident') return
+  function armKernelResidency(state, opts = {}) {
+    if (state.mode !== 'resident' && !(opts.auto === true && (state.mode === 'auto' || isForcedTurn(state)))) return
     if (typeof state.agent.enableTurnResidency === 'function') {
       try {
         state.agent.enableTurnResidency({ reason: state.reason ?? 'resident' })
@@ -478,10 +910,35 @@ export function apply(ctx, config = {}) {
   function finishAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
-    if (state.enabled === false) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
-    if (state.mode !== 'resident') return { accepted: false, turn: state.turn, reason: 'not-resident' }
+    if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
+    if (state.mode !== 'resident' && state.mode !== 'auto' && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'not-resident' }
     if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
     if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
+    // v0.0.5 explicit finish/detach override (auto/forced turns only): the
+    // model declares the task complete even while owned holds are still live.
+    // It skips the two-step report (auto turns already complete natively),
+    // never mutates the persistent switch, and never kills background holds.
+    if (opts.detach === true && isAutoLike(state)) {
+      const reason = typeof opts.reason === 'string' && opts.reason.length > 0 ? opts.reason : 'explicit-detach'
+      state.finishDetach = true
+      state.waitIntent = null
+      state.reason = reason
+      state.pendingHolds = []
+      clearActiveWait(state, 'disarm', { emit: false })
+      state.finishDetach = true
+      try { agent.disableTurnResidency?.('explicit-detach') } catch { /* fail-open */ }
+      appendWaitRecord(state, {
+        v: 1,
+        kind: 'finish',
+        phase: 'detach',
+        turn: state.turn,
+        reason,
+        source: 'tool',
+        time: Date.now(),
+      })
+      emitState(state)
+      return { accepted: true, turn: state.turn, detach: true, reason: 'explicit-detach', protocol: 'auto-detach' }
+    }
     const ledger = currentLedger(state)
     state.finalizingLedger = ledger
     state.attempts = 0
@@ -491,8 +948,8 @@ export function apply(ctx, config = {}) {
     // Keep residency armed during finalizing: a rejected/leftover boundary can
     // continue in the same turn (including promoting queued next-turn input);
     // a qualified report calls sealTurn() to close the turn unconditionally.
-    armKernelResidency(state)
     setPhase(state, 'finalizing')
+    armKernelResidency(state, { auto: true })
     const instruction = ledgerInstruction(ledger)
     const message = createUserMessage({
       content: [{ type: 'text', text: instruction.text }],
@@ -510,7 +967,7 @@ export function apply(ctx, config = {}) {
   function submitReport(agent, args) {
     const state = byAgent.get(agent)
     if (!state) return { recorded: false, reason: 'unknown-agent' }
-    if (state.enabled === false) return { recorded: false, reason: 'session-disabled' }
+    if (state.enabled === false && !isForcedTurn(state)) return { recorded: false, reason: 'session-disabled' }
     if (state.phase !== 'finalizing') return { recorded: false, reason: 'not-finalizing' }
     const coveredSteps = Array.isArray(args?.coveredSteps)
       ? [...new Set(args.coveredSteps.filter(value => Number.isInteger(value)))]
@@ -554,7 +1011,7 @@ export function apply(ctx, config = {}) {
   function validateFinalReport(agent, signal) {
     const state = byAgent.get(agent)
     if (!state || state.phase !== 'finalizing') return
-    if (state.enabled === false) return
+    if (state.enabled === false && !isForcedTurn(state)) return
     // A cancelled/aborted turn must never be recorded as qualified or rejected.
     if (signal?.aborted === true) return
     const draft = state.reportDraft
@@ -770,9 +1227,11 @@ export function apply(ctx, config = {}) {
         sessionId,
         enabled: setting.enabled,
         enabledSource: setting.enabledSource,
-        mode: 'off',
+        mode: setting.enabled ? 'auto' : 'off',
         phase: 'off',
         turn: null,
+        pendingHolds: [],
+        ...waitStatusFields({}),
         ledger: [],
       })
     }
@@ -785,6 +1244,10 @@ export function apply(ctx, config = {}) {
       mode: state.mode,
       phase: state.phase,
       turn: state.turn,
+      pendingHolds: [...(state.pendingHolds ?? [])],
+      ...(state.turnAuto === true ? { turnAuto: true } : {}),
+      ...(state.turnForced === true ? { turnForced: true } : {}),
+      ...(state.pendingArmed ? { pendingArm: { ...state.pendingArmed } } : {}),
       ...(state.reason != null ? { reason: state.reason } : {}),
       ...(state.lastExit != null ? { lastExit: state.lastExit } : {}),
       ...(state.parkedSince !== undefined ? { parkedSince: state.parkedSince } : {}),
@@ -796,6 +1259,7 @@ export function apply(ctx, config = {}) {
       ledger: currentLedger(state),
       ...(state.finalReport ? { finalReport: { ...state.finalReport } } : {}),
       ...(state.lastAgentError ? { lastAgentError: { ...state.lastAgentError } } : {}),
+      ...waitStatusFields(state),
     })
   }
 
@@ -822,8 +1286,10 @@ export function apply(ctx, config = {}) {
       }
       return
     }
-    // ON only opens the feature gate; it never auto-enables residency or finish.
-    emitState(state)
+    // ON selects auto long-turn mode: each stop boundary decides from holds;
+    // it never parks unconditionally and never requires a model tool call.
+    if (state.mode === 'off' || state.phase === 'off' || state.mode === 'degraded') enterAutoState(state, 'auto-setting')
+    else emitState(state)
   }
 
   function setEnabledInternal(agentOrSessionId, enabled, opts = {}) {
@@ -900,6 +1366,16 @@ export function apply(ctx, config = {}) {
       return finishAgent(agent, opts)
     },
     status: statusOf,
+    registerHoldProbe(id, fn) {
+      if (typeof id !== 'string' || id.length === 0 || typeof fn !== 'function') return () => {}
+      const key = id.slice(0, 80)
+      holdProbes.set(key, fn)
+      return () => { if (holdProbes.get(key) === fn) holdProbes.delete(key) }
+    },
+    pendingHolds(sessionId) {
+      const state = bySession.get(sessionId)
+      return state ? [...(state.pendingHolds ?? [])] : []
+    },
     state(sessionId) {
       const sid = sessionIdOf(sessionId) ?? (typeof sessionId === 'string' ? sessionId : '')
       return statusOf(sid)
@@ -931,6 +1407,673 @@ export function apply(ctx, config = {}) {
   const service = Object.create(serviceProto)
   service.typertRemote = Object.freeze({ service, serviceKey: 'turnResident', namespace: 'turnResident' })
 
+  function collectHolds(state) {
+    return collectPendingHolds(ctx, state, holdProbes)
+  }
+
+  // ---- v0.0.5 wait-intent lifecycle ---------------------------------------
+  // Two keys: the model declares intent (turn_resident_wait / finish detach),
+  // the Host guarantees a wake path, ownership and bounded empty wakes.
+
+  function holdKeyOf(hold) {
+    const text = String(hold)
+    const parts = text.split(':')
+    const kind = parts[0]
+    if (kind === 'job') return `job:${parts[1] ?? 'unknown'}`
+    if (kind === 'probe') return `probe:${parts[1] ?? 'unknown'}`
+    if (kind === 'watcher-events') return 'watcher-events'
+    if (kind === 'sentinel') return 'sentinel'
+    if (kind === 'watcher') return `watcher:${parts[1] ?? 'unknown'}`
+    return text
+  }
+
+  function countPrefix(holds, prefix) {
+    let total = 0
+    for (const hold of holds) {
+      const text = String(hold)
+      if (!text.startsWith(prefix)) continue
+      const value = Number(text.slice(prefix.length))
+      if (Number.isFinite(value)) total += value
+    }
+    return total
+  }
+
+  function uniqueStrings(values) {
+    const out = []
+    for (const value of values) if (!out.includes(value)) out.push(value)
+    return out
+  }
+
+  /**
+   * Ownership baseline captured at turn start. Jobs/watchers/probes that were
+   * already live before this turn are unrelated pre-existing holds and do not
+   * keep the turn open. Descendant agents (including AgentTeams members whose
+   * parentSession chain reaches this session) are the same task tree and are
+   * always owned while running.
+   */
+  function captureTurnBaseline(state) {
+    const holds = collectHolds(state)
+    state.turnBaseline = {
+      keys: new Set(holds.map(holdKeyOf)),
+      sentinelCount: countPrefix(holds, 'sentinel:'),
+      watcherEventsCount: countPrefix(holds, 'watcher-events:'),
+    }
+  }
+
+  function ensureTurnBaseline(state) {
+    if (state.turnBaseline === null || state.turnBaseline === undefined) captureTurnBaseline(state)
+  }
+
+  function collectOwnedHolds(state) {
+    ensureTurnBaseline(state)
+    const base = state.turnBaseline
+    const holds = collectHolds(state)
+    const sentinelNow = countPrefix(holds, 'sentinel:')
+    const eventsNow = countPrefix(holds, 'watcher-events:')
+    const owned = []
+    let newWatcher = false
+    for (const hold of holds) {
+      const text = String(hold)
+      const kind = text.split(':')[0]
+      const key = holdKeyOf(text)
+      if (kind === 'job') {
+        if (!base.keys.has(key)) owned.push(text)
+      } else if (kind === 'subagent') {
+        owned.push(text)
+      } else if (kind === 'watcher') {
+        if (!base.keys.has(key)) {
+          owned.push(text)
+          newWatcher = true
+        }
+      } else if (kind === 'watcher-events') {
+        if (eventsNow > base.watcherEventsCount || newWatcher) owned.push(text)
+      } else if (kind === 'sentinel') {
+        if (sentinelNow > base.sentinelCount) owned.push(text)
+      } else if (kind === 'probe') {
+        if (!base.keys.has(key)) owned.push(text)
+      } else if (!base.keys.has(key)) {
+        owned.push(text)
+      }
+    }
+    return owned
+  }
+
+  function matchesHoldToken(hold, token) {
+    const t = String(token).trim()
+    if (t === '') return false
+    const full = String(hold)
+    if (full === t || holdKeyOf(full) === t) return true
+    const parts = full.split(':')
+    if (parts[0] === t) return true
+    if (parts.includes(t)) return true
+    if (full.startsWith(`${t}:`)) return true
+    return false
+  }
+
+  function resolveSources(liveHolds, sources) {
+    const bound = []
+    const matched = []
+    const unknown = []
+    for (const raw of sources) {
+      const token = String(raw ?? '').trim()
+      if (token === '') continue
+      let found = false
+      for (const hold of liveHolds) {
+        if (!matchesHoldToken(hold, token)) continue
+        found = true
+        const key = holdKeyOf(hold)
+        if (!bound.includes(key)) bound.push(key)
+        if (!matched.includes(hold)) matched.push(hold)
+      }
+      if (!found && !unknown.includes(token)) unknown.push(token)
+    }
+    return { bound, matched, unknown }
+  }
+
+  function liveBoundHolds(state, boundSources) {
+    const holds = collectHolds(state)
+    const live = (boundSources ?? []).filter(key => holds.some(hold => holdKeyOf(hold) === key))
+    const matched = holds.filter(hold => live.includes(holdKeyOf(hold)))
+    return { holds, live, matched }
+  }
+
+  function makeWaitId(state) {
+    state.waitCounter = (state.waitCounter ?? 0) + 1
+    return `wait-${process.pid}-${Date.now()}-${state.waitCounter}`
+  }
+
+  function makeWakeId(state) {
+    state.waitCounter = (state.waitCounter ?? 0) + 1
+    return `wake-${process.pid}-${Date.now()}-${state.waitCounter}`
+  }
+
+  function appendWaitRecord(state, record) {
+    try {
+      return appendRecordSafe(state, RECORD_WAIT, jsonSafe(record))
+    } catch {
+      return undefined
+    }
+  }
+
+  function clearWaitTimer(state) {
+    if (state.waitTimer !== null && state.waitTimer !== undefined) {
+      try { clearTimeout(state.waitTimer) } catch { /* contained */ }
+      state.waitTimer = null
+    }
+  }
+
+  function clearRecheckTimer(state) {
+    if (state.recheckTimer !== null && state.recheckTimer !== undefined) {
+      try { clearTimeout(state.recheckTimer) } catch { /* contained */ }
+      state.recheckTimer = null
+    }
+  }
+
+  function clearWaitTimers(state) {
+    clearWaitTimer(state)
+    clearRecheckTimer(state)
+  }
+
+  function clearWaitFields(state) {
+    state.waiting = false
+    state.waitMode = null
+    state.waitReason = null
+    state.boundSources = []
+    state.awaitUser = false
+    state.waitDeadline = null
+    state.waitTimeoutMs = null
+    state.waitDeclaredAt = null
+    state.waitId = null
+  }
+
+  function clearActiveWait(state, reason = 'disarm', opts = {}) {
+    const active = state.activeWait
+    clearWaitTimers(state)
+    if (active) {
+      const consumed = {
+        v: 1,
+        kind: 'wait',
+        phase: 'consumed',
+        waitId: active.waitId,
+        turn: active.turn ?? state.turn,
+        reason,
+        time: Date.now(),
+      }
+      // Consumed records are often emitted from inside session/event dispatch
+      // (step/start, turn/end); defer to a microtask like the turn records so
+      // plugin-record publication never runs inside the append boundary.
+      queueMicrotask(() => { try { appendWaitRecord(state, consumed) } catch { /* contained */ } })
+    }
+    state.activeWait = null
+    clearWaitFields(state)
+    state.pendingHolds = []
+    if (opts.emit !== false) emitState(state)
+  }
+
+  function waitModeLabel(mode) {
+    if (mode === 'auto') return 'auto'
+    if (mode === 'await-user') return 'await-user'
+    if (mode === 'timeout') return 'timeout'
+    return 'explicit'
+  }
+
+  function activateWaitPlan(state, plan) {
+    if (state.activeWait) clearActiveWait(state, 'disarm', { emit: false })
+    const now = Date.now()
+    const waitId = typeof plan.waitId === 'string' && plan.waitId.length > 0 ? plan.waitId : makeWaitId(state)
+    const boundSources = uniqueStrings(plan.boundSources ?? [])
+    const awaitUser = plan.awaitUser === true
+    const timeoutMs = Number.isFinite(plan.timeoutMs) && plan.timeoutMs > 0 ? Math.floor(plan.timeoutMs) : 0
+    const deadline = timeoutMs > 0 ? (Number.isFinite(plan.deadline) ? plan.deadline : (Number.isFinite(plan.declaredAt) ? plan.declaredAt : now) + timeoutMs) : null
+    const mode = waitModeLabel(plan.mode ?? (boundSources.length > 0 ? 'explicit' : (awaitUser ? 'await-user' : 'timeout')))
+    const reason = typeof plan.reason === 'string' && plan.reason.length > 0
+      ? plan.reason
+      : (mode === 'auto' ? 'auto-owned-holds' : (mode === 'await-user' ? 'await-user' : (mode === 'timeout' ? 'timeout-checkpoint' : 'explicit-wait')))
+    const { matched } = liveBoundHolds(state, boundSources)
+    const active = {
+      waitId,
+      turn: state.turn,
+      mode,
+      boundSources,
+      awaitUser,
+      timeoutMs,
+      deadline,
+      reason,
+      source: plan.source ?? (mode === 'auto' ? 'auto' : 'tool'),
+      declaredAt: Number.isFinite(plan.declaredAt) ? plan.declaredAt : now,
+    }
+    state.activeWait = active
+    state.waiting = true
+    state.waitMode = mode
+    state.waitReason = reason
+    state.boundSources = [...boundSources]
+    state.awaitUser = awaitUser
+    state.waitTimeoutMs = timeoutMs > 0 ? timeoutMs : null
+    state.waitDeadline = deadline
+    state.waitDeclaredAt = active.declaredAt
+    state.waitId = waitId
+    state.pendingHolds = Array.isArray(plan.pendingHolds) ? [...plan.pendingHolds] : matched
+    if (mode === 'auto') {
+      const summary = boundSources.slice(0, 4).join(',') + (boundSources.length > 4 ? `,+${boundSources.length - 4}` : '')
+      state.reason = `auto-hold:${summary}`
+    } else {
+      state.reason = `wait:${mode}${boundSources.length > 0 ? `:${boundSources.slice(0, 4).join(',')}` : ''}`
+    }
+    state.lastExit = null
+    state.agent.enableTurnResidency?.({ reason: state.reason })
+    appendWaitRecord(state, {
+      v: 1,
+      kind: 'wait',
+      phase: 'declared',
+      waitId,
+      turn: state.turn,
+      mode,
+      boundSources,
+      awaitUser,
+      ...(timeoutMs > 0 ? { timeoutMs, deadline } : {}),
+      ...(plan.reason !== undefined ? { reason } : {}),
+      source: active.source,
+      time: now,
+    })
+    emitState(state)
+    return active
+  }
+
+  function syntheticMessageFor(state, label, wakeId, waitId, boundSources) {
+    let text
+    if (label === 'wait-timeout') {
+      text = '[turn-resident] 等待检查点到期（wait-timeout）。请重新评估当前任务状态（检查后台工作/子代理/用户输入）；如需继续等待，请重新调用 turn_resident_wait 并绑定仍然 live 的来源或新的 timeoutMs；如已完成，请调用 turn_resident_finish（auto 模式可用 detach:true 立即结束）。'
+    } else if (label === 'lost-holds') {
+      text = '[turn-resident] 宿主重启后上一等待所绑定的来源已不可用（lost-holds）。请不要假设旧等待仍在继续：重新核对仍然 live 的来源并重新调用 turn_resident_wait，或调用 turn_resident_finish（auto 模式可用 detach:true）结束。'
+    } else {
+      text = '[turn-resident] 等待源已结束（holds-gone）：此前绑定的等待源均已不再活动，且没有产生可用的新消息。请重新评估当前任务：如需继续等待，调用 turn_resident_wait 绑定仍然 live 的来源/awaitUser/timeoutMs；如已完成，调用 turn_resident_finish（auto 模式可用 detach:true 立即结束）；如仍需后台工作请先发起再等待。'
+    }
+    return createUserMessage({
+      content: [{ type: 'text', text }],
+      source: {
+        kind: 'turn-resident/wait',
+        form: 'notice',
+        label,
+        summary: label,
+        wakeId,
+        ...(waitId ? { waitId } : {}),
+        ...(boundSources && boundSources.length > 0 ? { boundSources: [...boundSources] } : {}),
+        turn: state.turn,
+        synthetic: true,
+      },
+    })
+  }
+
+  /**
+   * Inject one synthetic same-turn next-step message (all-gone / timeout /
+   * lost-holds) so the model re-evaluates instead of the turn ending silently
+   * or parking forever. Bounded by MAX_EMPTY_WAKES consecutive synthetic wakes.
+   */
+  function injectSyntheticWake(state, label, info = {}) {
+    if (info.counted !== true) state.emptyWakeCount = (state.emptyWakeCount ?? 0) + 1
+    const now = Date.now()
+    const active = state.activeWait
+    const waitId = info.waitId ?? active?.waitId ?? null
+    const boundSources = uniqueStrings(info.boundSources ?? active?.boundSources ?? [])
+    if (state.emptyWakeCount > MAX_EMPTY_WAKES) {
+      clearActiveWait(state, 'disarm', { emit: false })
+      state.waitIntent = null
+      state.waiting = false
+      state.finishDetach = false
+      state.lastExit = 'wait-empty-wake-limit'
+      state.reason = 'wait-empty-wake-limit'
+      try { state.agent.disableTurnResidency?.('wait-empty-wake-limit') } catch { /* fail-open */ }
+      const wakeId = makeWakeId(state)
+      appendWaitRecord(state, {
+        v: 1,
+        kind: 'wake',
+        phase: 'empty-limit',
+        wakeId,
+        turn: state.turn,
+        ...(waitId ? { waitId } : {}),
+        label: 'empty-limit',
+        boundSources,
+        synthetic: false,
+        time: now,
+      })
+      state.recentWake = {
+        kind: 'empty-limit',
+        label: 'empty-limit',
+        at: now,
+        turn: state.turn,
+        ...(waitId ? { waitId } : {}),
+        synthetic: false,
+        emptyWakeCount: state.emptyWakeCount,
+      }
+      emitState(state)
+      return { injected: false, limit: true }
+    }
+    if (active) clearActiveWait(state, 'synthetic', { emit: false })
+    state.waitIntent = null
+    state.waiting = false
+    state.pendingHolds = []
+    const wakeId = makeWakeId(state)
+    const message = syntheticMessageFor(state, label, wakeId, waitId, boundSources)
+    const phase = label === 'holds-gone' ? 'all-gone' : (label === 'wait-timeout' ? 'timeout' : label)
+    appendWaitRecord(state, {
+      v: 1,
+      kind: 'wake',
+      phase,
+      wakeId,
+      turn: state.turn,
+      ...(waitId ? { waitId } : {}),
+      label: label === 'holds-gone' ? 'holds-gone' : label,
+      boundSources,
+      synthetic: true,
+      messageId: message.id,
+      time: now,
+    })
+    state.recentWake = {
+      kind: phase,
+      label,
+      at: now,
+      turn: state.turn,
+      ...(waitId ? { waitId } : {}),
+      synthetic: true,
+      emptyWakeCount: state.emptyWakeCount,
+    }
+    try {
+      state.agent.steer(message)
+    } catch (error) {
+      failOpen(state, 'error', { reason: `wait-synthetic-inject-failed: ${String(error)}` })
+      return { injected: false, error: String(error) }
+    }
+    emitState(state)
+    return { injected: true, wakeId, messageId: message.id }
+  }
+
+  function scheduleRecheck(state, waitId) {
+    const delay = waitRecheckMs()
+    if (!(delay > 0)) return
+    const timer = setTimeout(() => {
+      state.recheckTimer = null
+      try {
+        const active = state.activeWait
+        if (!state.turnOpen || !active || active.waitId !== waitId) return
+        if (state.parkedSince === undefined) return
+        const { live } = liveBoundHolds(state, active.boundSources)
+        if (live.length > 0) {
+          scheduleRecheck(state, waitId)
+          return
+        }
+        if (active.awaitUser || active.timeoutMs > 0) {
+          // Still wakeable by the user/timer; just stop bound sources aging.
+          active.boundSources = []
+          state.boundSources = []
+          state.pendingHolds = []
+          emitState(state)
+          return
+        }
+        injectSyntheticWake(state, 'holds-gone', { waitId, counted: false, boundSources: active.boundSources })
+      } catch (error) {
+        ctx.logger?.warn?.(`turn-resident: wait recheck failed: ${String(error)}`)
+      }
+    }, delay)
+    if (typeof timer.unref === 'function') timer.unref()
+    state.recheckTimer = timer
+  }
+
+  function scheduleWaitTimeout(state, waitId) {
+    const active = state.activeWait
+    if (!active || active.waitId !== waitId || !(active.timeoutMs > 0)) return
+    const delay = Math.max(0, (active.deadline ?? Date.now()) - Date.now())
+    const timer = setTimeout(() => {
+      state.waitTimer = null
+      try {
+        const current = state.activeWait
+        if (!state.turnOpen || !current || current.waitId !== waitId) return
+        injectSyntheticWake(state, 'wait-timeout', { waitId, counted: false, boundSources: current.boundSources })
+      } catch (error) {
+        ctx.logger?.warn?.(`turn-resident: wait timeout failed: ${String(error)}`)
+      }
+    }, delay)
+    if (typeof timer.unref === 'function') timer.unref()
+    state.waitTimer = timer
+  }
+
+  function armWaitTimers(state) {
+    clearWaitTimer(state)
+    clearRecheckTimer(state)
+    const active = state.activeWait
+    if (!active) return
+    if (active.timeoutMs > 0) scheduleWaitTimeout(state, active.waitId)
+    if (active.boundSources.length > 0) scheduleRecheck(state, active.waitId)
+  }
+
+  function evaluateAutoStop(state, payload) {
+    const emptyWake = payload?.emptyWake === true
+    if (state.finishDetach) {
+      clearActiveWait(state, 'disarm', { emit: false })
+      state.waitIntent = null
+      state.waiting = false
+      try { state.agent.disableTurnResidency?.('explicit-detach') } catch { /* fail-open */ }
+      emitState(state)
+      return
+    }
+    if (emptyWake) {
+      handleEmptyWake(state)
+      return
+    }
+    const holds = collectHolds(state)
+    const explicit = state.waitIntent ?? null
+    if (explicit) {
+      state.waitIntent = null
+      const live = explicit.boundSources.filter(key => holds.some(hold => holdKeyOf(hold) === key))
+      const hasWakePath = live.length > 0 || explicit.awaitUser === true || (explicit.timeoutMs > 0)
+      if (!hasWakePath) {
+        injectSyntheticWake(state, 'holds-gone', {
+          waitId: explicit.waitId,
+          counted: false,
+          boundSources: explicit.boundSources,
+        })
+        return
+      }
+      const mode = live.length > 0 ? 'explicit' : (explicit.awaitUser ? 'await-user' : 'timeout')
+      activateWaitPlan(state, {
+        waitId: explicit.waitId,
+        mode,
+        boundSources: live,
+        awaitUser: explicit.awaitUser === true,
+        timeoutMs: explicit.timeoutMs,
+        deadline: explicit.deadline,
+        declaredAt: explicit.declaredAt,
+        reason: explicit.reason,
+        source: 'tool',
+      })
+      return
+    }
+    const owned = collectOwnedHolds(state)
+    if (owned.length > 0) {
+      const boundSources = uniqueStrings(owned.map(holdKeyOf))
+      const waitId = makeWaitId(state)
+      activateWaitPlan(state, {
+        waitId,
+        mode: 'auto',
+        boundSources,
+        awaitUser: false,
+        timeoutMs: 0,
+        deadline: null,
+        reason: 'auto-owned-holds',
+        source: 'auto',
+        pendingHolds: owned,
+      })
+      return
+    }
+    clearActiveWait(state, 'disarm', { emit: false })
+    state.waitIntent = null
+    state.waiting = false
+    try { state.agent.disableTurnResidency?.('auto-no-holds') } catch { /* fail-open */ }
+    emitState(state)
+  }
+
+  function handleEmptyWake(state) {
+    state.emptyWakeCount = (state.emptyWakeCount ?? 0) + 1
+    const active = state.activeWait
+    const holds = collectHolds(state)
+    if (active) {
+      const live = active.boundSources.filter(key => holds.some(hold => holdKeyOf(hold) === key))
+      const hasWakePath = live.length > 0 || active.awaitUser === true || active.timeoutMs > 0
+      if (hasWakePath) {
+        if (state.emptyWakeCount > MAX_EMPTY_WAKES) {
+          clearActiveWait(state, 'disarm', { emit: false })
+          state.waitIntent = null
+          state.waiting = false
+          state.lastExit = 'wait-empty-wake-limit'
+          state.reason = 'wait-empty-wake-limit'
+          try { state.agent.disableTurnResidency?.('wait-empty-wake-limit') } catch { /* fail-open */ }
+          const wakeId = makeWakeId(state)
+          appendWaitRecord(state, {
+            v: 1,
+            kind: 'wake',
+            phase: 'empty-limit',
+            wakeId,
+            turn: state.turn,
+            waitId: active.waitId,
+            label: 'empty-limit',
+            boundSources: active.boundSources,
+            synthetic: false,
+            time: Date.now(),
+          })
+          state.recentWake = {
+            kind: 'empty-limit',
+            label: 'empty-limit',
+            at: Date.now(),
+            turn: state.turn,
+            waitId: active.waitId,
+            synthetic: false,
+            emptyWakeCount: state.emptyWakeCount,
+          }
+          emitState(state)
+          return
+        }
+        if (live.length !== active.boundSources.length) {
+          active.boundSources = live
+          state.boundSources = [...live]
+        }
+        state.pendingHolds = holds.filter(hold => live.includes(holdKeyOf(hold)))
+        state.waiting = true
+        if (active.mode === 'auto') {
+          const summary = active.boundSources.slice(0, 4).join(',') + (active.boundSources.length > 4 ? `,+${active.boundSources.length - 4}` : '')
+          state.reason = `auto-hold:${summary}`
+        } else {
+          state.reason = `wait:${active.mode}`
+        }
+        state.recentWake = {
+          kind: 'empty',
+          label: 'empty-wake',
+          at: Date.now(),
+          turn: state.turn,
+          waitId: active.waitId,
+          synthetic: false,
+          emptyWakeCount: state.emptyWakeCount,
+        }
+        state.agent.enableTurnResidency?.({ reason: state.reason })
+        emitState(state)
+        return
+      }
+      injectSyntheticWake(state, 'holds-gone', {
+        waitId: active.waitId,
+        counted: true,
+        boundSources: active.boundSources,
+      })
+      return
+    }
+    // No active wait: preserve the t77 behavior for stale residency (re-arm
+    // only when owned holds exist; otherwise disarm and end normally).
+    const owned = collectOwnedHolds(state)
+    if (owned.length > 0) {
+      const boundSources = uniqueStrings(owned.map(holdKeyOf))
+      activateWaitPlan(state, {
+        waitId: makeWaitId(state),
+        mode: 'auto',
+        boundSources,
+        awaitUser: false,
+        timeoutMs: 0,
+        deadline: null,
+        reason: 'auto-owned-holds',
+        source: 'auto',
+        pendingHolds: owned,
+      })
+      return
+    }
+    clearActiveWait(state, 'disarm', { emit: false })
+    state.waitIntent = null
+    state.waiting = false
+    try { state.agent.disableTurnResidency?.('auto-no-holds') } catch { /* fail-open */ }
+    emitState(state)
+  }
+
+  function declareWaitIntent(agent, args) {
+    const state = byAgent.get(agent)
+    const availableHolds = state ? collectHolds(state) : []
+    const availableActions = ['turn_resident_wait', 'turn_resident_finish']
+    if (!state) return { accepted: false, reason: 'unknown-agent', availableHolds, availableActions }
+    if (!state.turnOpen) return { accepted: false, reason: 'no-open-turn', availableHolds, availableActions }
+    if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, reason: 'session-disabled', availableHolds, availableActions }
+    if (!isAutoLike(state)) return { accepted: false, reason: 'not-auto-mode', availableHolds, availableActions }
+    if (state.finishDetach) return { accepted: false, reason: 'finish-detached', availableHolds, availableActions }
+    const sources = Array.isArray(args?.sources)
+      ? args.sources.filter(item => typeof item === 'string' && item.trim() !== '')
+      : []
+    const awaitUser = args?.awaitUser === true
+    const rawTimeout = Number(args?.timeoutMs)
+    const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0
+      ? Math.min(Math.floor(rawTimeout), 7 * 24 * 60 * 60 * 1000)
+      : 0
+    const resolved = resolveSources(availableHolds, sources)
+    if (resolved.unknown.length > 0) {
+      return {
+        accepted: false,
+        reason: 'unknown-source',
+        unknownSources: resolved.unknown,
+        availableHolds,
+        availableActions,
+        hint: 'Bind only currently live holds from availableHolds (job:<id>, subagent:<sessionId>, watcher:<id>, sentinel, watcher-events, probe:<id>), awaitUser:true, or a positive timeoutMs. Do not wait on speculative future work.',
+      }
+    }
+    if (resolved.bound.length === 0 && !awaitUser && timeoutMs === 0) {
+      return {
+        accepted: false,
+        reason: 'no-wake-path',
+        availableHolds,
+        availableActions,
+        hint: 'A wait needs at least one live bound source, awaitUser:true, or a one-shot timeoutMs; otherwise let the turn finish or start the background work first.',
+      }
+    }
+    const now = Date.now()
+    const waitId = makeWaitId(state)
+    const mode = resolved.bound.length > 0 ? 'explicit' : (awaitUser ? 'await-user' : 'timeout')
+    const reason = typeof args?.reason === 'string' && args.reason.trim() !== '' ? args.reason.trim().slice(0, 300) : undefined
+    state.waitIntent = {
+      waitId,
+      declaredStep: state.lastStep,
+      mode,
+      boundSources: resolved.bound,
+      awaitUser,
+      timeoutMs,
+      deadline: timeoutMs > 0 ? now + timeoutMs : null,
+      reason,
+      source: 'tool',
+      declaredAt: now,
+    }
+    return jsonSafe({
+      accepted: true,
+      waitId,
+      mode,
+      boundSources: resolved.bound,
+      awaitUser,
+      ...(timeoutMs > 0 ? { timeoutMs, deadline: state.waitIntent.deadline } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+      availableHolds,
+      note: 'Wait intent recorded. The Host binds it at the end of this step; a wait with no live wake path is never parked.',
+    })
+  }
+
   // ---- event wiring -------------------------------------------------------
 
   offs.push(ctx.on('agent/created', ({ agent, source }) => {
@@ -950,13 +2093,28 @@ export function apply(ctx, config = {}) {
     const state = byAgent.get(payload.agent)
     if (!state) return
     state.parkedSince = Date.now()
+    state.waiting = true
+    armWaitTimers(state)
     setPhase(state, 'parked')
   }))
 
   offs.push(ctx.on('agent/unparked', (payload) => {
     const state = byAgent.get(payload.agent)
     if (!state) return
+    clearWaitTimers(state)
     state.parkedSince = undefined
+    state.waiting = false
+    if (payload.reason === 'event' && state.activeWait) {
+      state.recentWake = {
+        kind: 'event',
+        label: 'event',
+        at: Date.now(),
+        turn: state.turn,
+        waitId: state.activeWait.waitId,
+        synthetic: false,
+        emptyWakeCount: state.emptyWakeCount ?? 0,
+      }
+    }
     if (payload.reason === 'event' && state.phase === 'parked') setPhase(state, 'active')
   }))
 
@@ -992,12 +2150,27 @@ export function apply(ctx, config = {}) {
   offs.push(ctx.on('agent/turn-stopping', (payload) => {
     try {
       const state = byAgent.get(payload.agent)
-      if (!state || state.mode !== 'resident' || state.phase !== 'finalizing') return
+      if (!state || (state.enabled === false && !isForcedTurn(state))) return
       if (payload.signal?.aborted === true) return
-      validateFinalReport(payload.agent, payload.signal)
+      // Auto long-turn: decide synchronously at every stop boundary. Holds arm
+      // the existing kernel park; zero holds disarm it so the turn ends
+      // natively with turn/end completed. No await, no model call, no polling.
+      if (isAutoLike(state) && state.phase !== 'finalizing') {
+        evaluateAutoStop(state, payload)
+        return
+      }
+      if ((state.mode === 'resident' || state.mode === 'auto' || isForcedTurn(state)) && state.phase === 'finalizing') {
+        validateFinalReport(payload.agent, payload.signal)
+      }
     } catch (error) {
       const state = byAgent.get(payload.agent)
-      if (state) failOpen(state, 'error', { reason: `turn-stopping-validation-error: ${String(error)}` })
+      if (state && isAutoLike(state)) {
+        try { state.agent.disableTurnResidency?.('auto-probe-error') } catch { /* fail-open */ }
+        state.pendingHolds = []
+        setPhase(state, state.turnOpen ? 'active' : 'armed', { reason: 'auto-probe-error' })
+      } else if (state) {
+        failOpen(state, 'error', { reason: `turn-stopping-validation-error: ${String(error)}` })
+      }
     }
   }))
 
@@ -1016,23 +2189,53 @@ export function apply(ctx, config = {}) {
       applySettingRecord(state, event)
       return
     }
-    if (state.enabled === false) {
+    // /long-turn force detection must run even while the session switch is
+    // OFF: an armed one-shot or a long-turn-command task message forces only
+    // this turn; the persistent switch stays untouched.
+    if (event.type === 'user/message') {
+      applyLongTurnForce(state, event, state.enabled === false ? 'off-forced' : 'auto-forced')
+    }
+    const forcedOffActive = state.enabled === false && isForcedTurn(state)
+    if (state.enabled === false && !forcedOffActive) {
       // OFF is fail-open for the plugin: keep only minimal turn timing
       // bookkeeping for status/RPC readers; never build ledgers, write
       // resident records, arm parking, or run final-report validation.
       if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
         state.turn = event.data.turn
+        state.openTurn = event.data.turn
         state.turnStartedAt = event.time
         state.turnEndedAt = null
         state.turnEndReason = null
         state.turnResident = false
+        state.turnAuto = false
+        state.turnForced = false
+        state.forcedTurn = null
+        state.pendingHolds = []
+        state.turnMarkerFor = null
         state.turnOpen = true
+        clearWaitTimers(state)
+        state.waitIntent = null
+        state.activeWait = null
+        clearWaitFields(state)
+        state.finishDetach = false
+        state.emptyWakeCount = 0
+        state.lastStep = null
+        state.turnBaseline = null
       } else if (event.type === 'turn/end' && event.data && typeof event.data.turn === 'number') {
+        clearWaitTimers(state)
+        state.waitIntent = null
+        if (state.activeWait) clearActiveWait(state, 'turn-end', { emit: false })
+        clearWaitFields(state)
+        state.finishDetach = false
+        state.lastStep = null
+        state.turnBaseline = null
         state.turn = event.data.turn
         state.turnEndedAt = event.time
         state.turnEndReason = event.data?.reason?.kind ?? 'unknown'
         state.turnOpen = false
         state.parkedSince = undefined
+        state.turnForced = false
+        state.forcedTurn = null
       }
       return
     }
@@ -1045,7 +2248,19 @@ export function apply(ctx, config = {}) {
         state.turnStartedAt = event.time
         state.turnEndedAt = null
         state.turnEndReason = null
-        state.turnResident = state.mode === 'resident'
+        state.turnResident = state.mode === 'resident' || state.mode === 'auto'
+        state.turnAuto = state.mode === 'auto'
+        state.turnForced = false
+        state.forcedTurn = null
+        state.pendingHolds = []
+        clearWaitTimers(state)
+        state.waitIntent = null
+        state.activeWait = null
+        clearWaitFields(state)
+        state.finishDetach = false
+        state.emptyWakeCount = 0
+        state.lastStep = null
+        state.turnBaseline = null
         state.ledger = []
         state.stepSources = new Map()
         state.finalReport = null
@@ -1055,11 +2270,19 @@ export function apply(ctx, config = {}) {
         state.reportDraft = null
         state.attempts = 0
         state.turnMarkerFor = null
-        if (state.mode === 'resident') {
-          // Re-arm the kernel residency for every resident turn (finish()
-          // disables parking for the final report of the previous turn).
-          armKernelResidency(state)
-          setPhase(state, 'active', { reason: state.reason ?? 'resident' })
+        if (state.mode === 'resident' || state.mode === 'auto') {
+          const isAuto = state.mode === 'auto'
+          // Auto mode must not park unconditionally: kernel residency stays
+          // disarmed until the turn-stopping boundary finds pending holds.
+          if (isAuto) {
+            try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
+          } else {
+            // Re-arm the kernel residency for every resident turn (finish()
+            // disables parking for the final report of the previous turn).
+            armKernelResidency(state)
+          }
+          setPhase(state, 'active', { reason: state.reason ?? (isAuto ? 'auto' : 'resident') })
+          captureTurnBaseline(state)
           const degraded = state.pendingDegraded
           state.pendingDegraded = null
           queueMicrotask(() => {
@@ -1068,7 +2291,8 @@ export function apply(ctx, config = {}) {
               v: 1,
               turn,
               resident: true,
-              reason: state.reason ?? 'resident',
+              ...(isAuto ? { auto: true } : {}),
+              reason: state.reason ?? (isAuto ? 'auto' : 'resident'),
               hostEpoch: `${process.pid}-${Date.now()}`,
               time: Date.now(),
             })
@@ -1086,6 +2310,44 @@ export function apply(ctx, config = {}) {
                 ctx.logger?.warn?.(`turn-resident: degraded notice failed: ${String(error)}`)
               }
             }
+            const lostWait = state.pendingLostWait
+            state.pendingLostWait = null
+            if (lostWait && Array.isArray(lostWait.boundSources) && lostWait.boundSources.length > 0
+              && lostWait.awaitUser !== true && !(lostWait.timeoutMs > 0)) {
+              const { live } = liveBoundHolds(state, lostWait.boundSources)
+              if (live.length === 0) {
+                try {
+                  state.emptyWakeCount = (state.emptyWakeCount ?? 0) + 1
+                  const wakeId = makeWakeId(state)
+                  const message = syntheticMessageFor(state, 'lost-holds', wakeId, lostWait.waitId, lostWait.boundSources)
+                  appendWaitRecord(state, {
+                    v: 1,
+                    kind: 'wake',
+                    phase: 'lost-holds',
+                    wakeId,
+                    turn,
+                    ...(lostWait.waitId ? { waitId: lostWait.waitId } : {}),
+                    label: 'lost-holds',
+                    boundSources: lostWait.boundSources,
+                    synthetic: true,
+                    messageId: message.id,
+                    time: Date.now(),
+                  })
+                  state.recentWake = {
+                    kind: 'lost-holds',
+                    label: 'lost-holds',
+                    at: Date.now(),
+                    turn,
+                    ...(lostWait.waitId ? { waitId: lostWait.waitId } : {}),
+                    synthetic: true,
+                    emptyWakeCount: state.emptyWakeCount,
+                  }
+                  state.agent.steer(message)
+                } catch (error) {
+                  ctx.logger?.warn?.(`turn-resident: lost-holds notice failed: ${String(error)}`)
+                }
+              }
+            }
           })
         } else {
           emitState(state)
@@ -1098,6 +2360,9 @@ export function apply(ctx, config = {}) {
         // Submission/draft reset only at finish(), after validation, and on the
         // next report attempt created by a revision steer.
         state.openStep = event.data.step
+        state.lastStep = event.data.step
+        if (state.activeWait) clearActiveWait(state, 'step', { emit: false })
+        state.waiting = false
         return
       }
       case 'step/end': {
@@ -1106,6 +2371,10 @@ export function apply(ctx, config = {}) {
       }
       case 'user/message': {
         const source = event.data?.source
+        if (source?.kind && source.kind !== 'runtime-context' && source.kind !== 'turn-resident/wait') {
+          state.emptyWakeCount = 0
+        }
+        if (source?.kind && source.kind !== 'runtime-context') state.waitIntent = null
         const turn = state.openTurn
         const step = state.openStep
         if (turn == null || step == null) return
@@ -1161,6 +2430,28 @@ export function apply(ctx, config = {}) {
         const reason = event.data.reason
         state.turnEndedAt = event.time
         state.turnEndReason = typeof reason?.kind === 'string' ? reason.kind : 'unknown'
+        clearWaitTimers(state)
+        if (state.activeWait) clearActiveWait(state, 'turn-end', { emit: false })
+        state.waitIntent = null
+        clearWaitFields(state)
+        state.finishDetach = false
+        state.lastStep = null
+        state.turnBaseline = null
+        const forcedOff = state.enabled === false && isForcedTurn(state)
+        if (forcedOff) {
+          // The one-turn force expires at turn/end; the persistent switch stays
+          // OFF and the next turn is native again.
+          state.turnForced = false
+          state.forcedTurn = null
+          state.pendingHolds = []
+          state.mode = 'off'
+          try { state.agent.disableTurnResidency?.('force-expire') } catch { /* fail-open */ }
+        } else if (isForcedTurn(state)) {
+          // Force expires with the turn; turnAuto/turnResident remain for the
+          // completed-turn status and the next turn start resets them.
+          state.turnForced = false
+          state.forcedTurn = null
+        }
         // If a qualified report was sealed/recorded but the turn still ends in
         // a non-completed terminal state (e.g. async cancel/error after the
         // Host turn-stopping listener), supersede it with an invalidated
@@ -1175,6 +2466,10 @@ export function apply(ctx, config = {}) {
           if (state.mode === 'resident') {
             armKernelResidency(state)
             setPhase(state, 'armed')
+          } else if (state.mode === 'auto') {
+            state.pendingHolds = []
+            try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
+            setPhase(state, 'armed')
           } else {
             setPhase(state, 'off')
           }
@@ -1188,13 +2483,21 @@ export function apply(ctx, config = {}) {
           failOpen(state, 'error', { reason: 'turn-error' })
           return
         }
-        if (state.mode === 'resident' && state.phase !== 'off' && state.phase !== 'degraded') {
+        if ((state.mode === 'resident' || state.mode === 'auto') && state.phase !== 'off' && state.phase !== 'degraded') {
           if (state.phase === 'finalizing') {
             failOpen(state, 'error', { reason: 'turn-ended-unqualified' })
-          } else {
+          } else if (state.mode === 'resident') {
             armKernelResidency(state)
             setPhase(state, 'armed')
+          } else {
+            state.pendingHolds = []
+            try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
+            setPhase(state, 'armed')
           }
+          return
+        }
+        if (forcedOff) {
+          setPhase(state, 'off', { reason: 'long-turn-force-expired' })
           return
         }
         emitState(state)
@@ -1212,8 +2515,12 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish the turn-resident task. Call only when all work is truly complete. This enters finalizing in the same turn and starts the TWO-STEP final-report protocol: (1) in the next assistant response call turn_resident_report_submit with coveredSteps/unresolved (no report body); (2) in the assistant response AFTER the submit tool result write the complete visible final report as PURE TEXT with NO tool calls. Do not combine report text and report_submit in one step.',
+      description: 'Explicitly finish the turn-resident task. Call only when all work is truly complete. In auto long-turn mode, pass detach:true when you declare the task done even while owned background holds (jobs/subagents/watchers/sentinel) are still live: the Host records the detach, disarms waiting and lets this turn end without starting a two-step report; live background work is not killed. Without detach (or in manual resident mode), this enters finalizing in the same turn and starts the TWO-STEP final-report protocol: (1) in the next assistant response call turn_resident_report_submit with coveredSteps/unresolved (no report body); (2) in the assistant response AFTER the submit tool result write the complete visible final report as PURE TEXT with NO tool calls. Do not combine report text and report_submit in one step.',
       parameters: {
+        detach: {
+          type: 'boolean',
+          description: 'Auto/forced mode only: declare the task complete and detach from live owned holds without the two-step report (no persistent switch change; holds keep running).',
+        },
         summary: {
           type: 'string',
           description: 'Optional short summary of why the task is complete.',
@@ -1232,6 +2539,7 @@ export function apply(ctx, config = {}) {
             turn: { type: 'number' },
             reason: { type: 'string' },
             protocol: { type: 'string' },
+            detach: { type: 'boolean' },
           },
         },
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -1240,6 +2548,58 @@ export function apply(ctx, config = {}) {
         const agent = exec?.agent
         if (!agent) return { accepted: false, reason: 'no-agent' }
         return jsonSafe(finishAgent(agent, args ?? {}))
+      },
+    })))
+
+    toolDisposers.push(ctx.tools.register(defineTool({
+      name: 'turn_resident_wait',
+      host: 'independent',
+      description: 'Declare an explicit wait at the next stop of this long turn. Default auto mode already waits for turn-owned live holds; use this only when you need to wait for user input (awaitUser:true), a one-shot deadline checkpoint (timeoutMs), or a specific subset of currently live sources (sources). It never parks without a wake path: sources must match live holds now (job:<id>, subagent:<sessionId>, watcher:<id>, sentinel, watcher-events, probe:<id>, or a full pendingHolds entry); unknown/settled sources, speculative future work, and empty waits are rejected with availableHolds/actions. After every wake re-evaluate the task instead of predicting future operations; call again if another wait is needed.',
+      parameters: {
+        sources: {
+          type: 'array',
+          description: 'Live source tokens to bind (subset of currently live holds), e.g. ["job:abc"], ["subagent:session-..."], ["watcher:w1"], ["sentinel"].',
+          items: { type: 'string' },
+        },
+        awaitUser: {
+          type: 'boolean',
+          description: 'Wait for the next user message in this same turn.',
+        },
+        timeoutMs: {
+          type: 'number',
+          description: 'One-shot deadline checkpoint in milliseconds (no polling; fires once and wakes the same turn).',
+        },
+        reason: {
+          type: 'string',
+          description: 'Optional short wait reason shown in status/UI.',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            accepted: { type: 'boolean', required: true },
+            waitId: { type: 'string' },
+            mode: { type: 'string' },
+            boundSources: { type: 'array', items: { type: 'string' } },
+            awaitUser: { type: 'boolean' },
+            timeoutMs: { type: 'number' },
+            deadline: { type: 'number' },
+            reason: { type: 'string' },
+            availableHolds: { type: 'array', items: { type: 'string' } },
+            availableActions: { type: 'array', items: { type: 'string' } },
+            unknownSources: { type: 'array', items: { type: 'string' } },
+            hint: { type: 'string' },
+            note: { type: 'string' },
+          },
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      async execute(args, exec) {
+        const agent = exec?.agent
+        if (!agent) return { accepted: false, reason: 'no-agent', availableHolds: [], availableActions: [] }
+        return jsonSafe(declareWaitIntent(agent, args ?? {}))
       },
     })))
 
@@ -1363,7 +2723,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_status',
       host: 'independent',
-      description: 'Report turn-resident mode, phase, current turn, ledger and last final report for this session.',
+      description: 'Report turn-resident mode, phase, current turn, wait state (waiting/waitMode/waitReason/boundSources/awaitUser/waitDeadline/recentWake/pendingHolds), ledger and last final report for this session.',
       parameters: {},
       output: {
         schema: {
@@ -1390,8 +2750,79 @@ export function apply(ctx, config = {}) {
     ctx.logger?.warn?.(`turn-resident: tool registration failed: ${String(error)}`)
   }
 
+  // ---- /long-turn slash command ------------------------------------------
+  // The command handler never sends the slash command line to the model. It
+  // either arms a one-shot force (no text) or submits the task text as a real
+  // user message with a truthful source that forces exactly that turn.
+  function longTurnCommandHandler(invocation) {
+    try {
+      const agent = invocation?.agent
+      if (!agent) return { kind: 'error', text: '/long-turn requires a live session agent.' }
+      let state = byAgent.get(agent)
+      if (!state) {
+        attach(agent, 'manual')
+        state = byAgent.get(agent)
+      }
+      if (!state) return { kind: 'error', text: '/long-turn could not attach to this session.' }
+      const text = typeof invocation.rawInput === 'string' ? invocation.rawInput.trim() : ''
+      if (text.length === 0) {
+        const result = armLongTurn(state, typeof invocation.commandId === 'string' ? invocation.commandId : undefined)
+        if (result.reason === 'persist-failed') {
+          return { kind: 'error', text: '/long-turn could not persist its one-shot arm; no message was sent.' }
+        }
+        if (result.already) {
+          return { kind: 'success', text: 'Long-turn mode is already armed for the next user message in this session.' }
+        }
+        return {
+          kind: 'success',
+          text: 'Long-turn mode armed: the next user message in this session will run as a forced long-turn turn only (the session switch is not changed).',
+        }
+      }
+      const message = createUserMessage({
+        content: [{ type: 'text', text }],
+        source: {
+          kind: 'long-turn-command',
+          form: 'user',
+          ...(typeof invocation.commandId === 'string' ? { commandId: invocation.commandId } : {}),
+        },
+      })
+      const busy = state.turnOpen === true || agent.status === 'running'
+      try {
+        agent.followup(message)
+      } catch (error) {
+        return { kind: 'error', text: `/long-turn could not submit the task: ${String(error)}` }
+      }
+      return {
+        kind: 'success',
+        text: busy
+          ? 'Long-turn task queued: the next turn in this session is forced to long-turn mode only (the session switch is not changed).'
+          : 'Long-turn task submitted: this turn is forced to long-turn mode only (the session switch is not changed).',
+      }
+    } catch (error) {
+      return { kind: 'error', text: `/long-turn failed: ${String(error)}` }
+    }
+  }
+
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['commands'], (commandCtx) => {
+        commandCtx.effect(function* () {
+          yield commandCtx.commands.register({
+            name: 'long-turn',
+            description: 'Run a task as a forced long-turn turn (or arm the next user message); works even when the session switch is off',
+            input: { hint: '<task text>' },
+            handler: longTurnCommandHandler,
+          })
+        }, 'turn-resident: /long-turn command')
+      })
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: /long-turn command registration failed: ${String(error)}`)
+    }
+  }
+
   function cleanup() {
     for (const state of [...byAgent.values()]) {
+      clearWaitTimers(state)
       if (typeof state.agent.disableTurnResidency === 'function') {
         try { state.agent.disableTurnResidency('unloaded') } catch { /* fail-open */ }
       }

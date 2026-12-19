@@ -12,8 +12,33 @@ const FADE_OUT_MS = 70
 const CLOSE_DELAY_MS = 50
 const CLOSE_MS = 110
 const SETTLE_SLACK_MS = 80
-const MOTION_SCOPE = '[data-chat-motion]'
+const MOTION_SCOPE = '[data-chat-motion], [data-resident-motion]'
 const EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+// dsh-claude-style 0.23.4's native process fold uses `--dsh-claude-duration-move` (0.2s)
+// with `--dsh-claude-ease-out` (ease-out) on the block height (lib/client.js sO()).
+// Resident round blocks match that timing so following content moves on the same
+// frame-by-frame curve instead of the faster native 110ms smoothstep row hide.
+const RESIDENT_MS = 200
+const RESIDENT_EASING = 'ease-out'
+
+/** CSS ease-out = cubic-bezier(0, 0, 0.58, 1), evaluated for the JS batch clock. */
+function residentEase(t: number): number {
+  if (t <= 0) return 0
+  if (t >= 1) return 1
+  const bezier = (u: number, p1: number, p2: number): number => 3 * (1 - u) * (1 - u) * u * p1 + 3 * (1 - u) * u * u * p2 + u * u * u
+  let low = 0
+  let high = 1
+  for (let i = 0; i < 20; i += 1) {
+    const mid = (low + high) / 2
+    if (bezier(mid, 0, 0.58) < t) low = mid
+    else high = mid
+  }
+  return bezier((low + high) / 2, 0, 1)
+}
+
+function residentMotion(element: HTMLElement): boolean {
+  return element.closest('[data-resident-motion]') !== null
+}
 
 /** Row-local operations supplied by the containing viewport. */
 export interface FlowMotionRows {
@@ -217,11 +242,15 @@ export function createFlowMotion(
     }))
     batchCleanup = () => { current.finish(true) }
     for (const box of owned) box.take()
+    // Resolve the batch timing before styling any member: a mixed batch
+    // (closing + still-revealing rows, e.g. rapid expand then collapse) reads
+    // this flag while initialising revealing members.
+    const residentBatch = members.every(box => residentMotion(box.element))
     for (const box of members) {
       box.element.style.transition = 'none'
       box.element.style.height = `${box.closing ? box.height : box.fromHeight}px`
       box.element.style.marginTop = `${box.closing ? box.marginTop : box.fromMarginTop}px`
-      box.element.style.opacity = box.closing ? '1' : String(revealedShare(box, 0))
+      box.element.style.opacity = box.closing || residentBatch ? '1' : String(revealedShare(box, 0))
     }
     const memberSet = new Set(members)
     const settledTravel = new Set<HTMLElement>()
@@ -242,6 +271,8 @@ export function createFlowMotion(
     }
     freezeTravelling()
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const closeDelay = residentBatch ? 0 : CLOSE_DELAY_MS
+    const closeMs = residentBatch ? RESIDENT_MS : CLOSE_MS
     let started: number | undefined
     let displacement = 0
     const settle = (finishCancelled: boolean): void => {
@@ -268,9 +299,9 @@ export function createFlowMotion(
     const tick = (now: number): void => {
       frameRequest = null
       started ??= now
-      const elapsed = reduced ? CLOSE_DELAY_MS + CLOSE_MS : now - started
-      const linear = Math.min(1, Math.max(0, (elapsed - CLOSE_DELAY_MS) / CLOSE_MS))
-      const progress = linear * linear * (3 - 2 * linear)
+      const elapsed = reduced ? closeDelay + closeMs : now - started
+      const linear = Math.min(1, Math.max(0, (elapsed - closeDelay) / closeMs))
+      const progress = residentBatch ? residentEase(linear) : linear * linear * (3 - 2 * linear)
       current.prepare(progress, cancelled)
       freezeTravelling()
       for (const box of members) {
@@ -278,11 +309,11 @@ export function createFlowMotion(
         if (box.closing) {
           box.element.style.height = `${box.height * (1 - progress)}px`
           box.element.style.marginTop = `${box.marginTop * (1 - progress)}px`
-          box.element.style.opacity = travelling.has(box.element) ? '1' : String(Math.max(0, 1 - elapsed / FADE_OUT_MS))
+          box.element.style.opacity = residentBatch ? '1' : (travelling.has(box.element) ? '1' : String(Math.max(0, 1 - elapsed / FADE_OUT_MS)))
         } else {
           box.element.style.height = `${box.fromHeight + (box.height - box.fromHeight) * progress}px`
           box.element.style.marginTop = `${box.fromMarginTop + (box.marginTop - box.fromMarginTop) * progress}px`
-          box.element.style.opacity = String(revealedShare(box, progress))
+          box.element.style.opacity = residentBatch ? '1' : String(revealedShare(box, progress))
         }
       }
       displacement = current.frame(progress, cancelled)
@@ -400,11 +431,17 @@ export function createFlowMotion(
     style.overflow = 'hidden'
     style.height = `${height}px`
     style.marginTop = `${marginTop}px`
+    const resident = residentMotion(element)
     if (!held) {
       void element.offsetHeight
-      style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, `
-        + `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
-      style.opacity = '0'
+      if (resident) {
+        style.transition = `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}`
+        style.opacity = '1'
+      } else {
+        style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, `
+          + `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
+        style.opacity = '0'
+      }
       style.height = '0px'
       style.marginTop = '0px'
     }
@@ -419,7 +456,7 @@ export function createFlowMotion(
     const onEnd = (event: TransitionEvent): void => {
       if (event.target === element && event.propertyName === 'height') finish()
     }
-    const timer = held ? undefined : setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS)
+    const timer = held ? undefined : setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS)
     const cancel = (): void => {
       clearMotion(element, onEnd, timer)
       foldEnded()
@@ -438,10 +475,11 @@ export function createFlowMotion(
     const marginTop = Number.parseFloat(getComputedStyle(element).marginTop) || 0
     scheduleBatch()
     const { style } = element
+    const resident = residentMotion(element)
     element.dataset.chatMotion = 'reveal'
     style.transition = 'none'
     style.overflow = 'hidden'
-    style.opacity = '0'
+    style.opacity = resident ? '1' : '0'
     style.height = '0px'
     style.marginTop = '0px'
     const finish = (): void => {
@@ -454,12 +492,13 @@ export function createFlowMotion(
     let timer: ReturnType<typeof setTimeout> | undefined
     const startTransition = (): void => {
       void element.offsetHeight
-      style.transition = `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, `
-        + `opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
+      style.transition = resident
+        ? `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}`
+        : `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
       style.height = `${height}px`
       style.marginTop = `${marginTop}px`
       style.opacity = '1'
-      timer = setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS)
+      timer = setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS)
       element.addEventListener('transitionend', onEnd)
     }
     // A running batch owns the scrollport; a row revealed now waits at zero size until the next flush.
@@ -513,7 +552,7 @@ function useFlowTransition(motion: FlowMotionRows | undefined, grow: boolean): H
     current.current = element
     if (hidden) {
       if (hiddenOrCollapsing(element)) return
-      if (mounted && element.closest(MOTION_SCOPE) !== null && motion !== undefined) motion.collapse(element, commit)
+      if (mounted && motionEnabled(element) && motion !== undefined) motion.collapse(element, commit)
       else if (mounted && motion?.hideNow !== undefined) motion.hideNow(element, commit)
       else commit()
       return
@@ -521,7 +560,7 @@ function useFlowTransition(motion: FlowMotionRows | undefined, grow: boolean): H
     motion?.cancelMotion(element)
     const wasHidden = element.hasAttribute('hidden')
     commit()
-    if (wasHidden && animate && grow) motion?.reveal(element)
+    if (wasHidden && animate && (grow || element.closest('[data-resident-motion]') !== null)) motion?.reveal(element)
   }, [motion, grow])
   return motion === undefined ? undefined : transition
 }

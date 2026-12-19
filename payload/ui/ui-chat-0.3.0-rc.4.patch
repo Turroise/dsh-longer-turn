@@ -1,5 +1,5 @@
 diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
---- a/src/chat-settings.ts	2026-12-16 19:44:23.765805827 +0800
+--- a/src/chat-settings.ts	2026-12-18 11:05:37.700575938 +0800
 +++ b/src/chat-settings.ts	2026-12-16 01:19:54.443725970 +0800
 @@ -55,6 +55,18 @@
  /** Default work details for non-Desktop Web clients. */
@@ -38,8 +38,8 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
    performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
    // Missing and unrecognized modes defer to the client's default.
 diff -ruN a/src/client/apply.ts b/src/client/apply.ts
---- a/src/client/apply.ts	2026-12-16 19:44:23.671803472 +0800
-+++ b/src/client/apply.ts	2026-12-16 12:20:34.582509600 +0800
+--- a/src/client/apply.ts	2026-12-18 11:05:37.679575414 +0800
++++ b/src/client/apply.ts	2026-12-18 21:40:40.541124480 +0800
 @@ -23,6 +23,7 @@
  import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
  import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -60,7 +60,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  import { useTurnDataValue } from './chat/use-turn-data.ts'
  import { bindDisclosure } from './chat/use-disclosure.ts'
  import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
-+import { setResidentSessionGate } from './resident/resident-turn.ts'
++import { setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
  
  /** Bind group and header visibility to the viewport of one flow render. */
  export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -102,40 +102,153 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  /** Bind node-local sources and forward the flow's existing visibility hook. */
  export const CHAT_NODE_INJECT: ChatNodeInjected = {
    hooks: {
-@@ -91,6 +125,68 @@
+@@ -91,6 +125,208 @@
  export function apply(ctx: Context): void {
    const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
    let quotaNoticeSeq = 0
 +  // Session-level longer-turn switch: Host setting record + RPC, default ON.
 +  interface ResidentSwitchEntry {
 +    readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
-+    stop?: () => void
++    binding?: SessionBinding | undefined
++    stop?: (() => void) | undefined
 +    refresh: () => Promise<void>
++    /** Authoritative enabled mutation generation (setEnabled / setting event). */
++    enabledEpoch: number
++    /** True once enabled has been initialized from RPC or an authoritative mutation. */
++    enabledInitialized: boolean
++    /** Monotonic request sequence for status polls (latest response wins). */
++    statusSeq: number
 +  }
 +  const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
-+  let activeResidentSession: SessionId | undefined
++  const residentNodeStoreFor = (sessionId: SessionId): object | undefined => {
++    try {
++      const binding = ctx.sessions.binding(sessionId)
++      if (binding === undefined) return undefined
++      return ctx.uiConversation.binding(binding).target('chat').getSnapshot()?.nodes
++    } catch { return undefined }
++  }
 +  const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
 +    const id = String(sessionId)
 +    const existing = residentSwitchStores.get(id)
-+    if (existing !== undefined && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
-+    if (activeResidentSession === sessionId) setResidentSessionGate(enabled)
++    if (existing !== undefined) {
++      existing.enabledEpoch += 1
++      existing.enabledInitialized = true
++      if (existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
++    }
++    setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
++  }
++  const parseLiveStatus = (value: any): ResidentLiveStatus => {
++    const wait = value?.wait !== null && typeof value?.wait === 'object' ? value.wait : {}
++    const list = (...candidates: unknown[]): string[] => {
++      for (const candidate of candidates) {
++        if (Array.isArray(candidate)) return candidate.filter((item: unknown): item is string => typeof item === 'string')
++      }
++      return []
++    }
++    const firstString = (...candidates: unknown[]): string | null => {
++      for (const candidate of candidates) {
++        if (typeof candidate === 'string' && candidate !== '') return candidate
++      }
++      return null
++    }
++    const rawDeadline = [
++      value?.waitDeadline, value?.deadline, value?.deadlineAt, value?.expiresAt, value?.timeoutAt,
++      wait.deadline, wait.deadlineAt, wait.expiresAt, wait.timeoutAt,
++    ].find((candidate: unknown) => (typeof candidate === 'number' && Number.isFinite(candidate)) || (typeof candidate === 'string' && candidate !== ''))
++    let waitDeadline: number | null = null
++    if (typeof rawDeadline === 'number') waitDeadline = rawDeadline < 1e12 ? rawDeadline * 1000 : rawDeadline
++    else if (typeof rawDeadline === 'string') {
++      const parsed = Date.parse(rawDeadline)
++      if (Number.isFinite(parsed)) waitDeadline = parsed
++    }
++    const pendingHolds = list(value?.pendingHolds, wait.pendingHolds)
++    const boundExplicit = value?.boundSources !== undefined || value?.boundHolds !== undefined || value?.holds !== undefined
++      || wait.sources !== undefined || wait.boundSources !== undefined || wait.holds !== undefined
++    const boundSources = boundExplicit
++      ? list(value?.boundSources, value?.boundHolds, value?.holds, wait.sources, wait.boundSources, wait.holds)
++      : list(value?.pendingHolds, wait.pendingHolds)
++    const mode = typeof value?.mode === 'string' ? value.mode : 'off'
++    const turnAuto = value?.turnAuto === true || mode === 'auto' || value?.phase === 'waiting' || value?.waitMode !== undefined
++    const waitReason = firstString(value?.waitReason, value?.reason, value?.wait?.reason, value?.wait?.kind)
++    const awaitUser = value?.awaitUser === true || wait.awaitUser === true || value?.awaitingUser === true || value?.waitMode === 'await-user'
++    const explicitWaiting = value?.waiting === true || wait.waiting === true || value?.parked === true || value?.phase === 'waiting'
++    const waiting = value?.waiting !== undefined || wait.waiting !== undefined
++      ? value?.waiting === true || wait.waiting === true
++      : (explicitWaiting || (mode === 'auto' && pendingHolds.length > 0))
++    const waitMode = firstString(value?.waitMode, wait.waitMode)
++    const wake = value?.recentWake !== null && typeof value?.recentWake === 'object' ? value.recentWake : null
++    const recentWake = wake === null
++      ? firstString(value?.recentWake, wait.recentWake)
++      : firstString(wake.label, wake.kind)
++    const emptyWakeCount = Number.isFinite(value?.emptyWakeCount) ? Math.max(0, Number(value.emptyWakeCount)) : 0
++    const finishDetach = value?.finishDetach === true || wait.finishDetach === true
++    return {
++      mode,
++      pendingHolds,
++      turnAuto,
++      waiting,
++      waitReason,
++      boundSources,
++      awaitUser,
++      waitDeadline,
++      waitMode,
++      recentWake,
++      emptyWakeCount,
++      finishDetach,
++    }
 +  }
 +  const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
++    const id = String(sessionId)
++    const entry = residentSwitchStores.get(id)
++    const requestSeq = entry === undefined ? 0 : ++entry.statusSeq
++    const epochBefore = entry?.enabledEpoch ?? 0
++    const hadInitialized = entry?.enabledInitialized === true
 +    try {
 +      const result = await ctx.connection.rpc.call('/api', 'turnResident/state', { args: { sessionId } })
 +      if (!result.ok) return
-+      const value = result.value as any
-+      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : undefined
-+      if (typeof enabled === 'boolean') applyResidentSwitchValue(sessionId, enabled)
++      const raw = result.value as any
++      const value = raw?.value !== undefined && typeof raw.value === 'object' && raw.value !== null ? raw.value : raw
++      const current = residentSwitchStores.get(id)
++      // Only the latest in-flight status request may touch live hints. Enabled
++      // is restored from RPC ONLY for the initial load; once initialized, all
++      // later changes are authoritative (setEnabled result + setting events),
++      // so a delayed/stale poll response can never override a user toggle.
++      const latest = current !== undefined && current.statusSeq === requestSeq
++      const enabledFresh = current !== undefined && current === entry
++        && !hadInitialized && current.enabledEpoch === epochBefore && latest
++      const enabled = typeof value?.enabled === 'boolean' ? value.enabled : undefined
++      if (typeof enabled === 'boolean' && enabledFresh) {
++        if (!current.enabledInitialized) current.enabledInitialized = true
++        if (current.enabled.getSnapshot() !== enabled) current.enabled.set(enabled)
++        setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
++      }
++      // Auto-mode live hints for the outer header (display only; events remain authoritative).
++      if (latest && value !== null && typeof value === 'object') {
++        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
++      }
 +    } catch { /* keep the default/current value */ }
 +  }
-+  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
-+    const id = String(sessionId)
-+    let entry = residentSwitchStores.get(id)
-+    if (entry !== undefined) return entry
-+    const enabled = createSnapshotStore<boolean>(true)
++  /** (Re)bind event + chat-store subscriptions when the session binding changes. */
++  const bindResidentSwitchSubscriptions = (sessionId: SessionId, entry: ResidentSwitchEntry): void => {
 +    const binding = ctx.sessions.binding(sessionId)
-+    const stop = binding?.eventSource.subscribe(() => {
++    if (entry.binding === binding) return
++    entry.stop?.()
++    entry.stop = undefined
++    entry.binding = binding
++    if (binding === undefined) return
++    const stops: Array<() => void> = []
++    let stopped = false
++    const stopAll = (): void => {
++      if (stopped) return
++      stopped = true
++      for (const stop of stops.splice(0)) {
++        try { stop() } catch { /* disposed binding */ }
++      }
++      if (entry.binding === binding) entry.binding = undefined
++      if (entry.stop === stopAll) entry.stop = undefined
++    }
++    entry.stop = stopAll
++    stops.push(binding.eventSource.subscribe(() => {
 +      const { change } = binding.eventSource.getSnapshot()
 +      if (change.kind !== 'append') return
 +      for (const { event } of change.entries) {
@@ -143,15 +256,42 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +        const value = (event.data as { enabled?: unknown } | undefined)?.enabled
 +        if (typeof value === 'boolean') applyResidentSwitchValue(sessionId, value)
 +      }
-+    })
-+    entry = { enabled, ...(stop === undefined ? {} : { stop }), refresh: () => readResidentSwitch(sessionId) }
-+    residentSwitchStores.set(id, entry)
++    }))
++    // A session's chat node store may load or be rebuilt after switching back;
++    // keep its resident gate synchronized with this session's switch value.
++    try {
++      const chat = chatSource(binding)
++      stops.push(chat.subscribe(() => {
++        setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
++      }))
++      setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
++    } catch { /* binding not loaded yet */ }
++    // Host status hints (auto mode / pending holds) are RPC-pushed only to
++    // active sessions; poll gently while this session entry is alive.
++    const statusTimer = setInterval(() => {
++      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
++      void readResidentSwitch(sessionId)
++    }, 2500)
++    stops.push(() => clearInterval(statusTimer))
++    // Drop subscriptions when the session binding is disposed; a later reopen
++    // rebinds because the binding identity changes.
++    try {
++      binding.ctx.effect(() => stopAll, 'ui-chat: resident switch binding subscriptions')
++    } catch { /* scope already disposed */ }
++  }
++  const ensureResidentSwitch = (sessionId: SessionId): ResidentSwitchEntry => {
++    const id = String(sessionId)
++    let entry = residentSwitchStores.get(id)
++    if (entry === undefined) {
++      entry = { enabled: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
++      residentSwitchStores.set(id, entry)
++    }
++    bindResidentSwitchSubscriptions(sessionId, entry)
 +    return entry
 +  }
 +  const activateResidentSwitch = (sessionId: SessionId): void => {
-+    activeResidentSession = sessionId
 +    const entry = ensureResidentSwitch(sessionId)
-+    setResidentSessionGate(entry.enabled.getSnapshot())
++    setResidentNodeGate(residentNodeStoreFor(sessionId), entry.enabled.getSnapshot())
 +    void entry.refresh()
 +  }
 +  const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
@@ -171,7 +311,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    // Each hold is its own token, so a release can only drop the hold it was
    // issued for: one arriving after a dismissal or a later acquisition leaves
    // that newer hold alone.
-@@ -160,7 +256,7 @@
+@@ -160,7 +396,7 @@
    const t = ctx.locale.bind(NS)
    const chatStore = createChatStore()
    const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
@@ -180,7 +320,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
    ctx.effect(() => chatSettings.subscribe(() => {
      const accepted = chatSettings.getSnapshot().value?.linkOpening
-@@ -189,7 +285,7 @@
+@@ -189,7 +425,7 @@
      }, LinkOpeningRow))
    })
    const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
@@ -189,7 +329,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const performancePolicy = new PerformanceUsagePolicy(chatSettings)
    ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
    const performanceUsage = performancePolicy.mode
-@@ -220,10 +316,12 @@
+@@ -220,10 +456,12 @@
          transcriptView: transcriptView.mode,
          collapseTiming: transcriptView.collapseTiming,
          foldedReplies: transcriptView.foldedReplies,
@@ -202,7 +342,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      }),
    }, TranscriptViewRow))
  
-@@ -249,6 +347,7 @@
+@@ -249,6 +487,7 @@
      inject: (sessionId: SessionId): ChatFlowDataInjected => {
        const binding = ctx.sessions.binding(sessionId)
        if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -210,7 +350,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
        return { ...nodeSources(binding), hooks: { presentation, connectionState } }
      },
    }, ChatFlow))
-@@ -270,6 +369,7 @@
+@@ -270,6 +509,7 @@
        inject: (sessionId: SessionId): ChatViewInjected => {
          const binding = ctx.sessions.binding(sessionId)
          if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -218,28 +358,30 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
          const session = binding.session
          const chat = chatSource(binding)
          return {
-@@ -365,6 +465,18 @@
-     yield ctx.slots.register({
+@@ -366,6 +606,20 @@
        name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
      }, UsagePill)
-+    yield ctx.slots.register({
-+      name: 'conversation.composer.dock', id: 'resident-switch', order: 20, locale: NS,
-+      inject: (sessionId: SessionId) => {
-+        const entry = ensureResidentSwitch(sessionId)
-+        return {
-+          residentSwitch: {
-+            enabled: entry.enabled,
-+            setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
-+          },
-+        }
-+      },
-+    }, ResidentSessionSwitch)
    })
++  // The switch is an inline item on the composer's bottom stats/control row,
++  // to the left of the model/effort/context controls (conversation.input.right).
++  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
++    name: 'conversation.input.right', id: 'resident-switch', order: 0, locale: NS,
++    inject: (sessionId: SessionId) => {
++      const entry = ensureResidentSwitch(sessionId)
++      return {
++        residentSwitch: {
++          enabled: entry.enabled,
++          setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
++        },
++      }
++    },
++  }, ResidentSessionSwitch))
  
    ctx.slots.inject('conversation.approval.detail', () =>
+     ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))
 diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
---- a/src/client/chat/ChatFlow.tsx	2026-12-16 19:44:24.751830528 +0800
-+++ b/src/client/chat/ChatFlow.tsx	2026-12-16 12:20:09.665890525 +0800
+--- a/src/client/chat/ChatFlow.tsx	2026-12-18 11:05:38.009583644 +0800
++++ b/src/client/chat/ChatFlow.tsx	2026-12-18 23:39:09.516780483 +0800
 @@ -1,10 +1,16 @@
  /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
 -import { memo, type ReactElement } from 'react'
@@ -249,12 +391,12 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
  import type { ChatFlowSlotProps } from '../contract/slots.ts'
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
  import { ChatGroupSeat } from './ChatGroupSeat.tsx'
-+import { InternalRoundRow } from './InternalRoundViews.tsx'
++import { ResidentRoundBlock } from './InternalRoundViews.tsx'
 +import {
 +  collectTriggerNodes, deriveInternalRounds, flowEntryAnchorKey, flowEntryStep,
 +  isTriggerSourceKind, type InternalRoundData, type InternalRoundRef,
 +} from './internal-rounds.ts'
-+import { residentPresentationActive, useResidentSessionGate } from '../resident/resident-turn.ts'
++import { residentPresentationActive, useResidentNodeGate } from '../resident/resident-turn.ts'
  import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
  import { chatRenderKey } from './render-entry.ts'
  import { RunningStatus } from './RunningStatus.tsx'
@@ -263,11 +405,11 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
  }: ChatFlowSlotProps) {
    const nodeStore = useChat(snapshot => snapshot.nodes)
 +  const residentMode = usePresentation(policy => policy.residentProcess)
-+  useResidentSessionGate()
++  const sessionEnabled = useResidentNodeGate(nodeStore)
    const running = useSession(snapshot => snapshot.running)
    const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
    const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
-@@ -49,17 +57,109 @@
+@@ -49,18 +57,238 @@
      useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
      cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
    }
@@ -277,16 +419,24 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 +  useChatNodeProcess(latestTurnAnchor ?? '')
 +  interface FlowEntryMeta {
 +    readonly skip: boolean
++    readonly turn?: number | undefined
 +    readonly round?: InternalRoundData | undefined
 +    readonly showHeader: boolean
 +    readonly showFooter: boolean
 +    readonly roundAnchorKey?: string | undefined
 +  }
++  const turnForEntry = (entry: typeof entries[number]): number | undefined => {
++    const anchor = flowEntryAnchorKey(entry) ?? entry.key
++    const node: any = nodeStore.get(anchor)
++    if (node === undefined) return undefined
++    const location = node.location
++    if (location?.kind === 'turn' || location?.kind === 'step') return location.turn.turn
++    return node.kind === 'assistant-step' ? node.data.turn : undefined
++  }
 +  const entryMeta = useMemo<FlowEntryMeta[]>(() => {
 +    const triggerIndex = collectTriggerNodes(nodeStore)
 +    const roundsByTurn = new Map<number, InternalRoundData[]>()
 +    const firstAnchorByRound = new Map<string, string>()
-+    const lastMemberIndexByRound = new Map<string, number>()
 +    const infos: FlowEntryMeta[] = entries.map((entry) => {
 +      const anchorKey = flowEntryAnchorKey(entry) ?? entry.key
 +      const node = nodeStore.get(anchorKey)
@@ -298,18 +448,22 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 +        : node?.kind === 'assistant-step' ? node.data.turn : undefined
 +      if (turn === undefined || node === undefined) return { skip: false, showHeader: false, showFooter: false }
 +      const residentData = nodeStore.process(anchorKey)?.resident
-+      if (residentData === undefined || !residentData.hasProcess || !residentPresentationActive(residentData, residentMode)) {
-+        return { skip: false, showHeader: false, showFooter: false }
++      // `/long-turn` can force the long-turn presentation for one turn even
++      // when the session switch is OFF; the switch itself is not mutated.
++      const turnEnabled = sessionEnabled || residentData?.forced === true
++      if (residentData === undefined || !residentData.hasProcess || !turnEnabled || !residentPresentationActive(residentData, residentMode)) {
++        return { skip: false, showHeader: false, showFooter: false, ...(turn === undefined ? {} : { turn }) }
 +      }
 +      let rounds = roundsByTurn.get(turn)
 +      if (rounds === undefined) {
 +        rounds = deriveInternalRounds(residentData, triggerIndex.get(turn) ?? [])
 +        roundsByTurn.set(turn, rounds)
 +      }
-+      // A single-round ordinary turn needs no redundant round header: the
-+      // outer fold plus native step-process groups already say it all.
-+      const showRounds = residentData.resident || rounds.length > 1
-+      const round = !showRounds || step === undefined ? undefined : rounds.find(candidate =>
++      // v0.0.5: every ON turn with process content (including ordinary
++      // single-round turns) uses the resident round block + event rows, so
++      // native step-process headers / theme process summaries never appear
++      // inside the ON presentation.
++      const round = step === undefined ? undefined : rounds.find(candidate =>
 +        step >= candidate.firstStep && step <= candidate.lastStep)
 +      const excluded = node.kind === 'user' || node.kind === 'steering'
 +        || node.kind === 'resident-process' || node.kind === 'resident-entry'
@@ -319,73 +473,190 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 +        || (node.kind === 'context' && !isTriggerSourceKind((node.data as { source?: { kind?: string } } | undefined)?.source?.kind))
 +        || (node.kind === 'assistant-step' && entry.kind === 'node' && entry.groupPart === 'response'
 +          && residentData.finalStep === step)
-+      if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false }
++      if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false, turn }
 +      return {
-+        skip: false, round, showHeader: false, showFooter: false,
++        skip: false, turn, round, showHeader: false, showFooter: false,
 +        roundAnchorKey: anchorKey,
 +      }
 +    })
 +    infos.forEach((info, index) => {
 +      if (info.round === undefined) return
 +      if (!firstAnchorByRound.has(info.round.id)) firstAnchorByRound.set(info.round.id, info.roundAnchorKey ?? entries[index]!.key)
-+      lastMemberIndexByRound.set(info.round.id, index)
 +    })
-+    return infos.map((info, index) => {
-+      if (info.round === undefined) return info
-+      const first = infos.findIndex(candidate => candidate.round?.id === info.round!.id)
-+      return {
-+        ...info,
-+        roundAnchorKey: firstAnchorByRound.get(info.round.id),
-+        showHeader: first === index,
-+        showFooter: lastMemberIndexByRound.get(info.round.id) === index && info.round.ended,
-+      }
-+    })
-+  }, [entries, nodeStore, residentMode])
-+  const rows = entries.flatMap((entry, index) => {
-+    const info = entryMeta[index] ?? { skip: false, showHeader: false, showFooter: false }
-+    if (info.skip) return []
-+    const roundRef: InternalRoundRef | undefined = info.round === undefined
-+      ? undefined
-+      : { id: info.round.id, turn: info.round.turn, index: info.round.index }
-+    const out = []
-+    if (info.showHeader && info.round !== undefined) {
-+      out.push(<InternalRoundRow key={`round-header:${info.round.id}`} role="header" round={info.round}
-+        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
-+        usePresentation={usePresentation} useStore={useStore} actions={actions}
-+        useGroupAction={useGroupAction} t={t} />)
++    return infos
++  }, [entries, nodeStore, residentMode, sessionEnabled])
++  // Outer toggle placement: the toggle row belongs after the last internal
++  // round and immediately before the formal final report. Compute one stable
++  // toggle per active turn and its final-report row (if any).
++  const togglePlan = useMemo(() => {
++    const residentByTurn = new Map<number, any>()
++    for (const entry of entries) {
++      const anchor = flowEntryAnchorKey(entry) ?? entry.key
++      const resident = nodeStore.process(anchor)?.resident
++      const turn = turnForEntry(entry)
++      if (resident !== undefined && turn !== undefined) residentByTurn.set(turn, resident)
 +    }
++    const plans = new Map<number, { toggleIndex: number | null; finalIndex: number | null; active: boolean }>()
++    for (let index = 0; index < entries.length; index += 1) {
++      const entry = entries[index]!
++      if (entry.kind !== 'node') continue
++      const node: any = nodeStore.get(entry.key)
++      if (node === undefined) continue
++      const turn = turnForEntry(entry)
++      if (turn === undefined) continue
++      const resident = residentByTurn.get(turn) ?? nodeStore.process(flowEntryAnchorKey(entry) ?? entry.key)?.resident
++      let plan = plans.get(turn)
++      if (plan === undefined) {
++        plan = { toggleIndex: null, finalIndex: null, active: false }
++        plans.set(turn, plan)
++      }
++      if (resident === undefined) continue
++      const active = (sessionEnabled || resident.forced === true) && resident.hasProcess === true
++        && residentPresentationActive(resident, residentMode)
++      if (active) plan.active = true
++      if (active && node.kind === 'resident-process' && plan.toggleIndex === null) plan.toggleIndex = index
++      if (active && node.kind === 'assistant-step' && entry.groupPart === 'response') {
++        const step = flowEntryStep(nodeStore, entry)
++        if (resident.finalStep !== null && resident.finalStep !== undefined && step === resident.finalStep) plan.finalIndex = index
++      }
++    }
++    return plans
++  }, [entries, nodeStore, residentMode, sessionEnabled])
++  const renderEntry = (entry: typeof entries[number], roundRef: InternalRoundRef | undefined, eventsMode: boolean): ReactElement[] => {
      switch (entry.kind) {
        case 'node':
 -        return <ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
 -          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />
-+        out.push(<ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
++        return [<ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
 +          internalRound={roundRef}
-+          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />)
-+        break
++          {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />]
        case 'group':
 -        return <ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
 -          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
-+        out.push(<ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
++        return [<ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
 +          internalRound={roundRef}
-+          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />)
-+        break
++          residentRoundEvents={eventsMode}
++          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />]
        default:
--        return assertNever(entry)
-+        assertNever(entry)
-+    }
-+    if (info.showFooter && info.round !== undefined) {
-+      out.push(<InternalRoundRow key={`round-footer:${info.round.id}`} role="footer" round={info.round}
-+        anchorKey={info.roundAnchorKey ?? entry.key} useChatNodeProcess={useChatNodeProcess}
-+        usePresentation={usePresentation} useStore={useStore} actions={actions}
-+        useGroupAction={useGroupAction} t={t} />)
+         return assertNever(entry)
      }
-+    return out
-   })
+-  })
++  }
++  // One block per internal round, even when excluded entries (turn-process,
++  // resident-process, final response) are interleaved between its members.
++  const membersByRound = new Map<string, Array<{ index: number; entry: typeof entries[number]; info: typeof entryMeta[number] }>>()
++  const firstIndexByRound = new Map<string, number>()
++  for (let index = 0; index < entries.length; index += 1) {
++    const info = entryMeta[index]
++    if (info === undefined || info.skip || info.round === undefined) continue
++    const id = info.round.id
++    const list = membersByRound.get(id)
++    if (list === undefined) {
++      membersByRound.set(id, [{ index, entry: entries[index]!, info }])
++      firstIndexByRound.set(id, index)
++    } else list.push({ index, entry: entries[index]!, info })
++  }
++  interface RowItem {
++    readonly role: 'toggle' | 'final' | 'row'
++    readonly turn?: number | undefined
++    readonly elements: ReactElement[]
++  }
++  const items: RowItem[] = []
++  const seenToggles = new Set<number>()
++  // Rounds whose only entries are excluded from round membership (e.g. an
++  // auto/forced turn whose single step is a plain final answer) still get a
++  // header-only round block before the outer toggle, so the long-turn layout
++  // rounds -> toggle -> final is preserved.
++  const memberRoundIds = new Set<string>()
++  for (const info of entryMeta) if (info.round !== undefined) memberRoundIds.add(info.round.id)
++  for (let index = 0; index < entries.length; index += 1) {
++    const entry = entries[index]!
++    const info = entryMeta[index] ?? { skip: false, round: undefined, showHeader: false, showFooter: false }
++    if (info.skip) continue
++    const entryTurn = info.turn ?? turnForEntry(entry)
++    const plan = entryTurn !== undefined ? togglePlan.get(entryTurn) : undefined
++    if (info.round !== undefined) {
++      if (firstIndexByRound.get(info.round.id) !== index) continue
++      const round = info.round
++      const members = membersByRound.get(round.id) ?? []
++      const roundRef: InternalRoundRef = { id: round.id, turn: round.turn, index: round.index }
++      const processRows: ReactElement[] = []
++      const outputRows: ReactElement[] = []
++      for (const member of members) {
++        const elements = renderEntry(member.entry, roundRef, true)
++        const node = member.entry.kind === 'node' ? nodeStore.get(member.entry.key) : undefined
++        const isVisibleOutput = member.entry.kind === 'node'
++          && member.entry.groupPart === 'response'
++          && node?.kind === 'assistant-step'
++        if (isVisibleOutput) outputRows.push(...elements)
++        else processRows.push(...elements)
++      }
++      const anchorKey = members[0]?.info.roundAnchorKey ?? members[0]?.entry.key ?? round.id
++      items.push({
++        role: 'row', turn: round.turn,
++        elements: [<ResidentRoundBlock key={`round-block:${round.id}`} round={round}
++          anchorKey={anchorKey}
++          processRows={processRows} outputRows={outputRows}
++          useChatNodeProcess={useChatNodeProcess} usePresentation={usePresentation}
++          useStore={useStore} actions={actions} useGroupAction={useGroupAction} t={t} />],
++      })
++      continue
++    }
++    // The outer process toggle row is moved below (after all rounds of its
++    // turn); its original flow position renders nothing.
++    if (plan?.active && entryTurn !== undefined && entry.kind === 'node' && (nodeStore.get(entry.key) as any)?.kind === 'resident-process') {
++      if (seenToggles.has(entryTurn)) continue
++      seenToggles.add(entryTurn)
++      const toggleAnchorKey = flowEntryAnchorKey(entry) ?? entry.key
++      const toggleResident = nodeStore.process(toggleAnchorKey)?.resident
++      if (toggleResident !== undefined && toggleResident.hasProcess) {
++        const triggers = collectTriggerNodes(nodeStore).get(entryTurn) ?? []
++        for (const round of deriveInternalRounds(toggleResident, triggers)) {
++          if (memberRoundIds.has(round.id)) continue
++          items.push({
++            role: 'row', turn: entryTurn,
++            elements: [<ResidentRoundBlock key={`round-block:${round.id}`} round={round}
++              anchorKey={toggleAnchorKey}
++              processRows={[]} outputRows={[]}
++              useChatNodeProcess={useChatNodeProcess} usePresentation={usePresentation} useStore={useStore} actions={actions} useGroupAction={useGroupAction} t={t} />],
++          })
++        }
++      }
++      items.push({ role: 'toggle', turn: entryTurn, elements: renderEntry(entry, undefined, false) })
++      continue
++    }
++    const isFinal = plan?.active === true && plan.finalIndex === index
++    items.push({ role: isFinal ? 'final' : 'row', turn: entryTurn, elements: renderEntry(entry, undefined, false) })
++  }
++  // Reorder: rounds (original chronological order) -> stats+toggle row ->
++  // final report. For running turns without a final row the toggle goes after
++  // the last row of its turn. Exactly one toggle per turn.
++  const ordered = [...items]
++  for (const [turn, plan] of togglePlan) {
++    if (!plan.active || plan.toggleIndex === null) continue
++    const togglePos = ordered.findIndex(item => item.role === 'toggle' && item.turn === turn)
++    if (togglePos < 0) continue
++    const [toggleItem] = ordered.splice(togglePos, 1)
++    if (toggleItem === undefined) continue
++    const finalPos = plan.finalIndex === null ? -1 : ordered.findIndex(item => item.role === 'final' && item.turn === turn)
++    if (finalPos >= 0) {
++      ordered.splice(finalPos, 0, toggleItem)
++      continue
++    }
++    let insertAt = -1
++    for (let k = ordered.length - 1; k >= 0; k -= 1) {
++      if (ordered[k]!.turn === turn) { insertAt = k + 1; break }
++    }
++    if (insertAt < 0) insertAt = ordered.length
++    ordered.splice(insertAt, 0, toggleItem)
++  }
++  const rows: ReactElement[] = ordered.flatMap(item => item.elements)
    // Transcript echoes open the running Turn and precede the status; steering
    // and Inbox echoes follow it, so the status stays on the running Turn's tail.
+   // The first transcript echo opens the next Turn, whose first claim takes the
 diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
---- a/src/client/chat/ChatGroupSeat.tsx	2026-12-16 19:44:24.806831906 +0800
-+++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-16 12:52:05.661748124 +0800
+--- a/src/client/chat/ChatGroupSeat.tsx	2026-12-18 11:05:38.009583644 +0800
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-18 19:20:59.926339768 +0800
 @@ -10,7 +10,11 @@
  import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
  import type { ChatStoreState } from '../contract/store.ts'
@@ -393,13 +664,13 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 -import { turnProcessOpen } from '../stores.ts'
 +import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 +import {
-+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentNodeGate,
 +} from '../resident/resident-turn.ts'
 +import type { InternalRoundRef } from './internal-rounds.ts'
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { chatRenderKey } from './render-entry.ts'
-@@ -18,12 +22,15 @@
+@@ -18,12 +22,17 @@
  import { useDisclosure } from './use-disclosure.ts'
  import { useProcessScroll } from './use-process-scroll.ts'
  import css from './ChatGroupSeat.module.css'
@@ -412,24 +683,34 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    readonly useGroupHeaderAction: ChatFlowSlotProps['useGroupHeaderAction']
 +  /** Internal round owning this group, when the turn uses round presentation. */
 +  readonly internalRound?: InternalRoundRef | undefined
++  /** Inside a resident internal round: render member rows directly, no aggregate header/cap. */
++  readonly residentRoundEvents?: boolean | undefined
  }
  const PROCESS_TITLE_MINIMUM_MS = 150
  
-@@ -135,6 +142,7 @@
+@@ -90,6 +99,7 @@
+   readonly members: readonly NodeReference[]
+ }) {
+   return members.map(member => <ChatNodeSeat {...props} key={chatRenderKey(member)} nodeKey={member.key}
++    insideGroup
+     {...member.groupPart === undefined ? {} : { groupPart: member.groupPart }} />)
+ })
+ 
+@@ -135,6 +145,7 @@
  
  /** Render a process group with local disclosure and the existing outer-Turn visibility. */
  export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGroup, useGroupHeaderAction, ...props }: ChatGroupSeatProps) {
-+  useResidentSessionGate()
++  const sessionEnabled = useResidentNodeGate(props.nodeStore)
    const members = useChatGroup(groupKey, group => group?.members)
    const turn = useChatGroup(groupKey, group => group?.data.turn)
    const closed = useChatGroup(groupKey, group => group?.data.closed)
-@@ -144,13 +152,44 @@
+@@ -144,13 +155,45 @@
    const bottom = props.useChatNodeBottom(firstKey)
    const deferCollapse = bottom === true && props.deferCollapse
    const presentation = props.useChatNodeProcess(firstKey)
 +  const residentMode = props.usePresentation(policy => policy.residentProcess)
 +  const residentData = presentation?.resident
-+  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
++  const residentActive = turn !== undefined && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode)
 +  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
 +  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
 +  const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
@@ -438,6 +719,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +    ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
 +  const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
 +  const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
++  const eventsMode = props.residentRoundEvents === true
 +  const roundMode = residentActive && props.internalRound !== undefined
 +  const roundIndex = props.internalRound?.index
 +  const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
@@ -454,7 +736,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +  const groupEntryOpen = props.useStore(state => residentActive && turn !== undefined && groupEntry !== undefined
 +    ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true)
 +  const groupEntryHidden = residentActive && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen
-+  const entryHidden = roundMode ? false : groupEntryHidden
++  const entryHidden = eventsMode || roundMode ? false : groupEntryHidden
    const turnLocation = props.useChatNode(firstKey, (node) => {
      const location = node?.location
      return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
@@ -469,14 +751,14 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const reason = turnLocation?.end?.data.reason.kind
    const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
      || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
-@@ -158,11 +197,24 @@
+@@ -158,11 +201,24 @@
    const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
      && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
    const storedOpen = props.useStore(selectOpen)
 -  const outerHidden = foldCompleted && presentation?.turnClosed === true && spec !== undefined
 -    && !alwaysOpen && !storedOpen
 +  const outerHidden = residentActive
-+    ? (residentOuterCollapsed || entryHidden || roundCollapsed)
++    ? (eventsMode ? false : (residentOuterCollapsed || entryHidden || roundCollapsed))
 +    : foldCompleted && presentation?.turnClosed === true && spec !== undefined && !alwaysOpen && !storedOpen
    const revealOuter = useCallback(() => {
 +    if (residentActive) {
@@ -497,30 +779,41 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const rootRef = props.useGroupAction(outerHidden, revealOuter)
    // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
    // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
-@@ -176,7 +228,10 @@
-   const bodyRef = props.useGroupAction(grouped && !open, reveal)
+@@ -173,10 +229,16 @@
+     if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
+   }, [outerHidden, rootRef, setOpen])
+   const reveal = useCallback(() => { setOpen(true) }, [setOpen])
+-  const bodyRef = props.useGroupAction(grouped && !open, reveal)
++  const bodyVisible = eventsMode ? true : open
++  const bodyRef = props.useGroupAction(eventsMode ? false : grouped && !open, reveal)
    const contentRef = useRef<HTMLDivElement>(null)
    const bodyId = useId()
 -  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open, grouped)
 +  // Resident presentation keeps every native process body bounded (max-height +
-+  // fade + scrollbar) even while the Turn is still running / flat.
-+  const capEligible = residentActive || grouped
-+  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible)
++  // fade + scrollbar) even while the Turn is still running / flat. Inside an
++  // internal round the round block owns the single scroll box, so member rows
++  // render uncapped and always expanded, one event per row.
++  const capEligible = eventsMode ? false : (residentActive || grouped)
++  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, eventsMode ? false : (open || !grouped), capEligible)
    const toggle = useCallback(() => {
      if (!open) initialize(closed === false ? 'bottom' : 'top')
      setOpen(!open)
-@@ -184,23 +239,31 @@
+@@ -184,23 +246,39 @@
    // With next-input timing the height cap applies only to a group the reader opened. A closing body keeps
    // the cap it was last shown with, so the transition starts from what is on screen: a reader-opened group
    // closes from its cap, and a flat latest Turn becoming historical closes from its flat height.
 -  const shownCap = !grouped ? false : open ? true : undefined
-+  const shownCap = !capEligible ? false : open ? true : undefined
++  const shownCap = !capEligible ? false : bodyVisible ? true : undefined
    const [closingCap, setClosingCap] = useState(shownCap ?? true)
    if (shownCap !== undefined && shownCap !== closingCap) setClosingCap(shownCap)
    if (members === undefined) return null
 -  const capped = grouped && (!deferCompletedTurns || (shownCap ?? closingCap))
-+  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap))
-   const classes = [css.body, !capped ? css.expandedBody : '',
+-  const classes = [css.body, !capped ? css.expandedBody : '',
++  // Native/OFF groups stay bounded whenever they are open (theme-native scroll
++  // box + fades); only the resident round-event groups (eventsMode) are
++  // uncapped because the round block owns its single event scroll box.
++  const capped = eventsMode ? false : capEligible
++  const classes = [css.body, !capped || eventsMode ? css.expandedBody : '',
      capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
    return (
 -    <div ref={rootRef} className={css.root} data-chat-group-key={groupKey}
@@ -528,26 +821,35 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
        data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
        data-chat-paging-anchor={grouped && !open || undefined}
 -      data-step-process data-group-expanded-mode={!grouped || undefined}>
-+      data-step-process data-group-expanded-mode={!capped || undefined}
+-      <div ref={headerRef}>
+-        <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
+-          usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
+-      </div>
++      data-step-process data-group-expanded-mode={eventsMode ? undefined : (!capped || undefined)}
++      data-resident-round-event-group={eventsMode || undefined}
 +      data-resident-active={residentActive || undefined}
++      data-resident-forced={residentActive && residentData?.forced === true ? 'true' : undefined}
 +      data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
 +      data-resident-entry-hidden={entryHidden || undefined}
 +      data-internal-round={props.internalRound?.id}
 +      data-internal-round-turn={props.internalRound?.turn}
 +      data-internal-round-index={props.internalRound?.index}
 +      data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}>
-       <div ref={headerRef}>
-         <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
-           usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
-       </div>
++      {!eventsMode && (
++        <div ref={headerRef}>
++          <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
++            usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
++        </div>
++      )}
        <div ref={bodyRef} id={bodyId} className={classes.join(' ')} data-step-process-body
-+        data-resident-scroll={residentActive ? 'step' : undefined}
++        data-resident-round-events-body={eventsMode || undefined}
++        data-resident-scroll={residentActive && !eventsMode ? 'step' : undefined}
          data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
          {...events}>
          <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
---- a/src/client/chat/ChatNodeSeat.tsx	2026-12-16 19:44:24.808831956 +0800
-+++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-16 12:20:09.664890500 +0800
+--- a/src/client/chat/ChatNodeSeat.tsx	2026-12-18 11:05:38.010583669 +0800
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-18 23:42:56.129458780 +0800
 @@ -8,10 +8,15 @@
  import type { ChatNodeStore } from '../contract/snapshot.ts'
  import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -555,7 +857,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 -import { turnProcessOpen } from '../stores.ts'
 +import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 +import {
-+  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
++  isResidentDegradedSource, residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentLiveStatus, useResidentNodeGate,
 +} from '../resident/resident-turn.ts'
 +import { aggregateRoundStats, collectTriggerNodes, deriveInternalRounds, type InternalRoundRef } from './internal-rounds.ts'
  import { hiddenOrCollapsing } from './flow-motion.ts'
@@ -565,16 +867,18 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
  
  interface ChatNodeSeatProps extends ChatNodeOwnerProps {
    readonly nodeKey: string
-@@ -27,6 +32,8 @@
+@@ -27,6 +32,10 @@
    readonly useChatNodeBottom: ChatFlowSlotProps['useChatNodeBottom']
    readonly deferCollapse: boolean
    readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
 +  /** Internal round owning this row, when the turn uses round presentation. */
 +  readonly internalRound?: InternalRoundRef | undefined
++  /** Member of a native process group whose root manages resident visibility. */
++  readonly insideGroup?: boolean | undefined
  }
  
  type RoutedChatNodeOwner = {
-@@ -38,6 +45,10 @@
+@@ -38,6 +47,10 @@
    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.data : undefined
  }
  
@@ -585,16 +889,18 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
  function turnOf(node: ChatNode | undefined): number | undefined {
    const location = node?.location
    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
-@@ -49,22 +60,62 @@
+@@ -49,22 +62,64 @@
   * only seats whose visibility actually changes.
   */
  export const ChatNodeSeat = memo(function ChatNodeSeat({
 -  nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
 +  nodeKey, groupPart, nodeStore, useChatNode, useChatNodeProcess, usePresentation, internalRound,
++  insideGroup,
    cwd, openFile, inspectCall, inspectRequest, forkAt,
    loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
  }: ChatNodeSeatProps) {
-+  useResidentSessionGate()
++  const sessionEnabled = useResidentNodeGate(nodeStore)
++  const liveStatus = useResidentLiveStatus(nodeStore)
    const bottom = useChatNodeBottom(nodeKey)
    const node = useChatNode(nodeKey)
    const routedNode = node as ChatNode | undefined
@@ -603,7 +909,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const processSpec = processPresentation?.spec
 +  const residentMode = usePresentation(policy => policy.residentProcess)
 +  const residentData = processPresentation?.resident
-+  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
++  const residentActive = turn !== undefined && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode)
 +  const residentQualified = residentData?.report !== null && residentData?.report !== undefined
 +  const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
 +  const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
@@ -652,7 +958,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const setOpen = useCallback((open: boolean) => {
      if (processSpec !== undefined && !alwaysOpen) {
        actions.setTurnProcessOpen(processSpec.turn, processSpec.answerStep ?? 0, open)
-@@ -83,21 +134,21 @@
+@@ -83,21 +138,21 @@
      && routedNode?.kind === 'assistant-step'
      && groupPart !== 'reasoning'
      && hasAssistantReplyContent(routedNode.data.blocks)
@@ -677,7 +983,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
      && (liveProcess || processMember || ownsDisclosure)
    const turnProcess = useMemo(() => processSpec === undefined
      ? undefined
-@@ -113,14 +164,61 @@
+@@ -113,14 +168,68 @@
      foldable, interleavedInput, keepReplies, processOpen, processSpec,
      processPresentation?.hasExternalProcess, processPresentation?.hasNonReplyProcess, setOpen,
    ])
@@ -705,7 +1011,10 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  let residentHidden = false
 +  if (residentActive) {
 +    if (residentKind === 'resident-process') {
-+      residentHidden = residentData === undefined || residentData.entries.every(entry => entry.isFinalReport)
++      // Hide only turns that have no process container at all. Auto/ON and
++      // `/long-turn` forced turns keep the outer control + header-only round
++      // even when their only content is a plain final answer (hasProcess=true).
++      residentHidden = residentData === undefined || residentData.hasProcess !== true
 +    } else if (residentKind === 'resident-entry') {
 +      residentHidden = true
 +    } else if (humanVisible || errorVisible || degradedVisible) {
@@ -724,6 +1033,10 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +  } else if (residentKind === 'resident-process' || residentKind === 'resident-entry') {
 +    residentHidden = true
 +  }
++  // Round blocks and native group roots own resident visibility for their
++  // descendants (one animated row per block/group, no nested per-row motion),
++  // so their member nodes never hide individually.
++  if (residentActive && (roundMode || insideGroup === true)) residentHidden = false
 +  // Browser find (beforematch) on a nested hidden wrapper must reveal every
 +  // enclosing resident level, not just one of them. Opening both is a no-op
 +  // for the level already open and keeps the matched node in the DOM.
@@ -745,7 +1058,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const [disclosureReset] = useState(() => createSnapshotStore(0))
    const turnData = turnDataOf(routedNode)
    const hookContext = useMemo<ChatNodeHookContext>(
-@@ -137,6 +235,51 @@
+@@ -137,10 +246,56 @@
      : false
    const stepRunsGroupedHere = usePresentation(policy =>
      stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
@@ -797,7 +1110,12 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
      ? null
      : {
-@@ -149,11 +292,35 @@
+       ...groupPart === undefined ? {} : { groupPart },
++      useGroupAction,
+       cwd,
+       openFile,
+       inspectCall,
+@@ -149,11 +304,46 @@
        loadImage,
        turnProcess,
        stepRunsGrouped: stepRunsGroupedHere,
@@ -812,6 +1130,16 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +          outerOpen,
 +          outerFoldable,
 +          outerCollapsed,
++          pendingHolds: liveStatus.pendingHolds,
++          boundHolds: liveStatus.boundSources,
++          waiting: liveStatus.waiting,
++          waitReason: liveStatus.waitReason,
++          awaitUser: liveStatus.awaitUser,
++          waitDeadline: liveStatus.waitDeadline,
++          waitMode: liveStatus.waitMode,
++          recentWake: liveStatus.recentWake,
++          emptyWakeCount: liveStatus.emptyWakeCount,
++          finishDetach: liveStatus.finishDetach,
 +          entries: displayEntries,
 +          ...(roundCount === undefined ? {} : { roundCount }),
 +          ...(turnStats === undefined ? {} : { stats: turnStats }),
@@ -820,13 +1148,14 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +          entryOpen: (_step: number) => entryOpen,
 +          setOuterOpen: setResidentOuter,
 +          setEntryOpen: setResidentEntry,
++          useGroupAction,
 +        },
 +      } : {}),
      }, [
      node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
 -    loadImage, turnProcess, stepRunsGroupedHere,
 +    loadImage, turnProcess, stepRunsGroupedHere, residentActive, residentData, residentMode, residentQualified,
-+    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen,
++    outerEligible, outerFoldable, outerKey, displayEntries, roundCount, turnStats, outerOpen, outerCollapsed, finalStep, setResidentOuter, setResidentEntry, entryOpen, useGroupAction, liveStatus,
    ])
    if (routedNode === undefined || owner === null) return null
 +  // Rounds replace the synthetic per-step entry headers.
@@ -834,7 +1163,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    // Runtime dispatch owns the correlation: every Node's discriminant is the
    // keyed-slot entry passed alongside that same Node. TypeScript does not
    // distribute an object containing a union into a union of objects itself.
-@@ -162,7 +329,9 @@
+@@ -162,7 +352,9 @@
    return (
      <div
        ref={wrapperRef}
@@ -845,11 +1174,12 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
        data-chat-anchor-key={flowKey}
        data-chat-flow-key={flowKey}
        data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
-@@ -172,6 +341,14 @@
+@@ -172,6 +364,15 @@
        data-chat-turn={turn}
        data-turn-process-member={processMember || undefined}
        data-turn-process-hidden={processHidden || undefined}
 +      data-resident-active={residentActive || undefined}
++      data-resident-forced={residentActive && residentData?.forced === true ? 'true' : undefined}
 +      data-resident-hidden={residentHiddenFinal || undefined}
 +      data-resident-member={residentActive && residentEntry !== undefined ? `${residentData.turn}:${residentEntry.step}` : undefined}
 +      data-resident-final-step={inFinalStep || undefined}
@@ -862,30 +1192,26 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
          entryKey: routedNode.kind,
 diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRoundViews.tsx
 --- a/src/client/chat/InternalRoundViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/InternalRoundViews.tsx	2026-12-16 12:20:09.664890500 +0800
-@@ -0,0 +1,170 @@
-+/** Renderers for internal-round headers and ended-round summaries. */
-+import { memo, useCallback } from 'react'
++++ b/src/client/chat/InternalRoundViews.tsx	2026-12-18 21:39:17.103030454 +0800
+@@ -0,0 +1,197 @@
++/** Internal-round blocks: header/event indicators, default-expanded scrollable events, stats footer. */
++import { memo, useCallback, useRef, type ReactNode } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import type { ChatFlowSlotProps } from '../contract/slots.ts'
 +import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
 +import {
-+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
++  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive,
 +} from '../resident/resident-turn.ts'
 +import type { InternalRoundData } from './internal-rounds.ts'
-+import { sourceLabel } from './ResidentViews.tsx'
++import { useProcessScroll } from './use-process-scroll.ts'
++import { sourceLabel, triggerSummaryText } from './ResidentViews.tsx'
 +import css from './Resident.module.css'
 +
-+export interface InternalRoundRowProps {
-+  readonly role: 'header' | 'footer'
-+  readonly round: InternalRoundData
-+  readonly anchorKey: string
-+  readonly useChatNodeProcess: ChatFlowSlotProps['useChatNodeProcess']
-+  readonly usePresentation: ChatFlowSlotProps['usePresentation']
-+  readonly useStore: ChatFlowSlotProps['useStore']
-+  readonly actions: ChatFlowSlotProps['actions']
-+  readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
-+  readonly t: ChatFlowSlotProps['t']
++function roundDurationText(ms: number): string {
++  const total = Math.max(0, Math.round(ms / 1000))
++  const minutes = Math.floor(total / 60)
++  const seconds = total % 60
++  return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, '0')}s` : `${seconds}s`
 +}
 +
 +function formatClock(time: number): string {
@@ -894,34 +1220,41 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 +}
 +
-+function countParts(round: InternalRoundData, t: ChatFlowSlotProps['t']): string[] {
-+  const parts: string[] = []
-+  if (round.thoughtCount > 0) {
-+    parts.push(round.thoughtCount === 1
-+      ? t('resident.round.thoughtOne')
-+      : t('resident.round.thoughts', { count: round.thoughtCount }))
-+  }
-+  if (round.toolCallCount > 0) {
-+    parts.push(round.toolCallCount === 1
-+      ? t('resident.round.commandOne')
-+      : t('resident.round.commands', { count: round.toolCallCount }))
-+  }
-+  return parts
-+}
-+
 +function phaseKey(phase: InternalRoundData['phase']): string {
 +  return `resident.round.status.${phase}`
 +}
 +
++const EVENT_KEYS = ['thinking', 'tool', 'record'] as const
++
++function roundEventCount(round: InternalRoundData, key: typeof EVENT_KEYS[number]): number {
++  if (key === 'thinking') return round.thoughtCount
++  if (key === 'tool') return round.toolCallCount
++  return round.recordCount
++}
++
++export interface ResidentRoundBlockProps {
++  readonly round: InternalRoundData
++  readonly anchorKey: string
++  readonly processRows: ReactNode
++  readonly outputRows: ReactNode
++  readonly useChatNodeProcess: ChatFlowSlotProps['useChatNodeProcess']
++  readonly usePresentation: ChatFlowSlotProps['usePresentation']
++  readonly useStore: ChatFlowSlotProps['useStore']
++  readonly actions: ChatFlowSlotProps['actions']
++  readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
++  readonly t: ChatFlowSlotProps['t']
++}
++
 +/**
-+ * One internal round's header or ended-round summary row. The header toggles
-+ * the round's own disclosure; both rows follow the turn's outer visibility
-+ * and reveal the outer fold (and round) on browser-find (beforematch).
++ * One internal round as a single animated block: the header (title, per-round
++ * event indicators, then trigger instruction), a bounded scroll box holding
++ * every event row (default expanded, no aggregate summary row), the round's
++ * visible output rows outside the box, and the per-round stats footer.
++ * Outer collapse hides the whole block through one row-level transition.
 + */
-+export const InternalRoundRow = memo(function InternalRoundRow({
-+  role, round, anchorKey, useChatNodeProcess, usePresentation, useStore, actions, useGroupAction, t,
-+}: InternalRoundRowProps) {
-+  useResidentSessionGate()
++export const ResidentRoundBlock = memo(function ResidentRoundBlock({
++  round, anchorKey, processRows, outputRows, useChatNodeProcess, usePresentation, useStore, actions, useGroupAction, t,
++}: ResidentRoundBlockProps) {
 +  const presentation = useChatNodeProcess(anchorKey)
 +  const residentMode = usePresentation(policy => policy.residentProcess)
 +  const data = presentation?.resident
@@ -934,25 +1267,54 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +    ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
 +  const open = outerKey === 0 ? true : storedOpen
 +  const collapsed = active && foldable && !open
++  // v0.0.5: when the long turn is expanded, each round's thinking/tool event
++  // list starts collapsed; the round's visible output report stays visible.
 +  const roundOpen = useStore(state => active && data !== undefined
-+    ? residentRoundOpen(state, data.turn, round.index, true) : true)
++    ? residentRoundOpen(state, data.turn, round.index, false) : false)
 +  const roundCollapsed = active && !roundOpen
-+  const reveal = useCallback(() => {
++
++  const revealOuter = useCallback(() => {
++    if (data === undefined) return
++    if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true)
++  }, [actions, data, outerKey])
++  const revealRound = useCallback(() => {
 +    if (data === undefined) return
 +    if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true)
 +    if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true)
 +  }, [actions, data, outerKey, roundCollapsed, round.index])
-+  // Round collapse folds only process rows; the stats footer stays visible.
-+  const hidden = collapsed
-+  const ref = useGroupAction(hidden, reveal)
-+  if (!active || data === undefined || (role === 'footer' && !round.ended)) return null
-+  const parts = countParts(round, t)
++  const blockRef = useGroupAction(collapsed, revealOuter)
++  const processRef = useGroupAction(roundCollapsed, revealRound)
++  const bodyRef = useRef<HTMLDivElement | null>(null)
++  const contentRef = useRef<HTMLDivElement | null>(null)
++  const { edges, events } = useProcessScroll(bodyRef, contentRef, !roundCollapsed, true)
++
++  if (!active || data === undefined) return null
++  const toggleRound = (): void => { actions.setResidentRoundOpen(data.turn, round.index, !roundOpen) }
 +  const steps = round.steps.join(',')
-+  if (role === 'header') {
-+    const toggleRound = (): void => { actions.setResidentRoundOpen(data.turn, round.index, !roundOpen) }
-+    return (
++  const hasProcess = Array.isArray(processRows) ? processRows.length > 0 : processRows !== undefined && processRows !== null && processRows !== false
++  const roundTimes = (data.entries ?? [])
++    .filter(entry => round.steps.includes(entry.step))
++    .map(entry => entry.time)
++    .filter(time => Number.isFinite(time) && time > 0)
++  const roundEndedTime = roundTimes.length > 0 ? Math.max(...roundTimes) : round.triggerTime
++  const durationMs = Math.max(0, roundEndedTime - round.triggerTime)
++  const scrollClass = [css.roundScrollBody,
++    edges.canScrollUp ? css.roundFadeTop : '',
++    edges.canScrollDown ? css.roundFadeBottom : ''].join(' ').trim()
++  return (
++    <div
++      ref={blockRef}
++      className={css.roundBlock}
++      data-resident-motion=""
++      data-resident-forced={data.forced === true ? 'true' : undefined}
++      data-resident-round-block={round.id}
++      data-internal-round-block={round.id}
++      data-internal-round-turn={round.turn}
++      data-internal-round-index={round.index}
++      data-internal-round-status={round.phase}
++      data-internal-round-open={roundOpen ? 'true' : 'false'}
++    >
 +      <div
-+        ref={ref}
 +        className={css.roundHeader}
 +        data-internal-round-header="true"
 +        data-internal-round={round.id}
@@ -962,7 +1324,6 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +        data-internal-round-source={round.triggerKind}
 +        data-internal-round-status={round.phase}
 +        data-internal-round-open={roundOpen ? 'true' : 'false'}
-+        data-internal-round-last-text={round.lastText ?? ''}
 +        data-chat-anchor-key={`round:${round.turn}:${round.index}:header`}
 +        data-chat-flow-kind="internal-round-header"
 +        data-chat-turn={round.turn}
@@ -971,71 +1332,67 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +          type="button"
 +          className={css.roundToggle}
 +          aria-expanded={roundOpen}
++          data-turn-trigger=""
 +          onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
 +        >
 +          <span className={css.roundChevron} aria-hidden="true"><IconChevronDownOutlineRegular size={12} /></span>
 +          <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
-+          <span className={css.roundSource} data-internal-round-source-label>{sourceLabel(t, round.triggerKind)}</span>
-+          {round.triggerSummary !== undefined && round.triggerSummary !== '' && (
-+            <span className={css.roundDetail}>{round.triggerSummary}</span>
-+          )}
-+          {round.lastText !== undefined && round.lastText !== '' && (
-+            <span className={css.roundLastText} data-internal-round-last-text>{round.lastText}</span>
-+          )}
-+          <span className={css.roundMeta}>
-+            {parts.length > 0 ? parts.join(t('message.stepProcess.comma')) : t('resident.round.noWork')}
++          <span className={css.roundEventsIndicators} data-internal-round-event-indicators="true">
++            {EVENT_KEYS.map((key) => {
++              const count = roundEventCount(round, key)
++              if (count <= 0) return null
++              return (
++                <span
++                  key={key}
++                  className={css.roundEventIndicator}
++                  data-round-event-indicator={key}
++                  data-round-event-count={count}
++                >
++                  {t(`resident.stats.${key}`, { count })}
++                </span>
++              )
++            })}
 +          </span>
-+          {round.triggerTime > 0 && <span className={css.roundTime}>{formatClock(round.triggerTime)}</span>}
-+          <span className={css.roundStatus} data-status={round.phase}>{t(phaseKey(round.phase))}</span>
++          <span className={css.roundSource} data-internal-round-source-label data-internal-round-trigger="true" data-internal-round-trigger-text={triggerSummaryText(t, round.triggerKind, round.triggerSummary) || undefined}>
++            {(() => {
++              const summaryText = triggerSummaryText(t, round.triggerKind, round.triggerSummary)
++              return <>{sourceLabel(t, round.triggerKind)}{summaryText !== '' ? `[${summaryText}]` : ''}</>
++            })()}
++          </span>
++          {round.triggerTime > 0 && <span className={css.roundTime} data-internal-round-time="true">{formatClock(round.triggerTime)}</span>}
++          <span className={css.roundStatus} data-status={round.phase} data-internal-round-status-token="true">{t(phaseKey(round.phase))}</span>
++          <span className={css.roundDuration} data-internal-round-duration={durationMs}>{roundDurationText(durationMs)}</span>
 +        </button>
 +      </div>
-+    )
-+  }
-+  return (
-+    <div
-+      ref={ref}
-+      className={css.roundFooter}
-+      data-internal-round-footer="true"
-+      data-internal-round={round.id}
-+      data-internal-round-turn={round.turn}
-+      data-internal-round-index={round.index}
-+      data-internal-round-steps={steps}
-+      data-internal-round-status={round.phase}
-+      data-internal-round-open={roundOpen ? 'true' : 'false'}
-+      data-round-thinking={round.thoughtCount}
-+      data-round-output={round.outputCount}
-+      data-round-tool={round.toolCallCount}
-+      data-round-record={round.recordCount}
-+      data-chat-anchor-key={`round:${round.turn}:${round.index}:footer`}
-+      data-chat-flow-kind="internal-round-footer"
-+      data-chat-turn={round.turn}
-+    >
-+      <span className={css.roundFooterTitle}>{t('resident.round.footer', { index: round.index })}</span>
-+      <span className={css.roundFooterStats} data-resident-round-stats="true">
-+        {(['thinking', 'output', 'tool', 'record'] as const).map(key => {
-+          const count = key === 'thinking' ? round.thoughtCount : key === 'output' ? round.outputCount : key === 'tool' ? round.toolCallCount : round.recordCount
-+          return (
-+            <span key={key} className={css.roundFooterMeta} data-resident-round-stat={key} data-resident-round-stat-value={count}>
-+              {t(`resident.stats.${key}`, { count })}
-+            </span>
-+          )
-+        })}
-+      </span>
-+      {round.lastText !== undefined && round.lastText !== '' && (
-+        <span className={css.roundFooterText} data-internal-round-footer-text>{round.lastText}</span>
++      {hasProcess && (
++        <div
++          ref={processRef}
++          className={css.roundEventsFrame}
++          data-resident-round-events-frame={round.id}
++          data-internal-round-events={round.id}
++        >
++          <div
++            ref={bodyRef}
++            className={scrollClass}
++            data-resident-scroll="round"
++            data-resident-round-scroll="true"
++            data-resident-round-events="true"
++            data-scroll-up={edges.canScrollUp || undefined}
++            data-scroll-down={edges.canScrollDown || undefined}
++            {...events}
++          >
++            <div ref={contentRef} className={css.roundScrollContent} data-resident-round-events-content="true">
++              {processRows}
++            </div>
++          </div>
++        </div>
 +      )}
-+      <span className={css.roundFooterNote} data-status={round.phase}>
-+        {round.phase === 'waiting'
-+          ? t('resident.round.waitingNote')
-+          : round.phase === 'interrupted'
-+            ? t('resident.round.interruptedNote')
-+            : t('resident.round.doneNote')}
-+      </span>
++      {outputRows}
 +    </div>
 +  )
 +})
 diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
---- a/src/client/chat/MessageItem.tsx	2026-12-16 19:44:24.813832081 +0800
+--- a/src/client/chat/MessageItem.tsx	2026-12-18 11:05:38.022583968 +0800
 +++ b/src/client/chat/MessageItem.tsx	2026-12-15 23:07:37.840263868 +0800
 @@ -14,6 +14,8 @@
  import { CommandStatusRow } from './CommandStatusRow.tsx'
@@ -1058,8 +1415,8 @@ diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
        content={data.content}
 diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.module.css
 --- a/src/client/chat/Resident.module.css	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/Resident.module.css	2026-12-16 12:17:49.493407822 +0800
-@@ -0,0 +1,520 @@
++++ b/src/client/chat/Resident.module.css	2026-12-18 21:39:17.103030454 +0800
+@@ -0,0 +1,629 @@
 +/* No extra rail left of the user prompt / final report: keep official alignment. */
 +.member {
 +  box-sizing: border-box;
@@ -1537,23 +1894,29 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  opacity: 0.9;
 +}
 +
++.statsRowClip {
++  box-sizing: border-box;
++  margin: 0 -8px;
++  overflow: visible;
++}
++
++.statsRowClip[hidden] {
++  display: none;
++}
++
 +.statsRow {
 +  box-sizing: border-box;
 +  display: flex;
 +  align-items: center;
 +  flex-wrap: wrap;
 +  gap: 4px 10px;
-+  margin: 0 -8px;
++  margin: 0;
 +  padding: 4px 8px 6px 8px;
 +  border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
 +  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
 +  font-size: var(--dsh-content-font-size-secondary, 12px);
 +  line-height: 20px;
 +  font-variant-numeric: tabular-nums;
-+}
-+
-+.statsRow[hidden] {
-+  display: none;
 +}
 +
 +.statsTitle {
@@ -1580,101 +1943,140 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  scrollbar-gutter: stable;
 +  scrollbar-width: thin;
 +}
-diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/ResidentSessionSwitch.module.css
---- a/src/client/chat/ResidentSessionSwitch.module.css	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentSessionSwitch.module.css	2026-12-16 21:26:01.007695357 +0800
-@@ -0,0 +1,107 @@
-+/* Normal-flow row inside the composer dock: reserve height under the composer
-+   instead of overlaying it, so theme footer statistics/controls never collide.
-+   Existing dock pills keep their centered first line; this row takes a full
-+   second line and aligns its switch to the right edge. */
-+:global([data-composer-dock]) {
-+  flex-wrap: wrap;
-+  row-gap: 2px;
-+  width: min(100%, var(--dsh-chat-content-width, 748px));
-+}
 +
-+.row {
++
++/* v0.0.4: one animated block per internal round, with a bounded event scroll
++   box holding one row per event (no aggregate summary row). */
++.roundBlock {
 +  display: flex;
-+  align-items: center;
-+  justify-content: flex-end;
-+  gap: 8px;
-+  flex: 0 0 100%;
-+  width: 100%;
++  flex-direction: column;
 +  min-width: 0;
-+  padding: 0 2px;
++  width: 100%;
 +  box-sizing: border-box;
-+  margin: 0;
 +}
 +
-+.switch {
-+  display: inline-flex;
-+  align-items: center;
-+  gap: 8px;
-+  flex: none;
-+  margin-left: auto;
-+  padding: 3px 6px;
-+  border: 0;
-+  border-radius: 7px;
-+  background: none;
-+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-+  font: inherit;
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+  line-height: 18px;
-+  cursor: pointer;
-+  transition: color 120ms ease, background-color 120ms ease;
++.roundEventsFrame {
++  min-width: 0;
++  box-sizing: border-box;
 +}
 +
-+.switch:hover:not(:disabled) {
++.roundScrollBody {
++  box-sizing: border-box;
++  max-height: min(360px, 45vh);
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  scrollbar-gutter: stable;
++  scrollbar-width: thin;
++  margin: 2px 0 2px 2px;
++  padding: 2px 6px 2px 4px;
++  border-radius: 8px;
 +  background: var(--dsw-alias-bg-layer-2, transparent);
 +  color: var(--dsw-alias-label-secondary, inherit);
 +}
 +
-+.switch:focus-visible {
-+  outline: 2px solid var(--dsw-alias-brand-primary, currentColor);
-+  outline-offset: 1px;
++.roundScrollContent {
++  display: flex;
++  flex-direction: column;
++  min-width: 0;
 +}
 +
-+.switch:disabled {
-+  cursor: default;
-+  opacity: 0.65;
++.roundScrollContent > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {
++  margin-top: 4px;
++}
++
++.roundScrollBody[data-scroll-up] {
++  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);
++}
++
++.roundScrollBody[data-scroll-down] {
++  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);
++}
++
++.roundScrollBody[data-scroll-up][data-scroll-down] {
++  mask-image: linear-gradient(
++    to bottom,
++    transparent 0,
++    #000 24px,
++    #000 calc(100% - 24px),
++    transparent 100%
++  );
++}
++
++.roundEventsIndicators {
++  display: inline-flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 4px 6px;
++  flex: none;
++  min-width: 0;
++}
++
++.roundEventIndicator {
++  display: inline-flex;
++  align-items: center;
++  padding: 0 6px;
++  border-radius: 999px;
++  background: var(--dsw-alias-bg-layer-2, transparent);
++  color: var(--dsw-alias-label-secondary, inherit);
++  font-size: 11px;
++  line-height: 18px;
++  font-variant-numeric: tabular-nums;
++  white-space: nowrap;
++}
++
++/* Event rows inside the scroll box are always expanded: no separate cap or
++   aggregate disclosure header. */
++[data-resident-round-event-group] [data-resident-round-events-body] {
++  max-height: none;
++  overflow: visible;
++  scrollbar-gutter: auto;
++}
++
++
++/* v0.0.5 wait intent: readable bound-source / user / checkpoint summary inside
++   the outer toggle row, truncated with ellipsis on narrow viewports. */
++.waitDetail {
++  flex: 0 1 auto;
++  min-width: 0;
++  margin-left: 2px;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
++  font-size: 12px;
++  line-height: 18px;
++}
+diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/ResidentSessionSwitch.module.css
+--- a/src/client/chat/ResidentSessionSwitch.module.css	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentSessionSwitch.module.css	2026-12-17 13:12:30.405315535 +0800
+@@ -0,0 +1,58 @@
++/* Inline item on the composer bottom row: sits left of the model / effort /
++   context statistics with normal flex flow, so it can never overlay any
++   official or theme control, including dsh-claude-style's bottom stats. */
++.entry {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  min-width: 0;
++  flex: 0 0 auto;
++  padding: 0;
++  margin: 0 6px 0 4px;
++}
++
++.control {
++  display: inline-flex;
++  align-items: center;
++  flex: none;
++  line-height: 0;
 +}
 +
 +.label {
 +  white-space: nowrap;
-+}
-+
-+.track {
-+  position: relative;
-+  display: inline-flex;
-+  align-items: center;
-+  width: 26px;
-+  height: 15px;
-+  flex: none;
-+  border-radius: 999px;
-+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.25)));
-+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2, transparent);
-+  transition: background-color 120ms ease;
-+}
-+
-+.track[data-on="true"] {
-+  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-+}
-+
-+.knob {
-+  position: absolute;
-+  top: 2px;
-+  left: 2px;
-+  width: 11px;
-+  height: 11px;
-+  border-radius: 50%;
-+  background: var(--dsw-alias-bg-layer-1, #fff);
-+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-+  transition: transform 120ms ease;
-+}
-+
-+.track[data-on="true"] .knob {
-+  transform: translateX(11px);
++  overflow: hidden;
++  text-overflow: ellipsis;
++  color: var(--dsw-alias-label-secondary, inherit);
++  font-size: var(--dsh-content-font-size-secondary, 12px);
++  line-height: 18px;
 +}
 +
 +.error {
@@ -1684,19 +2086,35 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/R
 +  white-space: nowrap;
 +}
 +
++/* Narrow composer: keep the accessible switch control without pushing the
++   official model/context controls into overlap or a horizontal scroll. */
++@media (max-width: 520px) {
++  .entry {
++    margin: 0 4px 0 0;
++  }
++
++  .label {
++    position: absolute;
++    width: 1px;
++    height: 1px;
++    overflow: hidden;
++    clip-path: inset(50%);
++    white-space: nowrap;
++  }
++}
++
 +@media (prefers-reduced-motion: reduce) {
-+  .switch,
-+  .track,
-+  .knob {
++  .control {
 +    transition: none !important;
 +  }
 +}
 diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/ResidentSessionSwitch.tsx
 --- a/src/client/chat/ResidentSessionSwitch.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentSessionSwitch.tsx	2026-12-16 12:20:34.517507985 +0800
-@@ -0,0 +1,51 @@
++++ b/src/client/chat/ResidentSessionSwitch.tsx	2026-12-17 13:12:30.405315535 +0800
+@@ -0,0 +1,49 @@
 +/** Session-scoped on/off switch for the longer-turn presentation (composer dock, right aligned). */
 +import { useSyncExternalStore, useState } from 'react'
++import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import css from './ResidentSessionSwitch.module.css'
 +
 +export interface ResidentSessionSwitchInjected {
@@ -1710,12 +2128,12 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +  const enabled = useSyncExternalStore(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot) as boolean
 +  const [pending, setPending] = useState(false)
 +  const [error, setError] = useState<string | null>(null)
-+  const toggle = async (): Promise<void> => {
++  const toggle = async (next: boolean): Promise<void> => {
 +    if (pending) return
 +    setPending(true)
 +    setError(null)
 +    try {
-+      await residentSwitch.setEnabled(!enabled)
++      await residentSwitch.setEnabled(next)
 +    } catch (cause) {
 +      setError(cause instanceof Error ? cause.message : String(cause))
 +    } finally {
@@ -1724,34 +2142,31 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +  }
 +  const label = t('resident.switch.label')
 +  return (
-+    <div className={css.row} data-resident-switch-row="true">
-+      <button
-+        type="button"
-+        role="switch"
-+        className={css.switch}
-+        aria-checked={enabled}
-+        aria-label={label}
-+        title={t('resident.switch.hint')}
++    <div className={css.entry} data-resident-switch-row="true">
++      <span className={css.label} data-resident-switch-label>{label}</span>
++      <span
++        className={css.control}
 +        data-resident-session-switch="true"
 +        data-resident-session-enabled={enabled ? 'true' : 'false'}
-+        disabled={pending}
-+        onClick={() => { void toggle() }}
 +      >
-+        <span className={css.label} data-resident-switch-label>{label}</span>
-+        <span className={css.track} data-on={enabled ? 'true' : 'false'} aria-hidden="true">
-+          <span className={css.knob} />
-+        </span>
-+      </button>
++        <Switch
++          checked={enabled}
++          onChange={(next) => { void toggle(next) }}
++          label={label}
++          title={t('resident.switch.hint')}
++          disabled={pending}
++        />
++      </span>
 +      {error !== null && <span className={css.error} role="status" data-resident-switch-error>{error}</span>}
 +    </div>
 +  )
 +}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-16 12:45:44.717208069 +0800
-@@ -0,0 +1,226 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-18 21:40:40.541124480 +0800
+@@ -0,0 +1,349 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
-+import { memo, useEffect, useState } from 'react'
++import { memo, useCallback, useEffect, useState } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import { isResidentDegradedSource, residentTurnDurationMs, residentTurnStatus, type ResidentEntryData } from '../resident/resident-turn.ts'
 +import css from './Resident.module.css'
@@ -1773,6 +2188,17 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  'turn-resident-final-report': 'resident.source.finalReport',
 +  'turn-resident-report-revision': 'resident.source.revision',
 +  'turn-resident-degraded': 'resident.source.degraded',
++  'turn-resident/wait': 'resident.source.system',
++  'turn-resident-wait': 'resident.source.system',
++  'turn-resident/wait-timeout': 'resident.source.system',
++  'wait-all-gone': 'resident.source.system',
++  'wait-sources-gone': 'resident.source.system',
++  'waits-gone': 'resident.source.system',
++  'holds-gone': 'resident.source.system',
++  'wait-timeout': 'resident.source.system',
++  'wait-lost': 'resident.source.system',
++  'wait-lost-holds': 'resident.source.system',
++  'lost-holds': 'resident.source.system',
 +  unknown: 'resident.round.source.unknown',
 +}
 +
@@ -1792,7 +2218,63 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +
 +export function sourceLabel(t: any, kind: string): string {
 +  const key = SOURCE_KEYS[kind]
-+  return key === undefined ? t('resident.source.other') : t(key)
++  if (key !== undefined) return t(key)
++  if (/^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind) || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)) return t('resident.source.system')
++  return t('resident.source.other')
++}
++
++/** Readable trigger summary; synthetic wait wake steps map Host summary/kind to a localized label. */
++export function triggerSummaryText(t: any, kind: string, summary?: string): string {
++  const raw = summary ?? ''
++  const haystack = `${kind} ${raw}`
++  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)|等待源结束/i.test(haystack)) return t('resident.trigger.waitAllGone')
++  if (/time[-_ ]?out|等待超时/i.test(haystack)) return t('resident.trigger.waitTimeout')
++  if (/(?:lost|missing|drop)(?:[-_ ]?holds?)?\b|丢失/i.test(haystack)) return t('resident.trigger.waitLost')
++  return raw
++}
++
++const HOLD_SOURCE_KEYS: Record<string, string> = {
++  job: 'resident.source.job',
++  jobs: 'resident.source.job',
++  'tool-jobs': 'resident.source.job',
++  subagent: 'resident.source.subagent',
++  watcher: 'resident.source.watcher',
++  sentinel: 'resident.source.sentinel',
++  schedule: 'resident.source.schedule',
++  user: 'resident.source.user',
++  agent: 'resident.source.agent',
++  team: 'resident.source.agent',
++  'team-message': 'resident.source.agent',
++}
++
++function holdLabel(t: any, hold: string): string {
++  const prefix = hold.split(/[:/]/)[0] ?? ''
++  const key = HOLD_SOURCE_KEYS[prefix]
++  return key === undefined ? hold : `${t(key)}[${hold}]`
++}
++
++function reasonLabel(t: any, reason: string): string {
++  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)/i.test(reason)) return t('resident.wait.reason.allGone')
++  if (/time[-_ ]?out|deadline|checkpoint/i.test(reason)) return t('resident.wait.reason.timeout')
++  if (/lost|missing|drop/i.test(reason)) return t('resident.wait.reason.lost')
++  if (/user|await/i.test(reason)) return t('resident.wait.reason.user')
++  return reason
++}
++
++/** Readable active-wait summary for the outer toggle (holds, awaiting user, checkpoint deadline). */
++export function waitDetailText(t: any, holds: readonly string[], awaitUser: boolean, deadline: number | null, reason: string | null): string {
++  const parts: string[] = []
++  if (holds.length > 0) parts.push(t('resident.wait.holds', { holds: holds.map(hold => holdLabel(t, hold)).join(' · ') }))
++  if (awaitUser) parts.push(t('resident.wait.user'))
++  if (deadline !== null && Number.isFinite(deadline) && deadline > 0) parts.push(t('resident.wait.deadline', { time: formatClock(deadline) }))
++  if (reason !== null && reason !== '') {
++    const code = /^(?:auto-owned-holds|auto-hold\b.+|await-user|timeout-checkpoint)$/i.test(reason)
++    if (!code) {
++      if (parts.length === 0) parts.push(reasonLabel(t, reason))
++      else if (/^(?:auto|explicit|await|timeout)/i.test(reason) === false && reason.length <= 80) parts.push(reason)
++    }
++  }
++  return parts.join(' · ')
 +}
 +
 +function entryPreview(entry: ResidentEntryData): string {
@@ -1825,20 +2307,57 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +
 +const STAT_KEYS = ['rounds', 'thinking', 'output', 'tool', 'record'] as const
 +
-+/** Outer whole-turn process disclosure; collapsed only after a qualified final report. */
++/**
++ * Outer whole-turn process disclosure; collapsed only after a qualified final report.
++ * The runtime node renderer supplies `useGroupAction` from the chat owner. Keep the
++ * hook behind one adapter component so this component never selects between
++ * different hook implementations across renders (Rules of Hooks).
++ */
 +export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
-+  const { resident, t } = props
++  if (typeof props.useGroupAction !== 'function') return null
++  return <ResidentProcessNodeContent {...props} />
++})
++
++function ResidentProcessNodeContent(props: any) {
++  const { resident, t, useGroupAction } = props
 +  const turnData = resident?.turnData
 +  const live = turnData !== undefined && turnData.turnClosed !== true
 +  const now = useLiveNow(live)
++  const open = resident !== undefined && resident.active === true && turnData?.hasProcess !== false && resident.outerOpen === true
++  // The cumulative stats row belongs to the outer collapsible region: it uses
++  // the same viewport fold clock as the round blocks (theme-matched 200ms
++  // ease-out height), so the whole region above the final answer animates as
++  // one and no row is hidden synchronously.
++  const revealStats = useCallback(() => {
++    if (!open && resident?.setOuterOpen !== undefined) resident.setOuterOpen(true)
++  }, [open, resident])
++  const statsRef = useGroupAction(!open, revealStats)
 +  if (resident === undefined || resident.active !== true) return null
 +  if (turnData?.hasProcess === false) return null
-+  const open = resident.outerOpen
 +  const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
 +  const status = residentTurnStatus(turnData)
 +  const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
 +  const durationText = formatDuration(durationMs, t)
 +  const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
++  const waitHolds: readonly string[] = Array.isArray(resident.boundHolds) && resident.boundHolds.length > 0
++    ? resident.boundHolds
++    : (Array.isArray(resident.pendingHolds) ? resident.pendingHolds : [])
++  const waitDeadline = typeof resident.waitDeadline === 'number' && Number.isFinite(resident.waitDeadline) ? resident.waitDeadline : null
++  const waitingActive = live && (status === 'waiting' || resident.waiting === true)
++  const waitText = waitingActive
++    ? waitDetailText(t, waitHolds, resident.awaitUser === true, waitDeadline, typeof resident.waitReason === 'string' ? resident.waitReason : null)
++    : ''
++  const waitAttrs = waitingActive ? {
++    'data-resident-waiting': 'true',
++    'data-resident-wait-mode': typeof resident.waitMode === 'string' && resident.waitMode !== '' ? resident.waitMode : undefined,
++    'data-resident-wait-reason': typeof resident.waitReason === 'string' && resident.waitReason !== '' ? resident.waitReason : undefined,
++    'data-resident-wait-holds': waitHolds.length > 0 ? waitHolds.join('|') : undefined,
++    'data-resident-await-user': resident.awaitUser === true ? 'true' : undefined,
++    'data-resident-wait-deadline': waitDeadline !== null ? String(waitDeadline) : undefined,
++    'data-recent-wake': typeof resident.recentWake === 'string' && resident.recentWake !== '' ? resident.recentWake : undefined,
++    'data-empty-wake-count': resident.emptyWakeCount > 0 ? String(resident.emptyWakeCount) : undefined,
++    'data-resident-finish-detach': resident.finishDetach === true ? 'true' : undefined,
++  } : {}
 +  const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 }
 +  const totalAttrs = {
 +    'data-resident-total-rounds': stats.rounds,
@@ -1849,10 +2368,36 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  }
 +  return (
 +    <>
++      <div
++        ref={statsRef}
++        className={css.statsRowClip}
++        data-resident-stats="true"
++        data-resident-stats-scope="turn"
++        data-resident-stats-turn={resident.turn}
++        data-resident-motion=""
++        {...totalAttrs}
++      >
++        <div className={css.statsRow}>
++          <span className={css.statsTitle}>{t('resident.stats.title')}</span>
++          {STAT_KEYS.map(key => (
++            <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
++              {t(`resident.stats.${key}`, { count: stats[key] })}
++            </span>
++          ))}
++        </div>
++      </div>
 +      <button
 +        type="button"
 +        className={css.process}
 +        data-resident-process="true"
++        data-resident-forced={turnData.forced === true ? 'true' : undefined}
++        // dsh-claude-style 0.23.4's generic fold handler (sO) intercepts clicks on
++        // any [aria-expanded] control inside the chat flow and defers the real
++        // click until its own height animation ends (~200ms) unless the trigger
++        // matches [data-turn-process]/[data-turn-trigger]. Mark our outer trigger
++        // so the skin lets this control (and its viewport fold clock) handle the
++        // toggle; otherwise the stats row and round block animate sequentially.
++        data-turn-trigger=""
 +        data-resident-process-turn={resident.turn}
 +        data-resident-process-open={open ? 'true' : 'false'}
 +        data-resident-qualified={resident.qualified ? 'true' : 'false'}
@@ -1869,6 +2414,11 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +        {...totalAttrs}
 +        aria-expanded={resident.outerFoldable ? open : true}
 +        disabled={!resident.outerFoldable}
++        data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
++        {...waitAttrs}
++        title={waitingActive && waitText !== ''
++          ? `${headerText} — ${waitText}`
++          : (resident.pendingHolds?.length ? `${headerText} — ${resident.pendingHolds.join(' · ')}` : undefined)}
 +        onClick={(event) => {
 +          event.currentTarget.focus()
 +          resident.setOuterOpen(!open)
@@ -1882,25 +2432,13 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +            {t('resident.process.rounds', { count: roundCount })}
 +          </span>
 +        )}
++        {waitingActive && waitText !== '' && (
++          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>{waitText}</span>
++        )}
 +      </button>
-+      <div
-+        className={css.statsRow}
-+        data-resident-stats="true"
-+        data-resident-stats-scope="turn"
-+        data-resident-stats-turn={resident.turn}
-+        hidden={!open}
-+        {...totalAttrs}
-+      >
-+        <span className={css.statsTitle}>{t('resident.stats.title')}</span>
-+        {STAT_KEYS.map(key => (
-+          <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
-+            {t(`resident.stats.${key}`, { count: stats[key] })}
-+          </span>
-+        ))}
-+      </div>
 +    </>
 +  )
-+})
++}
 +
 +/** One response entry header: source, time, status, preview, and manual disclosure. */
 +export const ResidentEntryNodeView = memo(function ResidentEntryNodeView(props: any) {
@@ -1977,7 +2515,7 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +
 +export { isResidentDegradedSource }
 diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTriggerNodeView.tsx
---- a/src/client/chat/TurnTriggerNodeView.tsx	2026-12-16 19:44:24.884833860 +0800
+--- a/src/client/chat/TurnTriggerNodeView.tsx	2026-12-18 11:05:38.034584268 +0800
 +++ b/src/client/chat/TurnTriggerNodeView.tsx	2026-12-15 23:07:37.840263868 +0800
 @@ -10,6 +10,8 @@
  import { formatMessageClock } from './message-chrome.ts'
@@ -1998,6 +2536,175 @@ diff -ruN a/src/client/chat/TurnTriggerNodeView.tsx b/src/client/chat/TurnTrigge
    const details = turnTriggerDetails(node.data)
    const TriggerIcon = TRIGGER_ICONS[details.icon]
    if (details.compact) return (
+diff -ruN a/src/client/chat/flow-motion.ts b/src/client/chat/flow-motion.ts
+--- a/src/client/chat/flow-motion.ts	2026-12-18 11:05:37.785578058 +0800
++++ b/src/client/chat/flow-motion.ts	2026-12-17 02:28:43.479551601 +0800
+@@ -12,8 +12,33 @@
+ const CLOSE_DELAY_MS = 50
+ const CLOSE_MS = 110
+ const SETTLE_SLACK_MS = 80
+-const MOTION_SCOPE = '[data-chat-motion]'
++const MOTION_SCOPE = '[data-chat-motion], [data-resident-motion]'
+ const EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
++// dsh-claude-style 0.23.4's native process fold uses `--dsh-claude-duration-move` (0.2s)
++// with `--dsh-claude-ease-out` (ease-out) on the block height (lib/client.js sO()).
++// Resident round blocks match that timing so following content moves on the same
++// frame-by-frame curve instead of the faster native 110ms smoothstep row hide.
++const RESIDENT_MS = 200
++const RESIDENT_EASING = 'ease-out'
++
++/** CSS ease-out = cubic-bezier(0, 0, 0.58, 1), evaluated for the JS batch clock. */
++function residentEase(t: number): number {
++  if (t <= 0) return 0
++  if (t >= 1) return 1
++  const bezier = (u: number, p1: number, p2: number): number => 3 * (1 - u) * (1 - u) * u * p1 + 3 * (1 - u) * u * u * p2 + u * u * u
++  let low = 0
++  let high = 1
++  for (let i = 0; i < 20; i += 1) {
++    const mid = (low + high) / 2
++    if (bezier(mid, 0, 0.58) < t) low = mid
++    else high = mid
++  }
++  return bezier((low + high) / 2, 0, 1)
++}
++
++function residentMotion(element: HTMLElement): boolean {
++  return element.closest('[data-resident-motion]') !== null
++}
+ 
+ /** Row-local operations supplied by the containing viewport. */
+ export interface FlowMotionRows {
+@@ -217,11 +242,15 @@
+     }))
+     batchCleanup = () => { current.finish(true) }
+     for (const box of owned) box.take()
++    // Resolve the batch timing before styling any member: a mixed batch
++    // (closing + still-revealing rows, e.g. rapid expand then collapse) reads
++    // this flag while initialising revealing members.
++    const residentBatch = members.every(box => residentMotion(box.element))
+     for (const box of members) {
+       box.element.style.transition = 'none'
+       box.element.style.height = `${box.closing ? box.height : box.fromHeight}px`
+       box.element.style.marginTop = `${box.closing ? box.marginTop : box.fromMarginTop}px`
+-      box.element.style.opacity = box.closing ? '1' : String(revealedShare(box, 0))
++      box.element.style.opacity = box.closing || residentBatch ? '1' : String(revealedShare(box, 0))
+     }
+     const memberSet = new Set(members)
+     const settledTravel = new Set<HTMLElement>()
+@@ -242,6 +271,8 @@
+     }
+     freezeTravelling()
+     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
++    const closeDelay = residentBatch ? 0 : CLOSE_DELAY_MS
++    const closeMs = residentBatch ? RESIDENT_MS : CLOSE_MS
+     let started: number | undefined
+     let displacement = 0
+     const settle = (finishCancelled: boolean): void => {
+@@ -268,9 +299,9 @@
+     const tick = (now: number): void => {
+       frameRequest = null
+       started ??= now
+-      const elapsed = reduced ? CLOSE_DELAY_MS + CLOSE_MS : now - started
+-      const linear = Math.min(1, Math.max(0, (elapsed - CLOSE_DELAY_MS) / CLOSE_MS))
+-      const progress = linear * linear * (3 - 2 * linear)
++      const elapsed = reduced ? closeDelay + closeMs : now - started
++      const linear = Math.min(1, Math.max(0, (elapsed - closeDelay) / closeMs))
++      const progress = residentBatch ? residentEase(linear) : linear * linear * (3 - 2 * linear)
+       current.prepare(progress, cancelled)
+       freezeTravelling()
+       for (const box of members) {
+@@ -278,11 +309,11 @@
+         if (box.closing) {
+           box.element.style.height = `${box.height * (1 - progress)}px`
+           box.element.style.marginTop = `${box.marginTop * (1 - progress)}px`
+-          box.element.style.opacity = travelling.has(box.element) ? '1' : String(Math.max(0, 1 - elapsed / FADE_OUT_MS))
++          box.element.style.opacity = residentBatch ? '1' : (travelling.has(box.element) ? '1' : String(Math.max(0, 1 - elapsed / FADE_OUT_MS)))
+         } else {
+           box.element.style.height = `${box.fromHeight + (box.height - box.fromHeight) * progress}px`
+           box.element.style.marginTop = `${box.fromMarginTop + (box.marginTop - box.fromMarginTop) * progress}px`
+-          box.element.style.opacity = String(revealedShare(box, progress))
++          box.element.style.opacity = residentBatch ? '1' : String(revealedShare(box, progress))
+         }
+       }
+       displacement = current.frame(progress, cancelled)
+@@ -400,11 +431,17 @@
+     style.overflow = 'hidden'
+     style.height = `${height}px`
+     style.marginTop = `${marginTop}px`
++    const resident = residentMotion(element)
+     if (!held) {
+       void element.offsetHeight
+-      style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, `
+-        + `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
+-      style.opacity = '0'
++      if (resident) {
++        style.transition = `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}`
++        style.opacity = '1'
++      } else {
++        style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, `
++          + `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
++        style.opacity = '0'
++      }
+       style.height = '0px'
+       style.marginTop = '0px'
+     }
+@@ -419,7 +456,7 @@
+     const onEnd = (event: TransitionEvent): void => {
+       if (event.target === element && event.propertyName === 'height') finish()
+     }
+-    const timer = held ? undefined : setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS)
++    const timer = held ? undefined : setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS)
+     const cancel = (): void => {
+       clearMotion(element, onEnd, timer)
+       foldEnded()
+@@ -438,10 +475,11 @@
+     const marginTop = Number.parseFloat(getComputedStyle(element).marginTop) || 0
+     scheduleBatch()
+     const { style } = element
++    const resident = residentMotion(element)
+     element.dataset.chatMotion = 'reveal'
+     style.transition = 'none'
+     style.overflow = 'hidden'
+-    style.opacity = '0'
++    style.opacity = resident ? '1' : '0'
+     style.height = '0px'
+     style.marginTop = '0px'
+     const finish = (): void => {
+@@ -454,12 +492,13 @@
+     let timer: ReturnType<typeof setTimeout> | undefined
+     const startTransition = (): void => {
+       void element.offsetHeight
+-      style.transition = `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, `
+-        + `opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
++      style.transition = resident
++        ? `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}`
++        : `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`
+       style.height = `${height}px`
+       style.marginTop = `${marginTop}px`
+       style.opacity = '1'
+-      timer = setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS)
++      timer = setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS)
+       element.addEventListener('transitionend', onEnd)
+     }
+     // A running batch owns the scrollport; a row revealed now waits at zero size until the next flush.
+@@ -513,7 +552,7 @@
+     current.current = element
+     if (hidden) {
+       if (hiddenOrCollapsing(element)) return
+-      if (mounted && element.closest(MOTION_SCOPE) !== null && motion !== undefined) motion.collapse(element, commit)
++      if (mounted && motionEnabled(element) && motion !== undefined) motion.collapse(element, commit)
+       else if (mounted && motion?.hideNow !== undefined) motion.hideNow(element, commit)
+       else commit()
+       return
+@@ -521,7 +560,7 @@
+     motion?.cancelMotion(element)
+     const wasHidden = element.hasAttribute('hidden')
+     commit()
+-    if (wasHidden && animate && grow) motion?.reveal(element)
++    if (wasHidden && animate && (grow || element.closest('[data-resident-motion]') !== null)) motion?.reveal(element)
+   }, [motion, grow])
+   return motion === undefined ? undefined : transition
+ }
 diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds.ts
 --- a/src/client/chat/internal-rounds.ts	1970-01-01 08:00:00.000000000 +0800
 +++ b/src/client/chat/internal-rounds.ts	2026-12-16 12:17:08.040377886 +0800
@@ -2309,7 +3016,7 @@ diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds
 +  }
 +}
 diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/register-node-renderers.ts
---- a/src/client/chat/register-node-renderers.ts	2026-12-16 19:44:24.412822035 +0800
+--- a/src/client/chat/register-node-renderers.ts	2026-12-18 11:05:37.873580253 +0800
 +++ b/src/client/chat/register-node-renderers.ts	2026-12-15 21:15:21.198695498 +0800
 @@ -15,6 +15,7 @@
  import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
@@ -2330,7 +3037,7 @@ diff -ruN a/src/client/chat/register-node-renderers.ts b/src/client/chat/registe
      { name: 'conversation.chat.node', key: 'unknown', locale: NS }, UnknownNodeView))
  }
 diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
---- a/src/client/contract/slots.ts	2026-12-16 19:44:24.527824916 +0800
+--- a/src/client/contract/slots.ts	2026-12-18 11:05:37.902580976 +0800
 +++ b/src/client/contract/slots.ts	2026-12-16 12:17:22.989749316 +0800
 @@ -32,6 +32,8 @@
    ChatNodeProcessSource, ChatNodeSource, ChatSnapshot, ChatTurnProcessPresentation,
@@ -2387,7 +3094,7 @@ diff -ruN a/src/client/contract/slots.ts b/src/client/contract/slots.ts
  export interface TurnProcessOwnerProps {
    /** Process content eligible to share one Turn-level disclosure. */
 diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
---- a/src/client/contract/snapshot.ts	2026-12-16 19:44:24.527824916 +0800
+--- a/src/client/contract/snapshot.ts	2026-12-18 11:05:37.910581175 +0800
 +++ b/src/client/contract/snapshot.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -4,6 +4,7 @@
  import type { ChatConversationViewNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
@@ -2407,7 +3114,7 @@ diff -ruN a/src/client/contract/snapshot.ts b/src/client/contract/snapshot.ts
    readonly turnStarted: boolean
    readonly turnClosed: boolean
 diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
---- a/src/client/contract/store.ts	2026-12-16 19:44:24.531825016 +0800
+--- a/src/client/contract/store.ts	2026-12-18 11:05:37.925581549 +0800
 +++ b/src/client/contract/store.ts	2026-12-16 02:41:40.081177990 +0800
 @@ -11,7 +11,34 @@
    readonly collapsed?: true
@@ -2445,7 +3152,7 @@ diff -ruN a/src/client/contract/store.ts b/src/client/contract/store.ts
 +  residentRounds: ResidentRoundViewEntry[]
  }
 diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-nodes/message.ts
---- a/src/client/conversation-nodes/message.ts	2026-12-16 19:44:24.137815146 +0800
+--- a/src/client/conversation-nodes/message.ts	2026-12-18 11:05:37.835579305 +0800
 +++ b/src/client/conversation-nodes/message.ts	2026-12-15 23:07:37.841263894 +0800
 @@ -8,6 +8,7 @@
  import type { ProcessEvidenceState } from './turn-process.ts'
@@ -2471,7 +3178,7 @@ diff -ruN a/src/client/conversation-nodes/message.ts b/src/client/conversation-n
    },
  }
 diff -ruN a/src/client/conversation-nodes/register.ts b/src/client/conversation-nodes/register.ts
---- a/src/client/conversation-nodes/register.ts	2026-12-16 19:44:24.413822060 +0800
+--- a/src/client/conversation-nodes/register.ts	2026-12-18 11:05:37.878580377 +0800
 +++ b/src/client/conversation-nodes/register.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -15,6 +15,7 @@
  import { registerTurnProcess } from './turn-process.ts'
@@ -2489,7 +3196,7 @@ diff -ruN a/src/client/conversation-nodes/register.ts b/src/client/conversation-
    ctx.uiConversation.groups.register(processGroupDefinition)
  }
 diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/client/conversation-nodes/turn-process-presentation.ts
---- a/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-16 19:44:24.625827371 +0800
+--- a/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-18 11:05:37.969582647 +0800
 +++ b/src/client/conversation-nodes/turn-process-presentation.ts	2026-12-15 21:14:00.951684993 +0800
 @@ -21,7 +21,8 @@
      && left.turnClosed === right.turnClosed
@@ -2514,9 +3221,9 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      turnClosed: location.turn.status === 'closed',
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
---- a/src/client/locale.ts	2026-12-16 19:44:24.135815096 +0800
-+++ b/src/client/locale.ts	2026-12-16 12:20:34.584509649 +0800
-@@ -5,6 +5,62 @@
+--- a/src/client/locale.ts	2026-12-18 11:05:37.824579031 +0800
++++ b/src/client/locale.ts	2026-12-18 21:40:40.540124455 +0800
+@@ -5,6 +5,72 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
  export const zh = {
@@ -2534,13 +3241,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.source.other': '其他来源',
 +  'resident.status.running': '进行中',
 +  'resident.status.settled': '已完成',
++  'resident.trigger.waitAllGone': '等待源结束',
++  'resident.trigger.waitTimeout': '等待超时',
++  'resident.trigger.waitLost': '等待源丢失',
++  'resident.wait.holds': '等待 {holds}',
++  'resident.wait.user': '等待用户回复',
++  'resident.wait.deadline': '检查点 {time}',
++  'resident.wait.reason.allGone': '等待源结束',
++  'resident.wait.reason.timeout': '等待超时',
++  'resident.wait.reason.lost': '等待源丢失',
++  'resident.wait.reason.user': '等待用户回复',
 +  'resident.status.interrupted': '已中断',
 +  'resident.process.expanded': '过程',
 +  'resident.process.collapsed': '过程已收起',
 +  'resident.process.count': '{count} 条记录',
 +  'resident.process.rounds': '· {count} 轮',
-+  'resident.switch.label': '长任务模式',
-+  'resident.switch.hint': '按会话开关长任务过程展示；默认开启',
++  'resident.switch.label': '长轮次模式',
++  'resident.switch.hint': '按会话开启/关闭长轮次过程展示；默认开启',
 +  'resident.status.label.running': '运行中',
 +  'resident.status.label.waiting': '等待中',
 +  'resident.status.label.completed': '已完成',
@@ -2579,7 +3296,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
-@@ -234,6 +290,62 @@
+@@ -234,6 +300,72 @@
  
  /** English dictionary, checked against the Chinese key set. */
  export const en = {
@@ -2597,13 +3314,23 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.source.other': 'Source',
 +  'resident.status.running': 'Running',
 +  'resident.status.settled': 'Done',
++  'resident.trigger.waitAllGone': 'wait sources ended',
++  'resident.trigger.waitTimeout': 'wait timed out',
++  'resident.trigger.waitLost': 'wait sources lost',
++  'resident.wait.holds': 'waiting for {holds}',
++  'resident.wait.user': 'waiting for user reply',
++  'resident.wait.deadline': 'checkpoint until {time}',
++  'resident.wait.reason.allGone': 'wait sources ended',
++  'resident.wait.reason.timeout': 'wait timed out',
++  'resident.wait.reason.lost': 'wait sources lost',
++  'resident.wait.reason.user': 'waiting for user reply',
 +  'resident.status.interrupted': 'Interrupted',
 +  'resident.process.expanded': 'Process',
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -2642,7 +3369,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
-@@ -460,6 +572,61 @@
+@@ -460,6 +592,61 @@
  
  /** Japanese copy, checked against the English keys. */
  export const ja = {
@@ -2665,7 +3392,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'ロングターン',
++  'resident.switch.label': 'ロングターンモード',
 +  'resident.switch.hint': 'セッションごとのロングターン表示；既定でオン',
 +  'resident.status.label.running': '実行中',
 +  'resident.status.label.waiting': '待機中',
@@ -2704,7 +3431,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
-@@ -686,6 +853,61 @@
+@@ -686,6 +873,61 @@
  
  /** Spanish dictionary, checked against the English keys. */
  export const es = {
@@ -2727,8 +3454,8 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -2766,7 +3493,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
-@@ -912,6 +1134,61 @@
+@@ -912,6 +1154,61 @@
  
  /** French dictionary, checked against the English keys. */
  export const fr = {
@@ -2789,8 +3516,8 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -2828,7 +3555,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
-@@ -1138,6 +1415,61 @@
+@@ -1138,6 +1435,61 @@
  
  /** German dictionary, checked against the English keys. */
  export const de = {
@@ -2851,8 +3578,8 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -2890,7 +3617,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
-@@ -1364,6 +1696,61 @@
+@@ -1364,6 +1716,61 @@
  
  /** Russian dictionary, checked against the English keys. */
  export const ru = {
@@ -2913,8 +3640,8 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -2952,7 +3679,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
-@@ -1590,6 +1977,61 @@
+@@ -1590,6 +1997,61 @@
  
  /** Portuguese dictionary, checked against the English keys. */
  export const pt = {
@@ -2975,8 +3702,8 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.collapsed': 'Process collapsed',
 +  'resident.process.count': '{count} entries',
 +  'resident.process.rounds': '· {count} rounds',
-+  'resident.switch.label': 'Longer turn',
-+  'resident.switch.hint': 'Per-session switch for the longer-turn process view; default on',
++  'resident.switch.label': 'Long-turn mode',
++  'resident.switch.hint': 'Per-session long-turn process view; default on',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -3015,7 +3742,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
    'message.stepProcess.read': 'Lendo arquivos',
 diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.ts
---- a/src/client/presentation-policy.ts	2026-12-16 19:44:24.408821935 +0800
+--- a/src/client/presentation-policy.ts	2026-12-18 11:05:37.848579629 +0800
 +++ b/src/client/presentation-policy.ts	2026-12-15 21:12:22.232211681 +0800
 @@ -1,8 +1,8 @@
  /** Chat presentation derived from Host-backed detail, collapse timing, and folded replies. */
@@ -3097,10 +3824,10 @@ diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.t
  }
 diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
 --- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/resident/resident-turn.ts	2026-12-16 19:54:59.135722433 +0800
-@@ -0,0 +1,648 @@
++++ b/src/client/resident/resident-turn.ts	2026-12-18 23:39:09.516780483 +0800
+@@ -0,0 +1,763 @@
 +/**
-+ * Turn-resident two-level process projection (DSH 0.3.0-rc.3 contract v1).
++ * Turn-resident two-level process projection (DSH 0.3.0-rc.4 contract v1).
 + * Reads only durable session events: standard interaction events plus
 + * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
 + */
@@ -3140,6 +3867,10 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +export interface ResidentTurnData {
 +  readonly turn: number
 +  readonly resident: boolean
++  /** Auto mode: Host enabled=true starts a long-turn turn without requiring an explicit enable call. */
++  readonly auto: boolean
++  /** Explicit per-turn `/long-turn` force record: presentation applies even when the session switch is OFF. */
++  readonly forced: boolean
 +  readonly degraded: boolean
 +  readonly eligibleOrdinary: boolean
 +  /** Whether this turn has non-answer process content worth folding (running ordinary turns included). */
@@ -3206,6 +3937,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +interface ResidentState {
 +  readonly turn: number
 +  resident: boolean
++  auto: boolean
++  forced: boolean
 +  degraded: boolean
 +  readonly steps: Map<number, StepState>
 +  readonly reports: ReportState[]
@@ -3223,7 +3956,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +}
 +
 +function initialState(turn: number): ResidentState {
-+  return { turn, resident: false, degraded: false, steps: new Map(), reports: [], turnClosed: false }
++  return { turn, resident: false, auto: false, forced: false, degraded: false, steps: new Map(), reports: [], turnClosed: false }
 +}
 +
 +function ensureStep(state: ResidentState, step: number): StepState {
@@ -3252,6 +3985,21 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  }
 +  if (type === 'plugin:turn-resident/turn') {
 +    if (data.resident !== false) state.resident = true
++    if (data.auto === true) state.auto = true
++    if (data.forced === true || data.force === true || data.longTurn === true || data.longTurnForced === true
++      || (data.source === 'command' && data.forced !== false && data.longTurn !== false)) state.forced = true
++    return state
++  }
++  // Durable per-turn force record written by the `/long-turn` Host handler.
++  // The Host contract uses `plugin:turn-resident/command` with
++  // kind:'force', phase:'applied', forced:true; older aliases stay tolerated.
++  if (type === 'plugin:turn-resident/command') {
++    if ((data.kind === 'force' || data.kind === undefined) && (data.phase === undefined || data.phase === 'applied') && data.forced === true) state.forced = true
++    return state
++  }
++  if (type === 'plugin:turn-resident/force' || type === 'plugin:turn-resident/long-turn'
++    || type === 'plugin:turn-resident/force-long-turn' || type === 'plugin:turn-resident/turn-force') {
++    if (data.forced !== false && data.longTurn !== false) state.forced = true
 +    return state
 +  }
 +  if (type === 'plugin:turn-resident/degraded') {
@@ -3398,7 +4146,11 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  }
 +  const stepNumbers = [...state.steps.keys()].sort((a, b) => a - b)
 +  let ordinaryFinalStep: number | null = null
-+  if (!state.resident && state.turnClosed && state.endKind === 'completed') {
++  // Ordinary turns and auto-mode turns without a qualified report complete as
++  // normal turns: their last visible answer is the final answer exposed outside
++  // the process fold.
++  const autoWithoutReport = state.resident && (state.auto || state.forced) && qualifiedReport(state) === undefined
++  if ((!state.resident || autoWithoutReport) && state.turnClosed && state.endKind === 'completed') {
 +    for (const stepNo of [...stepNumbers].reverse()) {
 +      const step = state.steps.get(stepNo)!
 +      if (!step.assistantSeen) continue
@@ -3406,7 +4158,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +      break
 +    }
 +  }
-+  const finalStep = state.resident ? report?.reportStep ?? null : ordinaryFinalStep
++  const finalStep = state.resident ? (report?.reportStep ?? ((state.auto || state.forced) ? ordinaryFinalStep : null)) : ordinaryFinalStep
 +  const entries: ResidentEntryData[] = []
 +  for (const stepNo of stepNumbers) {
 +    const step = state.steps.get(stepNo)!
@@ -3441,6 +4193,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  return {
 +    turn: state.turn,
 +    resident: state.resident,
++    auto: state.auto,
++    forced: state.forced,
 +    degraded: state.degraded,
 +    eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
 +    hasProcess: hasTurnProcess(state, entries, finalStep),
@@ -3464,28 +4218,41 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +
 +export type ResidentTurnStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
 +
-+/** Session-level switch (Host setting record / RPC); default ON. */
-+export const residentSessionGate = createSnapshotStore<boolean>(true)
++/** Per-session switch gates keyed by that session's Chat node store; default ON. */
++const residentGateByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<boolean>>>()
 +
-+export function setResidentSessionGate(enabled: boolean): void {
-+  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled)
++function residentGateStore(nodeStore: object) {
++  let store = residentGateByStore.get(nodeStore)
++  if (store === undefined) {
++    store = createSnapshotStore<boolean>(true)
++    residentGateByStore.set(nodeStore, store)
++  }
++  return store
 +}
 +
-+export function useResidentSessionGate(): boolean {
-+  return useSyncExternalStore(residentSessionGate.subscribe, residentSessionGate.getSnapshot)
++export function setResidentNodeGate(nodeStore: object | undefined, enabled: boolean): void {
++  if (nodeStore === undefined) return
++  const store = residentGateStore(nodeStore)
++  if (store.getSnapshot() !== enabled) store.set(enabled)
++}
++
++export function useResidentNodeGate(nodeStore: object): boolean {
++  const store = residentGateStore(nodeStore)
++  return useSyncExternalStore(store.subscribe, store.getSnapshot)
 +}
 +
 +/** Whether the session-level switch permits the resident presentation. */
 +export function residentSessionEnabled(data: ResidentTurnData | undefined): boolean {
-+  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot()
++  return data?.sessionEnabled !== false
 +}
 +
 +/** Accurate task status derived only from real turn events and ledger entries. */
 +export function residentTurnStatus(data: ResidentTurnData): ResidentTurnStatus {
 +  if (data.turnClosed) {
 +    if (data.endKind === 'completed') {
-+      // A closed resident turn without a qualified final report is not a normal completion.
-+      if (data.resident && data.report === null) return 'failed'
++      // Auto-mode turns complete as ordinary turns (no qualified report needed);
++      // a manual/resident turn without a qualified final report is not a normal completion.
++      if (data.resident && data.report === null && !data.auto && !data.forced) return 'failed'
 +      return 'completed'
 +    }
 +    const kind = data.endKind ?? ''
@@ -3518,6 +4285,11 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +function hasTurnProcess(state: ResidentState, entries: readonly ResidentEntryData[], finalStep: number | null): boolean {
 +  if (entries.length === 0) return false
 +  if (state.resident) {
++    // Auto / `/long-turn` forced turns are outer task containers even when the
++    // model's only content is a plain final answer (no reasoning/tool calls):
++    // the long-turn toggle + round header must still render instead of the
++    // native turn-process row. Manual resident turns keep the process filter.
++    if (state.auto || state.forced) return true
 +    return entries.some(entry => !entry.isFinalReport || entry.hasReasoning || entry.toolCallCount > 0)
 +  }
 +  // Ordinary turn: a lone visible answer with no reasoning/tools is not process.
@@ -3580,6 +4352,9 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    if (event.type === 'step/start' || event.type === 'step/end' || event.type === 'assistant/message'
 +      || event.type === 'assistant/live-chunk' || event.type === 'tool/call' || event.type === 'tool/result'
 +      || event.type === 'turn/end' || event.type === 'plugin:turn-resident/turn'
++      || event.type === 'plugin:turn-resident/command'
++      || event.type === 'plugin:turn-resident/force' || event.type === 'plugin:turn-resident/long-turn'
++      || event.type === 'plugin:turn-resident/force-long-turn' || event.type === 'plugin:turn-resident/turn-force'
 +      || event.type === 'plugin:turn-resident/final-report' || event.type === 'plugin:turn-resident/degraded') {
 +      const turn = eventTurn(event)
 +      return turn === undefined ? null : { id: String(turn), role: 'update' }
@@ -3634,6 +4409,11 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +      'tool/result': turnMatch,
 +      'turn/end': turnMatch,
 +      'plugin:turn-resident/turn': turnMatch,
++      'plugin:turn-resident/command': turnMatch,
++      'plugin:turn-resident/force': turnMatch,
++      'plugin:turn-resident/long-turn': turnMatch,
++      'plugin:turn-resident/force-long-turn': turnMatch,
++      'plugin:turn-resident/turn-force': turnMatch,
 +      'plugin:turn-resident/final-report': turnMatch,
 +      'plugin:turn-resident/degraded': turnMatch,
 +    },
@@ -3717,8 +4497,10 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +/** Whether the outer whole-turn process may collapse: qualified report, or eligible ordinary turn (extended scope). */
 +export function residentOuterEligible(data: ResidentTurnData): boolean {
 +  if (!data.turnClosed || data.endKind !== 'completed') return false
-+  if (data.resident) return data.report !== null
-+  return data.eligibleOrdinary
++  // Auto / `/long-turn` forced turns complete as normal outer containers even
++  // without a qualified final report (report path still wins when present).
++  if (data.resident) return data.auto || data.forced || data.report !== null
++  return data.eligibleOrdinary || data.forced
 +}
 +
 +/**
@@ -3726,29 +4508,89 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 + * once process content exists, or a completed turn that qualifies for collapse.
 + */
 +export function residentOuterFoldable(data: ResidentTurnData): boolean {
-+  if (!data.hasProcess) return false
-+  return !data.turnClosed || residentOuterEligible(data)
++  // Manual folding is allowed whenever there is process content, including
++  // closed stopped/failed/interrupted turns and auto-mode turns (auto completed
++  // without a qualified report is eligible/default-collapsed via
++  // residentOuterEligible; manual toggle remains available in every state).
++  // Auto-collapse eligibility stays separate and only controls the default.
++  return data.hasProcess
 +}
 +
 +/**
 + * Stable identity of one outer process disclosure choice. A completed
 + * qualified turn keys by its report/final answer (default collapsed); a
 + * running turn keys by its turn number (default open) so step and streaming
-+ * updates never reset the reader's manual choice; a completed unqualified turn
-+ * yields 0 and stays open.
++ * updates never reset the reader's manual choice; a completed unqualified or
++ * auto-completed (no qualified report) turn keys by its turn number so the
++ * default-open state can still be manually collapsed and persists.
 + */
 +export function residentOuterKey(data: ResidentTurnData, eligible: boolean): number {
 +  if (eligible) {
 +    if (data.report !== null) return data.report.reportSeq
 +    const finalEntry = data.entries.find(entry => entry.isFinalReport)
-+    return finalEntry?.assistantSeq || data.finalStep || 0
++    const lastEntry = data.entries.at(-1)
++    return finalEntry?.assistantSeq || data.finalStep || lastEntry?.assistantSeq || data.turn
 +  }
-+  return data.turnClosed ? 0 : -Math.max(1, data.turn)
++  if (data.turnClosed) return Math.max(1, data.turn)
++  return -Math.max(1, data.turn)
 +}
 +
 +export { entryForStep }
++
++
++/** Live Host status hints (RPC poll) keyed per session node store; display-only. */
++export interface ResidentLiveStatus {
++  readonly mode: string
++  readonly pendingHolds: readonly string[]
++  readonly turnAuto: boolean
++  /** Host wait intent: active wait, human-readable reason, bound sources, user/timer wake. */
++  readonly waiting: boolean
++  readonly waitReason: string | null
++  readonly boundSources: readonly string[]
++  readonly awaitUser: boolean
++  readonly waitDeadline: number | null
++  readonly waitMode: string | null
++  readonly recentWake: string | null
++  readonly emptyWakeCount: number
++  readonly finishDetach: boolean
++}
++
++const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
++const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
++  mode: 'off', pendingHolds: [], turnAuto: false,
++  waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
++  waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
++}
++
++function residentLiveStore(nodeStore: object) {
++  let store = residentLiveByStore.get(nodeStore)
++  if (store === undefined) {
++    store = createSnapshotStore<ResidentLiveStatus>(EMPTY_LIVE_STATUS)
++    residentLiveByStore.set(nodeStore, store)
++  }
++  return store
++}
++
++export function setResidentLiveStatus(nodeStore: object | undefined, status: ResidentLiveStatus): void {
++  if (nodeStore === undefined) return
++  const store = residentLiveStore(nodeStore)
++  const prev = store.getSnapshot()
++  const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, index) => item === b[index])
++  if (prev.mode === status.mode && prev.turnAuto === status.turnAuto
++    && prev.waiting === status.waiting && prev.waitReason === status.waitReason
++    && prev.awaitUser === status.awaitUser && prev.waitDeadline === status.waitDeadline
++    && prev.waitMode === status.waitMode && prev.recentWake === status.recentWake
++    && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
++    && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
++  store.set(status)
++}
++
++export function useResidentLiveStatus(nodeStore: object): ResidentLiveStatus {
++  const store = residentLiveStore(nodeStore)
++  return useSyncExternalStore(store.subscribe, store.getSnapshot)
++}
 diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/TranscriptViewRow.tsx
---- a/src/client/settings/TranscriptViewRow.tsx	2026-12-16 19:44:24.882833809 +0800
+--- a/src/client/settings/TranscriptViewRow.tsx	2026-12-18 11:05:38.029584143 +0800
 +++ b/src/client/settings/TranscriptViewRow.tsx	2026-12-15 21:15:21.198695498 +0800
 @@ -3,7 +3,7 @@
  import { useCallback } from 'react'
@@ -3821,7 +4663,7 @@ diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/Tran
    )
  }
 diff -ruN a/src/client/stores.ts b/src/client/stores.ts
---- a/src/client/stores.ts	2026-12-16 19:44:24.531825016 +0800
+--- a/src/client/stores.ts	2026-12-18 11:05:37.926581574 +0800
 +++ b/src/client/stores.ts	2026-12-16 02:41:40.157179854 +0800
 @@ -1,6 +1,8 @@
  /** Per-Session Chat view store. */
@@ -3904,7 +4746,7 @@ diff -ruN a/src/client/stores.ts b/src/client/stores.ts
          const index = draft.turnProcesses.findIndex(entry => entry.turn === turn)
          const next = (open ? { turn, answerStep } : { turn, answerStep, collapsed: true }) satisfies TurnProcessViewEntry
 diff -ruN a/src/client/transcript-view.ts b/src/client/transcript-view.ts
---- a/src/client/transcript-view.ts	2026-12-16 19:44:24.567825918 +0800
+--- a/src/client/transcript-view.ts	2026-12-18 11:05:37.948582123 +0800
 +++ b/src/client/transcript-view.ts	2026-12-15 21:35:08.171410335 +0800
 @@ -6,7 +6,8 @@
  import {
@@ -3948,7 +4790,7 @@ diff -ruN a/src/client/transcript-view.ts b/src/client/transcript-view.ts
    }
  }
 diff -ruN a/src/index.ts b/src/index.ts
---- a/src/index.ts	2026-12-16 19:44:23.950810461 +0800
+--- a/src/index.ts	2026-12-18 11:05:37.807578607 +0800
 +++ b/src/index.ts	2026-12-15 21:12:22.232211681 +0800
 @@ -2,7 +2,7 @@
  import type {} from '@deepseek-ai/dsh-settings'

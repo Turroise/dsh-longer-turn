@@ -2,21 +2,41 @@
 
 # DSH Longer Turn（长任务常驻）
 
-**v0.0.3** — 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+**v0.0.5**（2026-12-19 已发布）— 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
-**版本线：** v0.0.3 延续 v0.0.2 之后的 `0.0.x` 版本线。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
+**版本线：** v0.0.5 接续已发布的 v0.0.3，位于 `0.0.x` 版本线，是**最新发布**（v0.0.3 为前一发布）。中间的 v0.0.4 候选从未发布，已并入 v0.0.5。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
 
 这个项目让长任务始终停留在**同一个 DSH turn** 中，同时持续接收子代理、后台 job、人工、自建 watcher 和 sentinel 事件。等待由宿主事件驱动：不轮询、不注入模型心跳、不冻结会话、也不靠一个悬置的 tool call 维持 turn。WebUI 把中间思维链、文本、工具产出、GenUI 交互卡片和文本化表格收进两级可折叠过程区：每个响应输出完毕后收起，整轮取得合格最终报告后外层收起，只留下最终报告。
 
 项目原名 **dsh-turn-resident**（v0.0.2）。旧 v0.0.2 安装可通过 `scripts/install.sh --upgrade` 就地迁移；见[从 dsh-turn-resident / 旧版本升级](#从-dsh-turn-resident--旧版本升级)。
 
-固定基线：**DSH 0.3.0-rc.3**，其中 `@deepseek-ai/dsh-agent-loop` 与 `@deepseek-ai/dsh-client-ui-chat` 均锁定 **0.3.0-rc.3**。可选视觉适配：**dsh-claude-style 0.23.2/0.23.3**。可选测试集成：**@changfenhuang/dsh-genui 0.18.2**。
+固定基线：**DSH 0.3.0-rc.4**，其中 `@deepseek-ai/dsh-agent-loop` 与 `@deepseek-ai/dsh-client-ui-chat` 均锁定 **0.3.0-rc.4**。可选视觉适配：**dsh-claude-style 0.23.2/0.23.3/0.23.4**。可选测试集成：**@changfenhuang/dsh-genui 0.18.2**。
 
-## v0.0.3 变更
+## v0.0.5 变更（已发布）
+
+- **外层交互行移到最终报告上方**：每个 turn 只有一个外层开关簇，位于所有内部轮次之后、最终报告之前（不再出现在轮次中间）；点击后从最终报告上方向上展开过程，轮次仍保持时间顺序；收起时只保留开关行与最终报告。统计 clip 仍在该开关簇内。
+- **轮次事件默认收起**：每个内部轮次默认显示为紧凑的单行标题；点击轮次标题才展开其有界滚动事件列表。该轮次的可见输出报告保持可见。
+- **单行简化轮次标题**：标题顺序为 `内部第 N 轮 → 事件指示 → 触发 → HH:MM → 状态 → 时长`；时长放在状态**之后且不加括号**（例如 `内部第 1 轮 思考×2 工具×2 记录×2 用户 19:50 完成 4s`）；页脚、重复的每轮统计与末尾简报已移除；事件指示仍在标题与触发指令之间。
+- **OFF 恢复完整主题原生过程呈现**：关闭长轮次模式后不渲染任何常驻节点；原生过程组保留主题的滚动框与逐事件行（不再聚合成单行），与原生 DSH/`dsh-claude-style` 一致；开关仍即时、按会话隔离、无需刷新。
+- **新增 `/long-turn` 命令**：`/long-turn <task>` 或 `/long-turn`（armed 下一条消息）通过按 turn 持久化的 force 记录，显式声明并启用该轮长轮次；auto 模式与 UI 都识别该记录。UI 开关关闭时也可生效（仅该强制轮使用长轮次呈现），幂等、不改变持久开关、不跨会话；Host 通过 `ctx.commands.register` 注册，handler 不把命令行发给模型。
+
+- **会话开关改名并内联**：会话级开关文案改为 **长轮次模式**（英文：**Long-turn mode**），移到官方输入框底部控制行、紧邻模型/状态统计左侧，使用正常 flex 流并预留间距（不再 absolute 定位）。开关使用官方 `Switch` 组件（36×20、官方 label 样式），保留 `data-resident-session-switch`/`data-resident-session-enabled` 钩子，内部按钮为 `role=switch`/`aria-checked`。已在 1440/1280/390 与默认/`dsh-claude-style` 双主题下验证零重叠；≤520px 时可见文案收起为无障碍标签，开关轨道仍可点。
+- **按会话即时 OFF/ON（含历史）**：开关门控按会话隔离。关闭后立即移除该会话**所有**轮次（包括已渲染历史）的长轮次容器、轮次块、统计行与页脚，立即恢复 DSH 原生 / `dsh-claude-style` 呈现，无需刷新；再次开启立即恢复。其它会话不受影响；仍以持久化的 `plugin:turn-resident/setting` 与 `turnResident/state`、`turnResident/setEnabled` RPC 为真源（默认开启）。2.5s 状态轮询仅在初始加载时恢复 `enabled`，之后只更新展示提示（`mode`/`pendingHolds`/`turnAuto`），**绝不覆盖用户刚提交的开启/关闭**；初始在途响应有 epoch 守卫，标签页隐藏时暂停轮询。
+- **内部轮次每事件一行**：长轮次模式 ON 时，所有带过程的轮次——普通单轮、多轮、auto 与常驻——都按逐事件轮次显示；不再显示聚合的“执行 N 次思考 / M 次工具”过程头与主题 process summary；每次思考、工具调用与记录各占一行原生事件行（默认收起在轮次标题后，展开后逐事件显示），同一 step 的多个思考/工具块也各占一行（轮次内无原生 `[data-process-activity]` 头或主题 `data-dsh-claude-summary`）。OFF 仍保持官方/主题原生呈现。轮次事件指示（thinking/tool/record 计数）位于标题右侧、触发指令左侧。每轮全部事件放入一个带滚动条与渐变遮罩的有界滚动框（`max-height: min(360px, 45vh)`）；可见 assistant 输出留在滚动框外（每轮统计页脚已移除）。
+- **停止/中断/失败轮次可手动折叠**：外层折叠与自动收起资格解耦——任何带过程的轮次都有可用的外层控制与稳定 key，aborted/error 结束后轮次开关与单个事件行（`[data-disclosure-row]`）仍可点击。外层与轮次控制均带 `data-turn-trigger`，避免 `dsh-claude-style` 0.23.4 的捕获阶段折叠处理器拦截。无合格报告的停止/失败/auto 轮次默认展开且可折叠；此类轮次没有伪造的最终答案，手动折叠时最后一条 assistant 输出会随过程一起隐藏（已文档化的产品决定）。
+- **AgentTeams 子代理运行期间保持同一 auto 长轮次**：后台子代理结算通知可能被 AgentTeams mailbox admission 过滤成空的 pre-step decision，旧 kernel 因此误判 turn-end 并提前结束 auto turn。现在 kernel 在空 decision 上重新执行 stop/hold 边界：仍有 holds 则重新武装常驻并再次 park；排队的 `followup`（`next-turn`）在同一 turn 内作为下一步消费；新 `next-step` 消息正常 claim。只有无 holds（auto）、合格报告封口或 OFF fail-open 时才 `turn/end`。headless `auto-subagent-notice` 场景覆盖（单 turn、3 步、4 次 park、被过滤通知、followup+steer 报告同 turn）；Host **550/550**。
+- **Host auto 长轮次模式**：会话开关 ON（`enabled=true`，默认）时 Host 进入 auto 长轮次模式，无需显式 `turn_resident_enable`。每个 `agent/turn-stopping` 边界同步检查 pending holds（无 await、无模型调用）：running/stopping 的后台 job、running 子代理后代、活动 watch 与未投递 watcher 事件、sentinel-compat 待处理火（`SentinelCompat.pendingFor(sessionId)`，缺失时回退每会话 `pendingBatches`）。有 hold 时由现有 kernel patch park 并在事件到达时于同一 turn 唤醒；无 hold 则 turn 原生结束（`turn/end completed`）。auto turn 记录 `resident:true, auto:true`；普通 auto 完成即使无 qualified 报告也显示 Completed、默认收起并外露最后答案。`turnResident/state` 增加 `mode:"auto"`、`pendingHolds` 与可选 `turnAuto`；`pendingHolds` 作为 2.5s 轮询的 header 提示（`data-resident-pending-holds` 与 title，仅展示，事件仍是权威）。手动 `turn_resident_enable` 将 auto 升级为严格常驻，`turn_resident_finish` 进入两步式报告协议，OFF 继续 fail-open。
+- **长轮次生命周期（双钥匙 wait/finish 意图、owned holds、all-gone 唤醒）**：每个停点由**模型**声明语义意图（完成/等待/继续），**Host** 保证可唤醒性、所有权与边界；用户保留停止、关闭开关与强制结束权。开关 ON 时 auto 默认只等待**本轮拥有且仍 live 的 holds**（本轮出现或增长的 job/watcher/probe/sentinel 计数，以及 running 的子代理/AgentTeams 成员），无关的既有 hold 一律忽略。没有 owned holds 时，等待用户/一次性截止检查点/特定源必须显式调用 `turn_resident_wait`（`sources` 绑定现存 live holds、`awaitUser`、或 `timeoutMs` 1..7 天的一次性截止点）；未知或已 settled 的源、无唤醒路径、会话已关闭或非 auto 模式会被拒绝并返回可执行提示，绝不 park。`turn_resident_finish` 仍走两步式报告协议，其 `detach: true`（auto/强制轮）可在仍有 live holds 时声明完成：当前步结束后结束 turn，不杀 holds、不写持久开关。若 park 空唤醒或所有绑定源消失（AgentTeams 通知被过滤、watcher 过期、子代理 dispose、job 丢失）且没有 awaitUser/计时器，Host 会在同一 turn 注入 synthetic 系统步骤（`等待源结束`/`等待超时`/`等待源丢失`），让模型重新评估，而不是静默提前结束或死等；连续空唤醒有上限（>3 次 fail-open 并记录原因）；不设任意短墙钟上限；restart/resume 丢失 holds 时注入重评步骤。等待状态/原因/绑定源/截止时间经 `turnResident/state`、`plugin:turn-resident/wait` 持久记录与外层 waiting UI 暴露；synthetic 触发事件显示可读标签（如 `系统[等待源结束]`）。core 550/550、UI 160/160 离线覆盖。
+- **Watcher sentinel 待处理查询**：`SentinelCompat.pendingFor(sessionId)` 返回未投递 sentinel 火的只读描述符，供 Host auto holds 计入 watcher sidecar 批次；查询不存在时保留每会话 `pendingBatches` 回退。
+- **外层展开/收纳动效与官方/主题对齐**：折叠时统计行（现为无 padding 的 clip wrapper `[data-resident-stats="true"]`，内层 `.statsRow`）与所有轮次块在同一动效时钟上一起运动——常驻轮次使用主题的 200ms ease-out（`duration-move`），不再有 50ms delay；原生行保留官方动效，reduced motion 仍立即生效。外层过程按钮与轮次开关均带 `data-turn-trigger`（主题私有依赖：`dsh-claude-style` 0.23.4 的通用折叠处理器用 `[data-turn-process], [data-turn-trigger]` 守卫，因此不会延迟/拦截点击）。最终主题基准（120 行思考 + 工具，1440×1000）：final-answer 最大单帧位移展开 80.6→35.3px、收纳 52.0→35.4px；正常帧最大 13.4–13.5%/帧（双主题，与主题原生 step-process 的 13.4–13.6%/帧对齐）；折叠动效窗口 367→183ms；最差帧 16.8ms、>20ms 帧 0；TaskDuration 124.3→112.1ms。默认主题正常帧最大 13.4–13.5%、183ms。`clickMs` 含 Playwright 派发开销、不是帧指标；原始中位数（展开/收纳）：before-theme 78/40ms、after-theme 68/78ms、after-default 58/73ms。`flow-motion` 混合 closing+revealing 批次 TDZ（`residentBatch`）已修复，双主题 rapid-toggle 回归（70ms 中断+4×55ms）通过。
+- **纯回答的 auto/forced 轮也走长轮次容器**：此前仅含最终回答的常驻/强制轮被判定为无过程（`hasTurnProcess` 为 false / `ChatNodeSeat` 隐藏 `resident-process`），导致原生 turn-process 行泄漏并重复显示 `Completed`。现在 auto/forced 常驻轮始终视为过程容器；仅当 `hasProcess !== true` 才隐藏 `resident-process`；`ChatFlow` 在无成员轮次上先创建仅标题的轮次块再放开关，保持 `rounds → stats → toggle → final` 单一顺序。force 记录写入顺序不再影响结果（两种顺序均有测试）；新增 `suite-plain-long-turn`（4 项）；UI **160/160**。
+- **DSH 0.3.0-rc.4 基线**：DSH 锁定 **0.3.0-rc.4**（`agent-loop` 与重建 `ui-chat` 0.3.0-rc.4；官方 rc.4 的 `agent-loop`/`ui-chat` 源码与 lib 与 rc.3 逐字节一致，仅包元数据变化）；kernel 覆盖（`agent-loop-0.3.0-rc.4*`）、UI patch（`ui-chat-0.3.0-rc.4.patch`）、安装 pin 与 manifest 已同步。**v0.0.5 已发布并验证：** 离线检查通过（UI **160/160**、Host **550/550**、watcher **142/142**、打包检查）；已安装 v0.0.5 构建上的真实 3080 验收通过 watcher-min **123/123**、job **133/133**、`/long-turn` OFF+ON **13/13**、lifecycle **5/5**（await-user、timeout、finish/detach、no-source、unrelated-hold）、1 小时多事件 auto 长测 **11/11**（单 turn，10:11–11:14 CST，3,773s，6 次唤醒 = 4 job + 2 sentinel，5 次 adapter 请求，0 次 idle 请求，合格最终报告），以及 AgentTeams 多成员窗口 **7/7**（含最终部署后的 captain turn 118：6 次完成通知均作为同 turn 内部步骤，结束时 4 个成员均 idle）。**已知限制：** 实时 lifecycle 运行中 all-gone live 路径为 **NOT_RUN**（现场 harness 缺少 silent-disappear 源），其语义由 headless core **550/550** 与 lifecycle self-test 覆盖；其余 lifecycle 路径均已真机验证。其它已知限制：`pendingHolds` 是轮询 header 提示，不是内联列表 UI；`data-turn-trigger` 依赖主题 0.23.4 的私有守卫，主题升级后需重新审计。此前 v0.0.4 候选从未发布，已并入 v0.0.5；v0.0.3 的结果保留但不替代 v0.0.5 验证。
+
+## v0.0.3 变更（已发布）
 
 - **带状态与总耗时的外层任务容器**：每个符合条件的 turn 有可点击的头部，显示真实状态——运行中、等待中、已完成、失败或已停止——与总耗时（例如 `已完成，用时 5 分 10 秒`，随界面语言本地化）。已完成仅来自持久化 `turn/end` 的 `completed` 原因（常驻轮次还须具备合格最终报告）；耗时取自 `turn/start` 与 `turn/end` 事件时间，活动期间持续更新，不使用 final-report 时间戳。外层过程收起时头部仍可见；最终报告、人工消息以及停止/错误/降级提示始终在外层之外保持可见。
 - **累计统计与每轮统计**：执行记录顶部显示任务累计统计，每个内部轮次底部显示本轮独立统计，均来自真实 session/ledger 记录并采用统一口径：`rounds`（内部轮次数）、`thinking`（含思维链的响应记录数）、`output`（含可见文本的响应记录数）、`tool`（响应记录上的工具调用块数，不重复计入工具结果）、`record`（产生内容的响应记录数，每 step 一条，含最终报告步骤）。每条记录只归属一个内部轮次，外层累计等于各轮之和；不做估算，也不把 token 计入这些计数。
-- **会话级开关**：输入框下方右对齐、文案为 **长任务模式**（英文：**Longer turn**）的会话级开关只控制当前会话中本插件的呈现与任务处理，不改变全局插件安装、启用或配置。设置持久化为 session log 的插件记录 `plugin:turn-resident/setting`（`{v: 1, enabled, time, source}`）；同一会话最后一条生效，会话之间互不影响，新会话与没有记录的旧会话默认**开启**。刷新、切换会话与宿主重启后重放 setting，历史记录保留。Host 提供 `turnResident/setEnabled` 与 `turnResident/state`，`turn_resident_status` 包含 `enabled`。不新增模型工具或 slash 命令。**开启不会自动进入常驻模式**：普通任务仍是原生 DSH turn，除非显式开启常驻（`turn_resident_enable` 或 `autoEnable: true`）。**关闭为 fail-open**：parked turn 被唤醒并按原生方式关闭，未完成的 finalizing/report 状态清空，该会话后续常驻/watcher/sentinel 处理被拒绝或忽略，原生 DSH 行为不受影响。再次开启对后续事件或下一 turn 生效，不会自行恢复先前 parked 状态。开关位于输入框 dock 的正常流中（空间不足时换行到右对齐的第二行），不会与主题底部统计行重叠。关闭期间该会话页面回退为 DSH 原生渲染（开关本身保持可见可点）；再次开启恢复插件渲染，并依据保留的会话记录重建历史 turn 的插件呈现。
+- **会话级开关**：输入框下方右对齐、文案为 **长任务模式**（英文：**Longer turn**）的会话级开关只控制当前会话中本插件的呈现与任务处理，不改变全局插件安装、启用或配置。设置持久化为 session log 的插件记录 `plugin:turn-resident/setting`（`{v: 1, enabled, time, source}`）；同一会话最后一条生效，会话之间互不影响，新会话与没有记录的旧会话默认**开启**。刷新、切换会话与宿主重启后重放 setting，历史记录保留。Host 提供 `turnResident/setEnabled` 与 `turnResident/state`，`turn_resident_status` 包含 `enabled`。v0.0.3 不新增模型工具或 slash 命令（`/long-turn` 于 v0.0.5 加入）。**开启不会自动进入常驻模式**：普通任务仍是原生 DSH turn，除非显式开启常驻（`turn_resident_enable` 或 `autoEnable: true`）。**关闭为 fail-open**：parked turn 被唤醒并按原生方式关闭，未完成的 finalizing/report 状态清空，该会话后续常驻/watcher/sentinel 处理被拒绝或忽略，原生 DSH 行为不受影响。再次开启对后续事件或下一 turn 生效，不会自行恢复先前 parked 状态。开关位于输入框 dock 的正常流中（空间不足时换行到右对齐的第二行），不会与主题底部统计行重叠。关闭期间该会话页面回退为 DSH 原生渲染（开关本身保持可见可点）；再次开启恢复插件渲染，并依据保留的会话记录重建历史 turn 的插件呈现。
 - **内部轮次有界滚动**：每个内部轮次的原生过程内容有 `min(400px, 50vh)` 的最大高度上限、独立纵向滚动条（`overflow-y: auto`）、清晰边界与上下线性渐变遮罩，不再让页面无限纵向增长；不设第二层外层滚动，原生思考/工具折叠与交互在滚动区内保留。
 - **轮次折叠保留可见输出**：折叠内部轮次只折叠该轮的思考、工具调用与过程记录；该轮可见的 assistant 输出文本与页脚统计保持可见。只有外层折叠才隐藏全部过程。
 - **去除多余竖线**：移除用户提示词左侧装饰线，以及收起后的过程/状态行与最终报告之间的竖线。
@@ -43,11 +63,11 @@
 
 ## 安装原理
 
-DSH 0.3.0-rc.3 没有公开 API 能在不阻塞 `agent/turn-stopping` 的前提下停驻 turn，也没有可改变整轮折叠语义的扩展槽。因此本项目把三部分作为一个可管理的 bundle 一起交付：
+DSH 0.3.0-rc.4 没有公开 API 能在不阻塞 `agent/turn-stopping` 的前提下停驻 turn，也没有可改变整轮折叠语义的扩展槽。因此本项目把三部分作为一个可管理的 bundle 一起交付：
 
-1. **最小内核补丁** — `@deepseek-ai/dsh-agent-loop@0.3.0-rc.3`，在所有 `turn-stopping` 监听器结算之后增加显式 parked 阶段。
+1. **最小内核补丁** — `@deepseek-ai/dsh-agent-loop@0.3.0-rc.4`，在所有 `turn-stopping` 监听器结算之后增加显式 parked 阶段。
 2. **Host 插件** — `turn-resident`（parked 生命周期、事件入口、输出台账、完成协议、控制工具）与 `turn-watcher`（watcher、sentinel 兼容）。
-3. **重建的 `@deepseek-ai/dsh-client-ui-chat@0.3.0-rc.3`**，加入两级常驻折叠层。
+3. **重建的 `@deepseek-ai/dsh-client-ui-chat@0.3.0-rc.4`**，加入两级常驻折叠层。
 
 `scripts/install.sh` 会把 bundle 包暂存到 `$DSH_HOME/longer-turn/plugin/dsh-longer-turn`，在包内建立私有 `node_modules` 软链以经运行中的 DSH 安装解析 `@deepseek-ai/*`，在 profile 的 `node_modules` 建 `dsh-longer-turn` 软链，把 `"dsh-longer-turn": "link:<staged>"` 写入 profile `dependencies` 并把 `dsh-longer-turn` 追加到 `dsh.profile.bundles`，profile `cordis.patch.yml` 只追加场景专属 extras。bundle patch 自身负责禁用内置 `agent-loop`/`ui-chat` 行并插入常驻行。全局 DSH 安装永远不会被修改。
 
@@ -55,7 +75,7 @@ DSH 0.3.0-rc.3 没有公开 API 能在不阻塞 `agent/turn-stopping` 的前提�
 
 ## 安装
 
-前置：DSH 0.3.0-rc.3、Node.js ≥ 20、Python 3、`patch` 或 Python 回退。可选：`dsh-claude-style` 0.23.3 以获得主题化呈现。
+前置：DSH 0.3.0-rc.4、Node.js ≥ 20、Python 3、`patch` 或 Python 回退。可选：`dsh-claude-style` 0.23.2/0.23.3/0.23.4 以获得主题化呈现。
 
 ```bash
 git clone https://github.com/Turroise/dsh-longer-turn.git
@@ -67,7 +87,7 @@ bash scripts/install.sh \
   --allow-real-profile
 ```
 
-DSH 安装路径以可移植方式发现：优先 `DSH_INSTALL_DIR` 或 `--dsh-install <dir>`，否则通过 `npm root -g` 找 `@deepseek-ai/dsh`，再否则使用 `PATH` 中的 `dsh` 可执行文件。安装版本必须恰好为 `0.3.0-rc.3`。
+DSH 安装路径以可移植方式发现：优先 `DSH_INSTALL_DIR` 或 `--dsh-install <dir>`，否则通过 `npm root -g` 找 `@deepseek-ai/dsh`，再否则使用 `PATH` 中的 `dsh` 可执行文件。安装版本必须恰好为 `0.3.0-rc.4`。
 
 然后重启 `dsh web`（若 DSH 跑在宿主终端，请在宿主执行）并刷新浏览器。
 
@@ -156,7 +176,7 @@ residentProcess: resident
 
 ## 从源码构建 UI 与重新生成 manifest
 
-重建后的 UI payload 已随仓库提交。如需针对本机 DSH 0.3.0-rc.3 安装从 `source/ui-chat` 重新构建：
+重建后的 UI payload 已随仓库提交。如需针对本机 DSH 0.3.0-rc.4 安装从 `source/ui-chat` 重新构建：
 
 ```bash
 npm install                 # 安装 esbuild 0.25.12；也可用 ESBUILD_MOD 指向已有 esbuild 模块
@@ -176,9 +196,9 @@ plugin-package/dsh-longer-turn/  DSH bundle 包（package.json、cordis.patch.ym
 payload/
   host/turn-resident/            Host 核心插件
   host/turn-watcher/             watcher 与 sentinel 兼容
-  kernel/                        agent-loop 0.3.0-rc.3 覆盖文件、补丁与 apply.sh
+  kernel/                        agent-loop 0.3.0-rc.4 覆盖文件、补丁与 apply.sh
   ui/ui-chat/                    重建后的客户端 bundle
-  ui/ui-chat-0.3.0-rc.3.patch    相对上游 ui-chat 源码的 unified diff
+  ui/ui-chat-0.3.0-rc.4.patch    相对上游 ui-chat 源码的 unified diff
   optional/                      可选 sentinel 补丁
 source/ui-chat/                 修改后的 ui-chat TypeScript/CSS 源码
 scripts/
@@ -191,18 +211,20 @@ LICENSES/  THIRD_PARTY_NOTICES.md
 
 ## 已知限制
 
-- 锁定 **DSH 0.3.0-rc.3**；DSH 升级后需要重新生成内核补丁与 UI 覆盖并重新验证。
+- 锁定 **DSH 0.3.0-rc.4**；DSH 升级后需要重新生成内核补丁与 UI 覆盖并重新验证。
 - parked 无法跨宿主进程重启保留；恢复会创建一个带可见说明的新 turn。
 - `dsh-claude-style` 是可选的；未安装时控件回退到宿主令牌。
 - sentinel 可选兼容补丁已在上游提出 [fuhefei/dsh-sentinel#23](https://github.com/fuhefei/dsh-sentinel/pull/23)；合并前仍随 `payload/optional/` 提供。
 - `turn-resident-ui-chat` 组件行在 Plugins 详情页会将其模块说明符显示为本机文件路径；这是客户端模块包身份解析所需，仅影响展示（行标题与本地化元数据正常显示）。
 - dsh-Go 最终报告外露依赖两步式最终报告（先提交覆盖，再以下一个纯文本、无工具调用的 assistant 响应写报告）。把报告正文与 `turn_resident_report_submit` 放在同一响应的步骤会被拒绝并退回修订，不提供 dsh-Go 可用的同一步回退；旧布局的历史 turn 不改写，dsh-Go 仍可能折叠其报告文本，DSH Web 仍依据 final-report 记录正常显示。
-- 启用 `dsh-claude-style` 0.23.3 时，在 **Plugins** 页面开/关 `dsh-longer-turn` bundle 会触发一条主题 `pageerror`（`sodium: …ChatView.module.css no longer carry the rules the table rewrites`）。这是主题 Sodium head observer 在 ui-chat 模块的 stylesheet 节点被断开/替换时的 stale-sheet 缺陷，并非重建 UI 引起：只用官方 ui-chat 替换同一 style 节点也能复现，且 bundle 开关本身仍正常生效。Chat 页面加载时 console 零错误、Sodium 规则改写正常；最小修复应在主题刷新守卫中（当被跟踪 stylesheet 因节点断开而消失时不要报缺规则）。
+- 启用 `dsh-claude-style` 0.23.3/0.23.4 时，在 **Plugins** 页面开/关 `dsh-longer-turn` bundle 会触发一条主题 `pageerror`（`sodium: …ChatView.module.css no longer carry the rules the table rewrites`）。这是主题 Sodium head observer 在 ui-chat 模块的 stylesheet 节点被断开/替换时的 stale-sheet 缺陷，并非重建 UI 引起：只用官方 ui-chat 替换同一 style 节点也能复现，且 bundle 开关本身仍正常生效。Chat 页面加载时 console 零错误、Sodium 规则改写正常；最小修复应在主题刷新守卫中（当被跟踪 stylesheet 因节点断开而消失时不要报缺规则）。
 - 写入真实 profile 与重启 `dsh web` 需要用户显式批准；脚本只有在传入 `--allow-real-profile` 时才会写入真实 `~/.dsh`，且重启始终由用户/宿主执行。
 
 ## 验证
 
-v0.0.3 已在 **DSH 0.3.0-rc.3** 与可选主题 `dsh-claude-style` **0.23.2/0.23.3** 上验证：
+**v0.0.5 已发布并验证于 DSH 0.3.0-rc.4 与主题 0.23.4**（离线检查未改动真实 profile）：WebUI 套件 **160/160 PASS**——覆盖外层交互行位于最终报告上方、轮次事件默认收起、单行简化轮次标题、OFF 主题原生滚动框/逐事件行、官方 `Switch` 1440/1280/390 双主题布局、`/long-turn` 在开关 OFF/ON 下的按 turn 强制生效、纯回答 auto/forced 轮、按会话历史 OFF/ON、auto 完成呈现/`pendingHolds`、waiting 状态/synthetic 触发标签、外层动效与 TDZ/rapid-toggle/stale-poll 回归；Host 套件 **550/550 PASS**（含 `/long-turn`、auto holds、wait/finish/detach 意图、owned holds、all-gone/timeout/lost-holds 与 resume）；watcher 套件 **142/142 PASS**（含 `resident-gate` auto sentinel 投递与 `SentinelCompat.pendingFor`）；Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**（内部与公共）；manifest 0 mismatch；`after-turn-upgrade.sh --dry-run` preflight OK。**最终构建真实 3080 验收**全部通过：watcher-min **123/123**（stamp 2026-12-19T0028）、job **133/133**（stamp 2026-12-19T0045）、`/long-turn` **13/13**（stamp 2026-12-19T1018，OFF+ON）、lifecycle **5/5**（stamp 2026-12-19T1020：await-user、timeout、finish-detach、no-source、unrelated-hold）、1 小时多事件 auto **11/11**（stamp 2026-12-19T1012，10:11:15–11:14:08 CST / 3,773s 单 turn，6 次唤醒 = 4 job + 2 sentinel，5 次 adapter 请求，0 次 idle 请求，合格最终报告/结束），AgentTeams `--members` turn 114 **7/7** 与最终部署后 captain turn 118 **7/7**（6 次完成通知作为同 turn 内部步骤，结束时 4 个成员均 idle）。**已知限制：** 实时 lifecycle 运行中 all-gone live 路径为 NOT_RUN（现场 harness 缺少 silent-disappear 源）；all-gone 语义由 headless core **550/550** 与 lifecycle self-test 覆盖，其余 lifecycle 路径均已真机验证。v0.0.4 从未发布，旧 12 小时计划已取消；v0.0.3 的真实验收证据保留为历史。
+
+**v0.0.3 已发布并验证**于 **DSH 0.3.0-rc.3** 与可选主题 `dsh-claude-style` **0.23.2/0.23.3**：
 
 - **WebUI 套件**：102/102 PASS——外层任务容器/状态/耗时、累计与每轮统计、有界滚动与渐变、轮次折叠语义、会话开关在 1440/1280/390 与主题 0.23.3 下的布局（不与底部统计行重叠）、GenUI/DOM 身份保持、降级/拒绝/无报告路径、两步式最终报告呈现。
 - **Host 核心**：verify 402/402 PASS，另 report-structure 31/31 PASS（两步式最终报告成功、缺覆盖、同一步拒绝、报告步骤含工具调用、残留输入、修订、finalizing 中 OFF fail-open、dsh-Go 位置回退规则、旧会话 fixture）。
@@ -214,4 +236,4 @@ v0.0.3 已在 **DSH 0.3.0-rc.3** 与可选主题 `dsh-claude-style` **0.23.2/0.2
 
 项目代码：[MIT](LICENSE)。上游声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `LICENSES/`。
 
-WebUI 的任务容器版式、状态/耗时文案、折叠行为与 process-summary 约定以 DSH 官方 turn-process 视图和 `dsh-claude-style` 0.23.2/0.23.3（MIT License，Copyright (c) 2026 Nwflower）的交互/视觉语言为参考，并在安装该可选主题时使用其公开的 `--dsh-claude-*` CSS 自定义属性。本仓库未拷贝或再分发任何 `dsh-claude-style` 源码或样式表代码；其 Sodium 渲染引擎（PolyForm Shield）以及字体/美术资源未被使用或再分发。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [`LICENSES/dsh-claude-style-MIT.txt`](LICENSES/dsh-claude-style-MIT.txt)。
+WebUI 的任务容器版式、状态/耗时文案、折叠行为与 process-summary 约定以 DSH 官方 turn-process 视图和 `dsh-claude-style` 0.23.2/0.23.3/0.23.4（MIT License，Copyright (c) 2026 Nwflower）的交互/视觉语言为参考，并在安装该可选主题时使用其公开的 `--dsh-claude-*` CSS 自定义属性。本仓库未拷贝或再分发任何 `dsh-claude-style` 源码或样式表代码；其 Sodium 渲染引擎（PolyForm Shield）以及字体/美术资源未被使用或再分发。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [`LICENSES/dsh-claude-style-MIT.txt`](LICENSES/dsh-claude-style-MIT.txt)。

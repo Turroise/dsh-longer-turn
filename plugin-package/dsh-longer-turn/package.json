@@ -1,12 +1,12 @@
 {
   "name": "dsh-longer-turn",
-  "version": "0.0.3",
+  "version": "0.0.5",
   "description": "Event-driven resident single-turn execution with collapsible process presentation for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.3.0-rc.3 <0.3.0"
+    "dsh": ">=0.3.0-rc.4 <0.3.0"
   },
   "icon": "./icon.svg",
   "exports": {
@@ -14,7 +14,7 @@
     "./host/locale/*.json": "./row-locale/host/*.json",
     "./watcher": "./payload/host/turn-watcher/plugin/index.js",
     "./watcher/locale/*.json": "./row-locale/watcher/*.json",
-    "./agent-loop": "./payload/kernel/agent-loop-0.3.0-rc.3/lib/index.js",
+    "./agent-loop": "./payload/kernel/agent-loop-0.3.0-rc.4/lib/index.js",
     "./agent-loop/locale/*.json": "./row-locale/agent-loop/*.json",
     "./ui-chat": "./payload/ui/ui-chat/lib/index.js",
     "./package.json": "./package.json",

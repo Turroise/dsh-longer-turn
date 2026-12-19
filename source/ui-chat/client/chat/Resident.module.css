@@ -475,23 +475,29 @@
   opacity: 0.9;
 }
 
+.statsRowClip {
+  box-sizing: border-box;
+  margin: 0 -8px;
+  overflow: visible;
+}
+
+.statsRowClip[hidden] {
+  display: none;
+}
+
 .statsRow {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  margin: 0 -8px;
+  margin: 0;
   padding: 4px 8px 6px 8px;
   border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
   color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
   font-size: var(--dsh-content-font-size-secondary, 12px);
   line-height: 20px;
   font-variant-numeric: tabular-nums;
-}
-
-.statsRow[hidden] {
-  display: none;
 }
 
 .statsTitle {
@@ -517,4 +523,107 @@
   overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+}
+
+
+/* v0.0.4: one animated block per internal round, with a bounded event scroll
+   box holding one row per event (no aggregate summary row). */
+.roundBlock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.roundEventsFrame {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.roundScrollBody {
+  box-sizing: border-box;
+  max-height: min(360px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  margin: 2px 0 2px 2px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, transparent);
+  color: var(--dsw-alias-label-secondary, inherit);
+}
+
+.roundScrollContent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.roundScrollContent > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {
+  margin-top: 4px;
+}
+
+.roundScrollBody[data-scroll-up] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);
+}
+
+.roundScrollBody[data-scroll-down] {
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+
+.roundScrollBody[data-scroll-up][data-scroll-down] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+}
+
+.roundEventsIndicators {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  flex: none;
+  min-width: 0;
+}
+
+.roundEventIndicator {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2, transparent);
+  color: var(--dsw-alias-label-secondary, inherit);
+  font-size: 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Event rows inside the scroll box are always expanded: no separate cap or
+   aggregate disclosure header. */
+[data-resident-round-event-group] [data-resident-round-events-body] {
+  max-height: none;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+
+/* v0.0.5 wait intent: readable bound-source / user / checkpoint summary inside
+   the outer toggle row, truncated with ellipsis on narrow viewports. */
+.waitDetail {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
+  font-size: 12px;
+  line-height: 18px;
 }

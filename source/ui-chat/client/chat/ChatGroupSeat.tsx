@@ -12,7 +12,7 @@ import type { ChatStoreState } from '../contract/store.ts'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpen } from '../stores.ts'
 import {
-  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentSessionGate,
+  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentNodeGate,
 } from '../resident/resident-turn.ts'
 import type { InternalRoundRef } from './internal-rounds.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
@@ -31,6 +31,8 @@ type ChatGroupSeatProps = SeatProps & {
   readonly useGroupHeaderAction: ChatFlowSlotProps['useGroupHeaderAction']
   /** Internal round owning this group, when the turn uses round presentation. */
   readonly internalRound?: InternalRoundRef | undefined
+  /** Inside a resident internal round: render member rows directly, no aggregate header/cap. */
+  readonly residentRoundEvents?: boolean | undefined
 }
 const PROCESS_TITLE_MINIMUM_MS = 150
 
@@ -97,6 +99,7 @@ const GroupMembers = memo(function GroupMembers({ members, ...props }: SeatProps
   readonly members: readonly NodeReference[]
 }) {
   return members.map(member => <ChatNodeSeat {...props} key={chatRenderKey(member)} nodeKey={member.key}
+    insideGroup
     {...member.groupPart === undefined ? {} : { groupPart: member.groupPart }} />)
 })
 
@@ -142,7 +145,7 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
 
 /** Render a process group with local disclosure and the existing outer-Turn visibility. */
 export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGroup, useGroupHeaderAction, ...props }: ChatGroupSeatProps) {
-  useResidentSessionGate()
+  const sessionEnabled = useResidentNodeGate(props.nodeStore)
   const members = useChatGroup(groupKey, group => group?.members)
   const turn = useChatGroup(groupKey, group => group?.data.turn)
   const closed = useChatGroup(groupKey, group => group?.data.closed)
@@ -154,7 +157,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const presentation = props.useChatNodeProcess(firstKey)
   const residentMode = props.usePresentation(policy => policy.residentProcess)
   const residentData = presentation?.resident
-  const residentActive = turn !== undefined && residentPresentationActive(residentData, residentMode)
+  const residentActive = turn !== undefined && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode)
   const outerEligible = residentActive && residentData !== undefined && residentOuterEligible(residentData)
   const outerFoldable = residentActive && residentData !== undefined && residentOuterFoldable(residentData)
   const outerKey = residentData !== undefined ? residentOuterKey(residentData, outerEligible) : 0
@@ -163,6 +166,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen)
   const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
   const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
+  const eventsMode = props.residentRoundEvents === true
   const roundMode = residentActive && props.internalRound !== undefined
   const roundIndex = props.internalRound?.index
   const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
@@ -179,7 +183,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const groupEntryOpen = props.useStore(state => residentActive && turn !== undefined && groupEntry !== undefined
     ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true)
   const groupEntryHidden = residentActive && groupEntry !== undefined && groupEntry.settled && !groupEntryOpen
-  const entryHidden = roundMode ? false : groupEntryHidden
+  const entryHidden = eventsMode || roundMode ? false : groupEntryHidden
   const turnLocation = props.useChatNode(firstKey, (node) => {
     const location = node?.location
     return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
@@ -198,7 +202,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
   const storedOpen = props.useStore(selectOpen)
   const outerHidden = residentActive
-    ? (residentOuterCollapsed || entryHidden || roundCollapsed)
+    ? (eventsMode ? false : (residentOuterCollapsed || entryHidden || roundCollapsed))
     : foldCompleted && presentation?.turnClosed === true && spec !== undefined && !alwaysOpen && !storedOpen
   const revealOuter = useCallback(() => {
     if (residentActive) {
@@ -225,13 +229,16 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
   }, [outerHidden, rootRef, setOpen])
   const reveal = useCallback(() => { setOpen(true) }, [setOpen])
-  const bodyRef = props.useGroupAction(grouped && !open, reveal)
+  const bodyVisible = eventsMode ? true : open
+  const bodyRef = props.useGroupAction(eventsMode ? false : grouped && !open, reveal)
   const contentRef = useRef<HTMLDivElement>(null)
   const bodyId = useId()
   // Resident presentation keeps every native process body bounded (max-height +
-  // fade + scrollbar) even while the Turn is still running / flat.
-  const capEligible = residentActive || grouped
-  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible)
+  // fade + scrollbar) even while the Turn is still running / flat. Inside an
+  // internal round the round block owns the single scroll box, so member rows
+  // render uncapped and always expanded, one event per row.
+  const capEligible = eventsMode ? false : (residentActive || grouped)
+  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, eventsMode ? false : (open || !grouped), capEligible)
   const toggle = useCallback(() => {
     if (!open) initialize(closed === false ? 'bottom' : 'top')
     setOpen(!open)
@@ -239,31 +246,39 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   // With next-input timing the height cap applies only to a group the reader opened. A closing body keeps
   // the cap it was last shown with, so the transition starts from what is on screen: a reader-opened group
   // closes from its cap, and a flat latest Turn becoming historical closes from its flat height.
-  const shownCap = !capEligible ? false : open ? true : undefined
+  const shownCap = !capEligible ? false : bodyVisible ? true : undefined
   const [closingCap, setClosingCap] = useState(shownCap ?? true)
   if (shownCap !== undefined && shownCap !== closingCap) setClosingCap(shownCap)
   if (members === undefined) return null
-  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap))
-  const classes = [css.body, !capped ? css.expandedBody : '',
+  // Native/OFF groups stay bounded whenever they are open (theme-native scroll
+  // box + fades); only the resident round-event groups (eventsMode) are
+  // uncapped because the round block owns its single event scroll box.
+  const capped = eventsMode ? false : capEligible
+  const classes = [css.body, !capped || eventsMode ? css.expandedBody : '',
     capped && edges.canScrollUp ? css.fadeTop : '', capped && edges.canScrollDown ? css.fadeBottom : '']
   return (
     <div ref={rootRef} className={roundMode ? `${css.root} ${residentCss.roundNested}` : css.root} data-chat-group-key={groupKey}
       data-chat-flow-key={groupKey} data-chat-anchor-key={`group:${groupKey}`} data-chat-turn={turn}
       data-chat-paging-anchor={grouped && !open || undefined}
-      data-step-process data-group-expanded-mode={!capped || undefined}
+      data-step-process data-group-expanded-mode={eventsMode ? undefined : (!capped || undefined)}
+      data-resident-round-event-group={eventsMode || undefined}
       data-resident-active={residentActive || undefined}
+      data-resident-forced={residentActive && residentData?.forced === true ? 'true' : undefined}
       data-resident-group-hidden={(residentOuterCollapsed || entryHidden || roundCollapsed) || undefined}
       data-resident-entry-hidden={entryHidden || undefined}
       data-internal-round={props.internalRound?.id}
       data-internal-round-turn={props.internalRound?.turn}
       data-internal-round-index={props.internalRound?.index}
       data-internal-round-open={roundMode ? (roundOpen ? 'true' : 'false') : undefined}>
-      <div ref={headerRef}>
-        <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
-          usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
-      </div>
+      {!eventsMode && (
+        <div ref={headerRef}>
+          <ProcessGroupHeader groupKey={groupKey} useChatGroup={useChatGroup}
+            usePresentation={props.usePresentation} t={props.t} open={open} bodyId={bodyId} toggle={toggle} />
+        </div>
+      )}
       <div ref={bodyRef} id={bodyId} className={classes.join(' ')} data-step-process-body
-        data-resident-scroll={residentActive ? 'step' : undefined}
+        data-resident-round-events-body={eventsMode || undefined}
+        data-resident-scroll={residentActive && !eventsMode ? 'step' : undefined}
         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
         {...events}>
         <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">

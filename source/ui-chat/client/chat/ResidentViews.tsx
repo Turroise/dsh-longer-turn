@@ -1,5 +1,5 @@
 /** Renderers for the turn-resident outer process control and per-entry headers. */
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isResidentDegradedSource, residentTurnDurationMs, residentTurnStatus, type ResidentEntryData } from '../resident/resident-turn.ts'
 import css from './Resident.module.css'
@@ -21,6 +21,17 @@ const SOURCE_KEYS: Record<string, string> = {
   'turn-resident-final-report': 'resident.source.finalReport',
   'turn-resident-report-revision': 'resident.source.revision',
   'turn-resident-degraded': 'resident.source.degraded',
+  'turn-resident/wait': 'resident.source.system',
+  'turn-resident-wait': 'resident.source.system',
+  'turn-resident/wait-timeout': 'resident.source.system',
+  'wait-all-gone': 'resident.source.system',
+  'wait-sources-gone': 'resident.source.system',
+  'waits-gone': 'resident.source.system',
+  'holds-gone': 'resident.source.system',
+  'wait-timeout': 'resident.source.system',
+  'wait-lost': 'resident.source.system',
+  'wait-lost-holds': 'resident.source.system',
+  'lost-holds': 'resident.source.system',
   unknown: 'resident.round.source.unknown',
 }
 
@@ -40,7 +51,63 @@ function formatClock(time: number): string {
 
 export function sourceLabel(t: any, kind: string): string {
   const key = SOURCE_KEYS[kind]
-  return key === undefined ? t('resident.source.other') : t(key)
+  if (key !== undefined) return t(key)
+  if (/^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind) || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)) return t('resident.source.system')
+  return t('resident.source.other')
+}
+
+/** Readable trigger summary; synthetic wait wake steps map Host summary/kind to a localized label. */
+export function triggerSummaryText(t: any, kind: string, summary?: string): string {
+  const raw = summary ?? ''
+  const haystack = `${kind} ${raw}`
+  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)|等待源结束/i.test(haystack)) return t('resident.trigger.waitAllGone')
+  if (/time[-_ ]?out|等待超时/i.test(haystack)) return t('resident.trigger.waitTimeout')
+  if (/(?:lost|missing|drop)(?:[-_ ]?holds?)?\b|丢失/i.test(haystack)) return t('resident.trigger.waitLost')
+  return raw
+}
+
+const HOLD_SOURCE_KEYS: Record<string, string> = {
+  job: 'resident.source.job',
+  jobs: 'resident.source.job',
+  'tool-jobs': 'resident.source.job',
+  subagent: 'resident.source.subagent',
+  watcher: 'resident.source.watcher',
+  sentinel: 'resident.source.sentinel',
+  schedule: 'resident.source.schedule',
+  user: 'resident.source.user',
+  agent: 'resident.source.agent',
+  team: 'resident.source.agent',
+  'team-message': 'resident.source.agent',
+}
+
+function holdLabel(t: any, hold: string): string {
+  const prefix = hold.split(/[:/]/)[0] ?? ''
+  const key = HOLD_SOURCE_KEYS[prefix]
+  return key === undefined ? hold : `${t(key)}[${hold}]`
+}
+
+function reasonLabel(t: any, reason: string): string {
+  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)/i.test(reason)) return t('resident.wait.reason.allGone')
+  if (/time[-_ ]?out|deadline|checkpoint/i.test(reason)) return t('resident.wait.reason.timeout')
+  if (/lost|missing|drop/i.test(reason)) return t('resident.wait.reason.lost')
+  if (/user|await/i.test(reason)) return t('resident.wait.reason.user')
+  return reason
+}
+
+/** Readable active-wait summary for the outer toggle (holds, awaiting user, checkpoint deadline). */
+export function waitDetailText(t: any, holds: readonly string[], awaitUser: boolean, deadline: number | null, reason: string | null): string {
+  const parts: string[] = []
+  if (holds.length > 0) parts.push(t('resident.wait.holds', { holds: holds.map(hold => holdLabel(t, hold)).join(' · ') }))
+  if (awaitUser) parts.push(t('resident.wait.user'))
+  if (deadline !== null && Number.isFinite(deadline) && deadline > 0) parts.push(t('resident.wait.deadline', { time: formatClock(deadline) }))
+  if (reason !== null && reason !== '') {
+    const code = /^(?:auto-owned-holds|auto-hold\b.+|await-user|timeout-checkpoint)$/i.test(reason)
+    if (!code) {
+      if (parts.length === 0) parts.push(reasonLabel(t, reason))
+      else if (/^(?:auto|explicit|await|timeout)/i.test(reason) === false && reason.length <= 80) parts.push(reason)
+    }
+  }
+  return parts.join(' · ')
 }
 
 function entryPreview(entry: ResidentEntryData): string {
@@ -73,20 +140,57 @@ function useLiveNow(active: boolean): number {
 
 const STAT_KEYS = ['rounds', 'thinking', 'output', 'tool', 'record'] as const
 
-/** Outer whole-turn process disclosure; collapsed only after a qualified final report. */
+/**
+ * Outer whole-turn process disclosure; collapsed only after a qualified final report.
+ * The runtime node renderer supplies `useGroupAction` from the chat owner. Keep the
+ * hook behind one adapter component so this component never selects between
+ * different hook implementations across renders (Rules of Hooks).
+ */
 export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(props: any) {
-  const { resident, t } = props
+  if (typeof props.useGroupAction !== 'function') return null
+  return <ResidentProcessNodeContent {...props} />
+})
+
+function ResidentProcessNodeContent(props: any) {
+  const { resident, t, useGroupAction } = props
   const turnData = resident?.turnData
   const live = turnData !== undefined && turnData.turnClosed !== true
   const now = useLiveNow(live)
+  const open = resident !== undefined && resident.active === true && turnData?.hasProcess !== false && resident.outerOpen === true
+  // The cumulative stats row belongs to the outer collapsible region: it uses
+  // the same viewport fold clock as the round blocks (theme-matched 200ms
+  // ease-out height), so the whole region above the final answer animates as
+  // one and no row is hidden synchronously.
+  const revealStats = useCallback(() => {
+    if (!open && resident?.setOuterOpen !== undefined) resident.setOuterOpen(true)
+  }, [open, resident])
+  const statsRef = useGroupAction(!open, revealStats)
   if (resident === undefined || resident.active !== true) return null
   if (turnData?.hasProcess === false) return null
-  const open = resident.outerOpen
   const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
   const status = residentTurnStatus(turnData)
   const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
   const durationText = formatDuration(durationMs, t)
   const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
+  const waitHolds: readonly string[] = Array.isArray(resident.boundHolds) && resident.boundHolds.length > 0
+    ? resident.boundHolds
+    : (Array.isArray(resident.pendingHolds) ? resident.pendingHolds : [])
+  const waitDeadline = typeof resident.waitDeadline === 'number' && Number.isFinite(resident.waitDeadline) ? resident.waitDeadline : null
+  const waitingActive = live && (status === 'waiting' || resident.waiting === true)
+  const waitText = waitingActive
+    ? waitDetailText(t, waitHolds, resident.awaitUser === true, waitDeadline, typeof resident.waitReason === 'string' ? resident.waitReason : null)
+    : ''
+  const waitAttrs = waitingActive ? {
+    'data-resident-waiting': 'true',
+    'data-resident-wait-mode': typeof resident.waitMode === 'string' && resident.waitMode !== '' ? resident.waitMode : undefined,
+    'data-resident-wait-reason': typeof resident.waitReason === 'string' && resident.waitReason !== '' ? resident.waitReason : undefined,
+    'data-resident-wait-holds': waitHolds.length > 0 ? waitHolds.join('|') : undefined,
+    'data-resident-await-user': resident.awaitUser === true ? 'true' : undefined,
+    'data-resident-wait-deadline': waitDeadline !== null ? String(waitDeadline) : undefined,
+    'data-recent-wake': typeof resident.recentWake === 'string' && resident.recentWake !== '' ? resident.recentWake : undefined,
+    'data-empty-wake-count': resident.emptyWakeCount > 0 ? String(resident.emptyWakeCount) : undefined,
+    'data-resident-finish-detach': resident.finishDetach === true ? 'true' : undefined,
+  } : {}
   const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 }
   const totalAttrs = {
     'data-resident-total-rounds': stats.rounds,
@@ -97,10 +201,36 @@ export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(pro
   }
   return (
     <>
+      <div
+        ref={statsRef}
+        className={css.statsRowClip}
+        data-resident-stats="true"
+        data-resident-stats-scope="turn"
+        data-resident-stats-turn={resident.turn}
+        data-resident-motion=""
+        {...totalAttrs}
+      >
+        <div className={css.statsRow}>
+          <span className={css.statsTitle}>{t('resident.stats.title')}</span>
+          {STAT_KEYS.map(key => (
+            <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
+              {t(`resident.stats.${key}`, { count: stats[key] })}
+            </span>
+          ))}
+        </div>
+      </div>
       <button
         type="button"
         className={css.process}
         data-resident-process="true"
+        data-resident-forced={turnData.forced === true ? 'true' : undefined}
+        // dsh-claude-style 0.23.4's generic fold handler (sO) intercepts clicks on
+        // any [aria-expanded] control inside the chat flow and defers the real
+        // click until its own height animation ends (~200ms) unless the trigger
+        // matches [data-turn-process]/[data-turn-trigger]. Mark our outer trigger
+        // so the skin lets this control (and its viewport fold clock) handle the
+        // toggle; otherwise the stats row and round block animate sequentially.
+        data-turn-trigger=""
         data-resident-process-turn={resident.turn}
         data-resident-process-open={open ? 'true' : 'false'}
         data-resident-qualified={resident.qualified ? 'true' : 'false'}
@@ -117,6 +247,11 @@ export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(pro
         {...totalAttrs}
         aria-expanded={resident.outerFoldable ? open : true}
         disabled={!resident.outerFoldable}
+        data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
+        {...waitAttrs}
+        title={waitingActive && waitText !== ''
+          ? `${headerText} — ${waitText}`
+          : (resident.pendingHolds?.length ? `${headerText} — ${resident.pendingHolds.join(' · ')}` : undefined)}
         onClick={(event) => {
           event.currentTarget.focus()
           resident.setOuterOpen(!open)
@@ -130,25 +265,13 @@ export const ResidentProcessNodeView = memo(function ResidentProcessNodeView(pro
             {t('resident.process.rounds', { count: roundCount })}
           </span>
         )}
+        {waitingActive && waitText !== '' && (
+          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>{waitText}</span>
+        )}
       </button>
-      <div
-        className={css.statsRow}
-        data-resident-stats="true"
-        data-resident-stats-scope="turn"
-        data-resident-stats-turn={resident.turn}
-        hidden={!open}
-        {...totalAttrs}
-      >
-        <span className={css.statsTitle}>{t('resident.stats.title')}</span>
-        {STAT_KEYS.map(key => (
-          <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
-            {t(`resident.stats.${key}`, { count: stats[key] })}
-          </span>
-        ))}
-      </div>
     </>
   )
-})
+}
 
 /** One response entry header: source, time, status, preview, and manual disclosure. */
 export const ResidentEntryNodeView = memo(function ResidentEntryNodeView(props: any) {

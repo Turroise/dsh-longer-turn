@@ -1679,8 +1679,26 @@ var FADE_OUT_MS = 70;
 var CLOSE_DELAY_MS = 50;
 var CLOSE_MS = 110;
 var SETTLE_SLACK_MS = 80;
-var MOTION_SCOPE = "[data-chat-motion]";
+var MOTION_SCOPE = "[data-chat-motion], [data-resident-motion]";
 var EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+var RESIDENT_MS = 200;
+var RESIDENT_EASING = "ease-out";
+function residentEase(t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const bezier = (u, p1, p2) => 3 * (1 - u) * (1 - u) * u * p1 + 3 * (1 - u) * u * u * p2 + u * u * u;
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i += 1) {
+    const mid = (low + high) / 2;
+    if (bezier(mid, 0, 0.58) < t) low = mid;
+    else high = mid;
+  }
+  return bezier((low + high) / 2, 0, 1);
+}
+function residentMotion(element) {
+  return element.closest("[data-resident-motion]") !== null;
+}
 function motionEnabled(element) {
   if (element.closest(MOTION_SCOPE) === null) return false;
   return typeof matchMedia !== "function" || !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1748,11 +1766,12 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
       current.finish(true);
     };
     for (const box of owned) box.take();
+    const residentBatch = members.every((box) => residentMotion(box.element));
     for (const box of members) {
       box.element.style.transition = "none";
       box.element.style.height = `${box.closing ? box.height : box.fromHeight}px`;
       box.element.style.marginTop = `${box.closing ? box.marginTop : box.fromMarginTop}px`;
-      box.element.style.opacity = box.closing ? "1" : String(revealedShare(box, 0));
+      box.element.style.opacity = box.closing || residentBatch ? "1" : String(revealedShare(box, 0));
     }
     const memberSet = new Set(members);
     const settledTravel = /* @__PURE__ */ new Set();
@@ -1772,6 +1791,8 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     };
     freezeTravelling();
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const closeDelay = residentBatch ? 0 : CLOSE_DELAY_MS;
+    const closeMs = residentBatch ? RESIDENT_MS : CLOSE_MS;
     let started;
     let displacement = 0;
     const settle = (finishCancelled) => {
@@ -1797,9 +1818,9 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     const tick = (now) => {
       frameRequest = null;
       started ??= now;
-      const elapsed = reduced ? CLOSE_DELAY_MS + CLOSE_MS : now - started;
-      const linear = Math.min(1, Math.max(0, (elapsed - CLOSE_DELAY_MS) / CLOSE_MS));
-      const progress = linear * linear * (3 - 2 * linear);
+      const elapsed = reduced ? closeDelay + closeMs : now - started;
+      const linear = Math.min(1, Math.max(0, (elapsed - closeDelay) / closeMs));
+      const progress = residentBatch ? residentEase(linear) : linear * linear * (3 - 2 * linear);
       current.prepare(progress, cancelled);
       freezeTravelling();
       for (const box of members) {
@@ -1807,11 +1828,11 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
         if (box.closing) {
           box.element.style.height = `${box.height * (1 - progress)}px`;
           box.element.style.marginTop = `${box.marginTop * (1 - progress)}px`;
-          box.element.style.opacity = travelling.has(box.element) ? "1" : String(Math.max(0, 1 - elapsed / FADE_OUT_MS));
+          box.element.style.opacity = residentBatch ? "1" : travelling.has(box.element) ? "1" : String(Math.max(0, 1 - elapsed / FADE_OUT_MS));
         } else {
           box.element.style.height = `${box.fromHeight + (box.height - box.fromHeight) * progress}px`;
           box.element.style.marginTop = `${box.fromMarginTop + (box.marginTop - box.fromMarginTop) * progress}px`;
-          box.element.style.opacity = String(revealedShare(box, progress));
+          box.element.style.opacity = residentBatch ? "1" : String(revealedShare(box, progress));
         }
       }
       displacement = current.frame(progress, cancelled);
@@ -1916,10 +1937,16 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     style.overflow = "hidden";
     style.height = `${height}px`;
     style.marginTop = `${marginTop}px`;
+    const resident = residentMotion(element);
     if (!held) {
       void element.offsetHeight;
-      style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`;
-      style.opacity = "0";
+      if (resident) {
+        style.transition = `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}`;
+        style.opacity = "1";
+      } else {
+        style.transition = `opacity ${FADE_OUT_MS}ms ${EASING}, height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`;
+        style.opacity = "0";
+      }
       style.height = "0px";
       style.marginTop = "0px";
     }
@@ -1932,7 +1959,7 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     const onEnd = (event) => {
       if (event.target === element && event.propertyName === "height") finish();
     };
-    const timer = held ? void 0 : setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS);
+    const timer = held ? void 0 : setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS);
     const cancel = () => {
       clearMotion(element, onEnd, timer);
       foldEnded();
@@ -1963,10 +1990,11 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     const marginTop = Number.parseFloat(getComputedStyle(element).marginTop) || 0;
     scheduleBatch();
     const { style } = element;
+    const resident = residentMotion(element);
     element.dataset.chatMotion = "reveal";
     style.transition = "none";
     style.overflow = "hidden";
-    style.opacity = "0";
+    style.opacity = resident ? "1" : "0";
     style.height = "0px";
     style.marginTop = "0px";
     const finish = () => {
@@ -1979,11 +2007,11 @@ function createFlowMotion(driver, foldingChanged, beforeInstantHide) {
     let timer;
     const startTransition = () => {
       void element.offsetHeight;
-      style.transition = `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`;
+      style.transition = resident ? `height ${RESIDENT_MS}ms ${RESIDENT_EASING}, margin-top ${RESIDENT_MS}ms ${RESIDENT_EASING}` : `height ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, margin-top ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms, opacity ${CLOSE_MS}ms ${EASING} ${CLOSE_DELAY_MS}ms`;
       style.height = `${height}px`;
       style.marginTop = `${marginTop}px`;
       style.opacity = "1";
-      timer = setTimeout(finish, CLOSE_DELAY_MS + CLOSE_MS + SETTLE_SLACK_MS);
+      timer = setTimeout(finish, (resident ? RESIDENT_MS : CLOSE_DELAY_MS + CLOSE_MS) + SETTLE_SLACK_MS);
       element.addEventListener("transitionend", onEnd);
     };
     const held = batch;
@@ -2052,7 +2080,7 @@ function useFlowTransition(motion, grow) {
     current.current = element;
     if (hidden) {
       if (hiddenOrCollapsing(element)) return;
-      if (mounted && element.closest(MOTION_SCOPE) !== null && motion !== void 0) motion.collapse(element, commit);
+      if (mounted && motionEnabled(element) && motion !== void 0) motion.collapse(element, commit);
       else if (mounted && motion?.hideNow !== void 0) motion.hideNow(element, commit);
       else commit();
       return;
@@ -2060,7 +2088,7 @@ function useFlowTransition(motion, grow) {
     motion?.cancelMotion(element);
     const wasHidden = element.hasAttribute("hidden");
     commit();
-    if (wasHidden && animate && grow) motion?.reveal(element);
+    if (wasHidden && animate && (grow || element.closest("[data-resident-motion]") !== null)) motion?.reveal(element);
   }, [motion, grow]);
   return motion === void 0 ? void 0 : transition;
 }
@@ -4331,7 +4359,7 @@ function eventTurn(event) {
   return void 0;
 }
 function initialState(turn) {
-  return { turn, resident: false, degraded: false, steps: /* @__PURE__ */ new Map(), reports: [], turnClosed: false };
+  return { turn, resident: false, auto: false, forced: false, degraded: false, steps: /* @__PURE__ */ new Map(), reports: [], turnClosed: false };
 }
 function ensureStep(state, step) {
   let entry = state.steps.get(step);
@@ -4357,6 +4385,16 @@ function applyMatch(state, match) {
   }
   if (type === "plugin:turn-resident/turn") {
     if (data.resident !== false) state.resident = true;
+    if (data.auto === true) state.auto = true;
+    if (data.forced === true || data.force === true || data.longTurn === true || data.longTurnForced === true || data.source === "command" && data.forced !== false && data.longTurn !== false) state.forced = true;
+    return state;
+  }
+  if (type === "plugin:turn-resident/command") {
+    if ((data.kind === "force" || data.kind === void 0) && (data.phase === void 0 || data.phase === "applied") && data.forced === true) state.forced = true;
+    return state;
+  }
+  if (type === "plugin:turn-resident/force" || type === "plugin:turn-resident/long-turn" || type === "plugin:turn-resident/force-long-turn" || type === "plugin:turn-resident/turn-force") {
+    if (data.forced !== false && data.longTurn !== false) state.forced = true;
     return state;
   }
   if (type === "plugin:turn-resident/degraded") {
@@ -4495,7 +4533,8 @@ function deriveTurnData(state) {
   }
   const stepNumbers = [...state.steps.keys()].sort((a, b) => a - b);
   let ordinaryFinalStep = null;
-  if (!state.resident && state.turnClosed && state.endKind === "completed") {
+  const autoWithoutReport = state.resident && (state.auto || state.forced) && qualifiedReport(state) === void 0;
+  if ((!state.resident || autoWithoutReport) && state.turnClosed && state.endKind === "completed") {
     for (const stepNo of [...stepNumbers].reverse()) {
       const step = state.steps.get(stepNo);
       if (!step.assistantSeen) continue;
@@ -4503,7 +4542,7 @@ function deriveTurnData(state) {
       break;
     }
   }
-  const finalStep = state.resident ? report?.reportStep ?? null : ordinaryFinalStep;
+  const finalStep = state.resident ? report?.reportStep ?? (state.auto || state.forced ? ordinaryFinalStep : null) : ordinaryFinalStep;
   const entries = [];
   for (const stepNo of stepNumbers) {
     const step = state.steps.get(stepNo);
@@ -4538,6 +4577,8 @@ function deriveTurnData(state) {
   return {
     turn: state.turn,
     resident: state.resident,
+    auto: state.auto,
+    forced: state.forced,
     degraded: state.degraded,
     eligibleOrdinary: !state.resident && ordinaryFinalStep !== null,
     hasProcess: hasTurnProcess(state, entries, finalStep),
@@ -4558,20 +4599,31 @@ function deriveTurnData(state) {
     rejected: rejected === void 0 ? null : { attempt: rejected.attempt, missingSteps: rejected.missingSteps }
   };
 }
-var residentSessionGate = (0, import_dsh_client_store2.createSnapshotStore)(true);
-function setResidentSessionGate(enabled) {
-  if (residentSessionGate.getSnapshot() !== enabled) residentSessionGate.set(enabled);
+var residentGateByStore = /* @__PURE__ */ new WeakMap();
+function residentGateStore(nodeStore) {
+  let store = residentGateByStore.get(nodeStore);
+  if (store === void 0) {
+    store = (0, import_dsh_client_store2.createSnapshotStore)(true);
+    residentGateByStore.set(nodeStore, store);
+  }
+  return store;
 }
-function useResidentSessionGate() {
-  return (0, import_react12.useSyncExternalStore)(residentSessionGate.subscribe, residentSessionGate.getSnapshot);
+function setResidentNodeGate(nodeStore, enabled) {
+  if (nodeStore === void 0) return;
+  const store = residentGateStore(nodeStore);
+  if (store.getSnapshot() !== enabled) store.set(enabled);
+}
+function useResidentNodeGate(nodeStore) {
+  const store = residentGateStore(nodeStore);
+  return (0, import_react12.useSyncExternalStore)(store.subscribe, store.getSnapshot);
 }
 function residentSessionEnabled(data) {
-  return data?.sessionEnabled !== false && residentSessionGate.getSnapshot();
+  return data?.sessionEnabled !== false;
 }
 function residentTurnStatus(data) {
   if (data.turnClosed) {
     if (data.endKind === "completed") {
-      if (data.resident && data.report === null) return "failed";
+      if (data.resident && data.report === null && !data.auto && !data.forced) return "failed";
       return "completed";
     }
     const kind = data.endKind ?? "";
@@ -4592,6 +4644,7 @@ function residentTurnDurationMs(data, now = Date.now()) {
 function hasTurnProcess(state, entries, finalStep) {
   if (entries.length === 0) return false;
   if (state.resident) {
+    if (state.auto || state.forced) return true;
     return entries.some((entry) => !entry.isFinalReport || entry.hasReasoning || entry.toolCallCount > 0);
   }
   if (entries.length === 1 && !entries[0].hasReasoning && entries[0].toolCallCount === 0) {
@@ -4607,7 +4660,7 @@ var residentTurnDefinition = {
   target: "chat",
   match: (event) => {
     if (event.type === "turn/start") return { id: String(event.data.turn), role: "start" };
-    if (event.type === "step/start" || event.type === "step/end" || event.type === "assistant/message" || event.type === "assistant/live-chunk" || event.type === "tool/call" || event.type === "tool/result" || event.type === "turn/end" || event.type === "plugin:turn-resident/turn" || event.type === "plugin:turn-resident/final-report" || event.type === "plugin:turn-resident/degraded") {
+    if (event.type === "step/start" || event.type === "step/end" || event.type === "assistant/message" || event.type === "assistant/live-chunk" || event.type === "tool/call" || event.type === "tool/result" || event.type === "turn/end" || event.type === "plugin:turn-resident/turn" || event.type === "plugin:turn-resident/command" || event.type === "plugin:turn-resident/force" || event.type === "plugin:turn-resident/long-turn" || event.type === "plugin:turn-resident/force-long-turn" || event.type === "plugin:turn-resident/turn-force" || event.type === "plugin:turn-resident/final-report" || event.type === "plugin:turn-resident/degraded") {
       const turn = eventTurn(event);
       return turn === void 0 ? null : { id: String(turn), role: "update" };
     }
@@ -4658,6 +4711,11 @@ function registerResidentTurnNodes(ctx) {
       "tool/result": turnMatch,
       "turn/end": turnMatch,
       "plugin:turn-resident/turn": turnMatch,
+      "plugin:turn-resident/command": turnMatch,
+      "plugin:turn-resident/force": turnMatch,
+      "plugin:turn-resident/long-turn": turnMatch,
+      "plugin:turn-resident/force-long-turn": turnMatch,
+      "plugin:turn-resident/turn-force": turnMatch,
       "plugin:turn-resident/final-report": turnMatch,
       "plugin:turn-resident/degraded": turnMatch
     }
@@ -4732,20 +4790,56 @@ function residentPresentationActive(data, mode) {
 }
 function residentOuterEligible(data) {
   if (!data.turnClosed || data.endKind !== "completed") return false;
-  if (data.resident) return data.report !== null;
-  return data.eligibleOrdinary;
+  if (data.resident) return data.auto || data.forced || data.report !== null;
+  return data.eligibleOrdinary || data.forced;
 }
 function residentOuterFoldable(data) {
-  if (!data.hasProcess) return false;
-  return !data.turnClosed || residentOuterEligible(data);
+  return data.hasProcess;
 }
 function residentOuterKey(data, eligible) {
   if (eligible) {
     if (data.report !== null) return data.report.reportSeq;
     const finalEntry = data.entries.find((entry) => entry.isFinalReport);
-    return finalEntry?.assistantSeq || data.finalStep || 0;
+    const lastEntry = data.entries.at(-1);
+    return finalEntry?.assistantSeq || data.finalStep || lastEntry?.assistantSeq || data.turn;
   }
-  return data.turnClosed ? 0 : -Math.max(1, data.turn);
+  if (data.turnClosed) return Math.max(1, data.turn);
+  return -Math.max(1, data.turn);
+}
+var residentLiveByStore = /* @__PURE__ */ new WeakMap();
+var EMPTY_LIVE_STATUS = {
+  mode: "off",
+  pendingHolds: [],
+  turnAuto: false,
+  waiting: false,
+  waitReason: null,
+  boundSources: [],
+  awaitUser: false,
+  waitDeadline: null,
+  waitMode: null,
+  recentWake: null,
+  emptyWakeCount: 0,
+  finishDetach: false
+};
+function residentLiveStore(nodeStore) {
+  let store = residentLiveByStore.get(nodeStore);
+  if (store === void 0) {
+    store = (0, import_dsh_client_store2.createSnapshotStore)(EMPTY_LIVE_STATUS);
+    residentLiveByStore.set(nodeStore, store);
+  }
+  return store;
+}
+function setResidentLiveStatus(nodeStore, status) {
+  if (nodeStore === void 0) return;
+  const store = residentLiveStore(nodeStore);
+  const prev = store.getSnapshot();
+  const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
+  if (prev.mode === status.mode && prev.turnAuto === status.turnAuto && prev.waiting === status.waiting && prev.waitReason === status.waitReason && prev.awaitUser === status.awaitUser && prev.waitDeadline === status.waitDeadline && prev.waitMode === status.waitMode && prev.recentWake === status.recentWake && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return;
+  store.set(status);
+}
+function useResidentLiveStatus(nodeStore) {
+  const store = residentLiveStore(nodeStore);
+  return (0, import_react12.useSyncExternalStore)(store.subscribe, store.getSnapshot);
 }
 
 // dsh-turn-resident/source/ui-chat/client/chat/internal-rounds.ts
@@ -4974,7 +5068,7 @@ function thinkingTitle(summary, t) {
   return t("message.stepProcess.thinkingNext", { title: processTitle(summary, t) });
 }
 
-var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText", "roundMember": "uic_0edb307f_roundMember", "roundNested": "uic_0edb307f_roundNested", "roundHeader": "uic_0edb307f_roundHeader", "roundToggle": "uic_0edb307f_roundToggle", "roundChevron": "uic_0edb307f_roundChevron", "roundTitle": "uic_0edb307f_roundTitle", "roundSource": "uic_0edb307f_roundSource", "roundDetail": "uic_0edb307f_roundDetail", "roundLastText": "uic_0edb307f_roundLastText", "roundMeta": "uic_0edb307f_roundMeta", "roundTime": "uic_0edb307f_roundTime", "roundStatus": "uic_0edb307f_roundStatus", "roundFooter": "uic_0edb307f_roundFooter", "roundFooterTitle": "uic_0edb307f_roundFooterTitle", "roundFooterMeta": "uic_0edb307f_roundFooterMeta", "roundFooterText": "uic_0edb307f_roundFooterText", "roundFooterNote": "uic_0edb307f_roundFooterNote", "statusDot": "uic_0edb307f_statusDot", "statsRow": "uic_0edb307f_statsRow", "statsTitle": "uic_0edb307f_statsTitle", "statItem": "uic_0edb307f_statItem", "roundFooterStats": "uic_0edb307f_roundFooterStats" };
+var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText", "roundMember": "uic_0edb307f_roundMember", "roundNested": "uic_0edb307f_roundNested", "roundHeader": "uic_0edb307f_roundHeader", "roundToggle": "uic_0edb307f_roundToggle", "roundChevron": "uic_0edb307f_roundChevron", "roundTitle": "uic_0edb307f_roundTitle", "roundSource": "uic_0edb307f_roundSource", "roundDetail": "uic_0edb307f_roundDetail", "roundLastText": "uic_0edb307f_roundLastText", "roundMeta": "uic_0edb307f_roundMeta", "roundTime": "uic_0edb307f_roundTime", "roundStatus": "uic_0edb307f_roundStatus", "roundFooter": "uic_0edb307f_roundFooter", "roundFooterTitle": "uic_0edb307f_roundFooterTitle", "roundFooterMeta": "uic_0edb307f_roundFooterMeta", "roundFooterText": "uic_0edb307f_roundFooterText", "roundFooterNote": "uic_0edb307f_roundFooterNote", "statusDot": "uic_0edb307f_statusDot", "statsRowClip": "uic_0edb307f_statsRowClip", "statsRow": "uic_0edb307f_statsRow", "statsTitle": "uic_0edb307f_statsTitle", "statItem": "uic_0edb307f_statItem", "roundFooterStats": "uic_0edb307f_roundFooterStats", "roundBlock": "uic_0edb307f_roundBlock", "roundEventsFrame": "uic_0edb307f_roundEventsFrame", "roundScrollBody": "uic_0edb307f_roundScrollBody", "roundScrollContent": "uic_0edb307f_roundScrollContent", "roundEventsIndicators": "uic_0edb307f_roundEventsIndicators", "roundEventIndicator": "uic_0edb307f_roundEventIndicator", "waitDetail": "uic_0edb307f_waitDetail" };
 
 // dsh-turn-resident/source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
@@ -4997,6 +5091,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   useChatNodeProcess,
   usePresentation,
   internalRound,
+  insideGroup,
   cwd,
   openFile,
   inspectCall,
@@ -5011,7 +5106,8 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   deferCollapse,
   useGroupAction
 }) {
-  useResidentSessionGate();
+  const sessionEnabled = useResidentNodeGate(nodeStore);
+  const liveStatus = useResidentLiveStatus(nodeStore);
   const bottom = useChatNodeBottom(nodeKey);
   const node = useChatNode(nodeKey);
   const routedNode = node;
@@ -5020,7 +5116,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   const processSpec2 = processPresentation?.spec;
   const residentMode = usePresentation((policy) => policy.residentProcess);
   const residentData = processPresentation?.resident;
-  const residentActive = turn !== void 0 && residentPresentationActive(residentData, residentMode);
+  const residentActive = turn !== void 0 && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode);
   const residentQualified = residentData?.report !== null && residentData?.report !== void 0;
   const outerEligible = residentActive && residentData !== void 0 && residentOuterEligible(residentData);
   const outerFoldable = residentActive && residentData !== void 0 && residentOuterFoldable(residentData);
@@ -5093,7 +5189,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   let residentHidden = false;
   if (residentActive) {
     if (residentKind === "resident-process") {
-      residentHidden = residentData === void 0 || residentData.entries.every((entry) => entry.isFinalReport);
+      residentHidden = residentData === void 0 || residentData.hasProcess !== true;
     } else if (residentKind === "resident-entry") {
       residentHidden = true;
     } else if (humanVisible || errorVisible || degradedVisible) {
@@ -5112,6 +5208,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   } else if (residentKind === "resident-process" || residentKind === "resident-entry") {
     residentHidden = true;
   }
+  if (residentActive && (roundMode || insideGroup === true)) residentHidden = false;
   const revealResident = (0, import_react13.useCallback)(() => {
     if (outerCollapsed) setResidentOuter(true);
     if (roundCollapsed && turn !== void 0 && roundIndex !== void 0) {
@@ -5185,6 +5282,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   const roundCount = turnStats?.rounds;
   const owner = (0, import_react13.useMemo)(() => node === void 0 ? null : {
     ...groupPart === void 0 ? {} : { groupPart },
+    useGroupAction,
     cwd,
     openFile,
     inspectCall,
@@ -5204,6 +5302,16 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
         outerOpen,
         outerFoldable,
         outerCollapsed,
+        pendingHolds: liveStatus.pendingHolds,
+        boundHolds: liveStatus.boundSources,
+        waiting: liveStatus.waiting,
+        waitReason: liveStatus.waitReason,
+        awaitUser: liveStatus.awaitUser,
+        waitDeadline: liveStatus.waitDeadline,
+        waitMode: liveStatus.waitMode,
+        recentWake: liveStatus.recentWake,
+        emptyWakeCount: liveStatus.emptyWakeCount,
+        finishDetach: liveStatus.finishDetach,
         entries: displayEntries,
         ...roundCount === void 0 ? {} : { roundCount },
         ...turnStats === void 0 ? {} : { stats: turnStats },
@@ -5211,7 +5319,8 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
         turnData: residentData,
         entryOpen: (_step) => entryOpen,
         setOuterOpen: setResidentOuter,
-        setEntryOpen: setResidentEntry
+        setEntryOpen: setResidentEntry,
+        useGroupAction
       }
     } : {}
   }, [
@@ -5240,7 +5349,9 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
     finalStep,
     setResidentOuter,
     setResidentEntry,
-    entryOpen
+    entryOpen,
+    useGroupAction,
+    liveStatus
   ]);
   if (routedNode === void 0 || owner === null) return null;
   if (routedNode.kind === "resident-entry") return null;
@@ -5261,6 +5372,7 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
       "data-turn-process-member": processMember || void 0,
       "data-turn-process-hidden": processHidden || void 0,
       "data-resident-active": residentActive || void 0,
+      "data-resident-forced": residentActive && residentData?.forced === true ? "true" : void 0,
       "data-resident-hidden": residentHiddenFinal || void 0,
       "data-resident-member": residentActive && residentEntry !== void 0 ? `${residentData.turn}:${residentEntry.step}` : void 0,
       "data-resident-final-step": inFinalStep || void 0,
@@ -5456,6 +5568,7 @@ var GroupMembers = (0, import_react16.memo)(function GroupMembers2({ members, ..
       ...props,
       key: chatRenderKey(member),
       nodeKey: member.key,
+      insideGroup: true,
       ...member.groupPart === void 0 ? {} : { groupPart: member.groupPart }
     }
   ));
@@ -5497,7 +5610,7 @@ var ProcessGroupHeader = (0, import_react16.memo)(function ProcessGroupHeader2({
   );
 });
 var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey, useChatGroup, useGroupHeaderAction, ...props }) {
-  useResidentSessionGate();
+  const sessionEnabled = useResidentNodeGate(props.nodeStore);
   const members = useChatGroup(groupKey, (group) => group?.members);
   const turn = useChatGroup(groupKey, (group) => group?.data.turn);
   const closed = useChatGroup(groupKey, (group) => group?.data.closed);
@@ -5509,7 +5622,7 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   const presentation = props.useChatNodeProcess(firstKey);
   const residentMode = props.usePresentation((policy) => policy.residentProcess);
   const residentData = presentation?.resident;
-  const residentActive = turn !== void 0 && residentPresentationActive(residentData, residentMode);
+  const residentActive = turn !== void 0 && (sessionEnabled || residentData?.forced === true) && residentPresentationActive(residentData, residentMode);
   const outerEligible = residentActive && residentData !== void 0 && residentOuterEligible(residentData);
   const outerFoldable = residentActive && residentData !== void 0 && residentOuterFoldable(residentData);
   const outerKey = residentData !== void 0 ? residentOuterKey(residentData, outerEligible) : 0;
@@ -5517,6 +5630,7 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   const residentOuterStored = props.useStore((state) => residentActive && turn !== void 0 && outerKey !== 0 ? residentOuterOpen(state, turn, outerKey, outerDefaultOpen) : outerDefaultOpen);
   const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored;
   const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue;
+  const eventsMode = props.residentRoundEvents === true;
   const roundMode = residentActive && props.internalRound !== void 0;
   const roundIndex = props.internalRound?.index;
   const roundOpen = props.useStore((state) => residentActive && turn !== void 0 && roundIndex !== void 0 ? residentRoundOpen(state, turn, roundIndex, true) : true);
@@ -5529,7 +5643,7 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   const groupEntryDefaultOpen = groupEntry === void 0 ? true : !groupEntry.settled;
   const groupEntryOpen = props.useStore((state) => residentActive && turn !== void 0 && groupEntry !== void 0 ? residentEntryOpen(state, turn, groupEntry.step, groupEntryDefaultOpen) : true);
   const groupEntryHidden = residentActive && groupEntry !== void 0 && groupEntry.settled && !groupEntryOpen;
-  const entryHidden = roundMode ? false : groupEntryHidden;
+  const entryHidden = eventsMode || roundMode ? false : groupEntryHidden;
   const turnLocation3 = props.useChatNode(firstKey, (node) => {
     const location = node?.location;
     return location?.kind === "turn" || location?.kind === "step" ? location.turn : void 0;
@@ -5541,7 +5655,7 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   const spec = presentation?.spec;
   const selectOpen = (0, import_react16.useCallback)((state) => spec !== void 0 && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse]);
   const storedOpen = props.useStore(selectOpen);
-  const outerHidden = residentActive ? residentOuterCollapsed || entryHidden || roundCollapsed : foldCompleted && presentation?.turnClosed === true && spec !== void 0 && !alwaysOpen && !storedOpen;
+  const outerHidden = residentActive ? eventsMode ? false : residentOuterCollapsed || entryHidden || roundCollapsed : foldCompleted && presentation?.turnClosed === true && spec !== void 0 && !alwaysOpen && !storedOpen;
   const revealOuter = (0, import_react16.useCallback)(() => {
     if (residentActive) {
       if (residentOuterCollapsed && outerFoldable && turn !== void 0 && outerKey !== 0) {
@@ -5567,23 +5681,24 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   const reveal = (0, import_react16.useCallback)(() => {
     setOpen(true);
   }, [setOpen]);
-  const bodyRef = props.useGroupAction(grouped && !open, reveal);
+  const bodyVisible = eventsMode ? true : open;
+  const bodyRef = props.useGroupAction(eventsMode ? false : grouped && !open, reveal);
   const contentRef = (0, import_react16.useRef)(null);
   const bodyId = (0, import_react16.useId)();
-  const capEligible = residentActive || grouped;
-  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, open || !grouped, capEligible);
+  const capEligible = eventsMode ? false : residentActive || grouped;
+  const { edges, events, initialize } = useProcessScroll(bodyRef, contentRef, eventsMode ? false : open || !grouped, capEligible);
   const toggle = (0, import_react16.useCallback)(() => {
     if (!open) initialize(closed === false ? "bottom" : "top");
     setOpen(!open);
   }, [closed, initialize, open, setOpen]);
-  const shownCap = !capEligible ? false : open ? true : void 0;
+  const shownCap = !capEligible ? false : bodyVisible ? true : void 0;
   const [closingCap, setClosingCap] = (0, import_react16.useState)(shownCap ?? true);
   if (shownCap !== void 0 && shownCap !== closingCap) setClosingCap(shownCap);
   if (members === void 0) return null;
-  const capped = capEligible && (residentActive || !deferCompletedTurns || (shownCap ?? closingCap));
+  const capped = eventsMode ? false : capEligible;
   const classes = [
     ChatGroupSeat_default.body,
-    !capped ? ChatGroupSeat_default.expandedBody : "",
+    !capped || eventsMode ? ChatGroupSeat_default.expandedBody : "",
     capped && edges.canScrollUp ? ChatGroupSeat_default.fadeTop : "",
     capped && edges.canScrollDown ? ChatGroupSeat_default.fadeBottom : ""
   ];
@@ -5598,8 +5713,10 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
       "data-chat-turn": turn,
       "data-chat-paging-anchor": grouped && !open || void 0,
       "data-step-process": true,
-      "data-group-expanded-mode": !capped || void 0,
+      "data-group-expanded-mode": eventsMode ? void 0 : !capped || void 0,
+      "data-resident-round-event-group": eventsMode || void 0,
       "data-resident-active": residentActive || void 0,
+      "data-resident-forced": residentActive && residentData?.forced === true ? "true" : void 0,
       "data-resident-group-hidden": residentOuterCollapsed || entryHidden || roundCollapsed || void 0,
       "data-resident-entry-hidden": entryHidden || void 0,
       "data-internal-round": props.internalRound?.id,
@@ -5607,7 +5724,7 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
       "data-internal-round-index": props.internalRound?.index,
       "data-internal-round-open": roundMode ? roundOpen ? "true" : "false" : void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { ref: headerRef, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        !eventsMode && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { ref: headerRef, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           ProcessGroupHeader,
           {
             groupKey,
@@ -5626,7 +5743,8 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
             id: bodyId,
             className: classes.join(" "),
             "data-step-process-body": true,
-            "data-resident-scroll": residentActive ? "step" : void 0,
+            "data-resident-round-events-body": eventsMode || void 0,
+            "data-resident-scroll": residentActive && !eventsMode ? "step" : void 0,
             "data-scroll-up": edges.canScrollUp || void 0,
             "data-scroll-down": edges.canScrollDown || void 0,
             ...events,
@@ -5663,6 +5781,17 @@ var SOURCE_KEYS = {
   "turn-resident-final-report": "resident.source.finalReport",
   "turn-resident-report-revision": "resident.source.revision",
   "turn-resident-degraded": "resident.source.degraded",
+  "turn-resident/wait": "resident.source.system",
+  "turn-resident-wait": "resident.source.system",
+  "turn-resident/wait-timeout": "resident.source.system",
+  "wait-all-gone": "resident.source.system",
+  "wait-sources-gone": "resident.source.system",
+  "waits-gone": "resident.source.system",
+  "holds-gone": "resident.source.system",
+  "wait-timeout": "resident.source.system",
+  "wait-lost": "resident.source.system",
+  "wait-lost-holds": "resident.source.system",
+  "lost-holds": "resident.source.system",
   unknown: "resident.round.source.unknown"
 };
 var STATUS_KEYS = {
@@ -5679,7 +5808,56 @@ function formatClock(time) {
 }
 function sourceLabel(t, kind) {
   const key = SOURCE_KEYS[kind];
-  return key === void 0 ? t("resident.source.other") : t(key);
+  if (key !== void 0) return t(key);
+  if (/^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind) || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)) return t("resident.source.system");
+  return t("resident.source.other");
+}
+function triggerSummaryText(t, kind, summary) {
+  const raw = summary ?? "";
+  const haystack = `${kind} ${raw}`;
+  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)|等待源结束/i.test(haystack)) return t("resident.trigger.waitAllGone");
+  if (/time[-_ ]?out|等待超时/i.test(haystack)) return t("resident.trigger.waitTimeout");
+  if (/(?:lost|missing|drop)(?:[-_ ]?holds?)?\b|丢失/i.test(haystack)) return t("resident.trigger.waitLost");
+  return raw;
+}
+var HOLD_SOURCE_KEYS = {
+  job: "resident.source.job",
+  jobs: "resident.source.job",
+  "tool-jobs": "resident.source.job",
+  subagent: "resident.source.subagent",
+  watcher: "resident.source.watcher",
+  sentinel: "resident.source.sentinel",
+  schedule: "resident.source.schedule",
+  user: "resident.source.user",
+  agent: "resident.source.agent",
+  team: "resident.source.agent",
+  "team-message": "resident.source.agent"
+};
+function holdLabel(t, hold) {
+  const prefix = hold.split(/[:/]/)[0] ?? "";
+  const key = HOLD_SOURCE_KEYS[prefix];
+  return key === void 0 ? hold : `${t(key)}[${hold}]`;
+}
+function reasonLabel(t, reason) {
+  if (/all[-_ ]?gone|holds[-_ ]?gone|sources?[-_ ]?(?:gone|ended)/i.test(reason)) return t("resident.wait.reason.allGone");
+  if (/time[-_ ]?out|deadline|checkpoint/i.test(reason)) return t("resident.wait.reason.timeout");
+  if (/lost|missing|drop/i.test(reason)) return t("resident.wait.reason.lost");
+  if (/user|await/i.test(reason)) return t("resident.wait.reason.user");
+  return reason;
+}
+function waitDetailText(t, holds, awaitUser, deadline, reason) {
+  const parts = [];
+  if (holds.length > 0) parts.push(t("resident.wait.holds", { holds: holds.map((hold) => holdLabel(t, hold)).join(" \xB7 ") }));
+  if (awaitUser) parts.push(t("resident.wait.user"));
+  if (deadline !== null && Number.isFinite(deadline) && deadline > 0) parts.push(t("resident.wait.deadline", { time: formatClock(deadline) }));
+  if (reason !== null && reason !== "") {
+    const code = /^(?:auto-owned-holds|auto-hold\b.+|await-user|timeout-checkpoint)$/i.test(reason);
+    if (!code) {
+      if (parts.length === 0) parts.push(reasonLabel(t, reason));
+      else if (/^(?:auto|explicit|await|timeout)/i.test(reason) === false && reason.length <= 80) parts.push(reason);
+    }
+  }
+  return parts.join(" \xB7 ");
 }
 function entryPreview(entry) {
   if (entry.textPreview !== "") return entry.textPreview;
@@ -5708,18 +5886,41 @@ function useLiveNow(active) {
 }
 var STAT_KEYS = ["rounds", "thinking", "output", "tool", "record"];
 var ResidentProcessNodeView = (0, import_react18.memo)(function ResidentProcessNodeView2(props) {
-  const { resident, t } = props;
+  if (typeof props.useGroupAction !== "function") return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ResidentProcessNodeContent, { ...props });
+});
+function ResidentProcessNodeContent(props) {
+  const { resident, t, useGroupAction } = props;
   const turnData = resident?.turnData;
   const live = turnData !== void 0 && turnData.turnClosed !== true;
   const now = useLiveNow(live);
+  const open = resident !== void 0 && resident.active === true && turnData?.hasProcess !== false && resident.outerOpen === true;
+  const revealStats = (0, import_react18.useCallback)(() => {
+    if (!open && resident?.setOuterOpen !== void 0) resident.setOuterOpen(true);
+  }, [open, resident]);
+  const statsRef = useGroupAction(!open, revealStats);
   if (resident === void 0 || resident.active !== true) return null;
   if (turnData?.hasProcess === false) return null;
-  const open = resident.outerOpen;
   const roundCount = typeof resident.roundCount === "number" ? resident.roundCount : 0;
   const status = residentTurnStatus(turnData);
   const durationMs = residentTurnDurationMs(turnData, live ? now : void 0);
   const durationText = formatDuration(durationMs, t);
   const headerText = t("resident.header.status", { status: t(`resident.status.label.${status}`), duration: durationText });
+  const waitHolds = Array.isArray(resident.boundHolds) && resident.boundHolds.length > 0 ? resident.boundHolds : Array.isArray(resident.pendingHolds) ? resident.pendingHolds : [];
+  const waitDeadline = typeof resident.waitDeadline === "number" && Number.isFinite(resident.waitDeadline) ? resident.waitDeadline : null;
+  const waitingActive = live && (status === "waiting" || resident.waiting === true);
+  const waitText = waitingActive ? waitDetailText(t, waitHolds, resident.awaitUser === true, waitDeadline, typeof resident.waitReason === "string" ? resident.waitReason : null) : "";
+  const waitAttrs = waitingActive ? {
+    "data-resident-waiting": "true",
+    "data-resident-wait-mode": typeof resident.waitMode === "string" && resident.waitMode !== "" ? resident.waitMode : void 0,
+    "data-resident-wait-reason": typeof resident.waitReason === "string" && resident.waitReason !== "" ? resident.waitReason : void 0,
+    "data-resident-wait-holds": waitHolds.length > 0 ? waitHolds.join("|") : void 0,
+    "data-resident-await-user": resident.awaitUser === true ? "true" : void 0,
+    "data-resident-wait-deadline": waitDeadline !== null ? String(waitDeadline) : void 0,
+    "data-recent-wake": typeof resident.recentWake === "string" && resident.recentWake !== "" ? resident.recentWake : void 0,
+    "data-empty-wake-count": resident.emptyWakeCount > 0 ? String(resident.emptyWakeCount) : void 0,
+    "data-resident-finish-detach": resident.finishDetach === true ? "true" : void 0
+  } : {};
   const stats = resident.stats ?? { rounds: roundCount, thinking: 0, output: 0, tool: 0, record: 0 };
   const totalAttrs = {
     "data-resident-total-rounds": stats.rounds,
@@ -5729,12 +5930,30 @@ var ResidentProcessNodeView = (0, import_react18.memo)(function ResidentProcessN
     "data-resident-total-record": stats.record
   };
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      "div",
+      {
+        ref: statsRef,
+        className: Resident_default.statsRowClip,
+        "data-resident-stats": "true",
+        "data-resident-stats-scope": "turn",
+        "data-resident-stats-turn": resident.turn,
+        "data-resident-motion": "",
+        ...totalAttrs,
+        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: Resident_default.statsRow, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statsTitle, children: t("resident.stats.title") }),
+          STAT_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statItem, "data-resident-stat": key, "data-resident-stat-value": stats[key], children: t(`resident.stats.${key}`, { count: stats[key] }) }, key))
+        ] })
+      }
+    ),
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
         className: Resident_default.process,
         "data-resident-process": "true",
+        "data-resident-forced": turnData.forced === true ? "true" : void 0,
+        "data-turn-trigger": "",
         "data-resident-process-turn": resident.turn,
         "data-resident-process-open": open ? "true" : "false",
         "data-resident-qualified": resident.qualified ? "true" : "false",
@@ -5751,6 +5970,9 @@ var ResidentProcessNodeView = (0, import_react18.memo)(function ResidentProcessN
         ...totalAttrs,
         "aria-expanded": resident.outerFoldable ? open : true,
         disabled: !resident.outerFoldable,
+        "data-resident-pending-holds": resident.pendingHolds?.length ? resident.pendingHolds.join("|") : void 0,
+        ...waitAttrs,
+        title: waitingActive && waitText !== "" ? `${headerText} \u2014 ${waitText}` : resident.pendingHolds?.length ? `${headerText} \u2014 ${resident.pendingHolds.join(" \xB7 ")}` : void 0,
         onClick: (event) => {
           event.currentTarget.focus();
           resident.setOuterOpen(!open);
@@ -5759,27 +5981,13 @@ var ResidentProcessNodeView = (0, import_react18.memo)(function ResidentProcessN
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.chevron, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_client4.IconChevronDownOutlineRegular, {}) }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statusDot, "data-status": status, "aria-hidden": "true" }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.processLabel, "data-resident-header-label": true, children: headerText }),
-          roundCount > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.count, "data-resident-header-rounds": true, children: t("resident.process.rounds", { count: roundCount }) })
-        ]
-      }
-    ),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
-      "div",
-      {
-        className: Resident_default.statsRow,
-        "data-resident-stats": "true",
-        "data-resident-stats-scope": "turn",
-        "data-resident-stats-turn": resident.turn,
-        hidden: !open,
-        ...totalAttrs,
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statsTitle, children: t("resident.stats.title") }),
-          STAT_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.statItem, "data-resident-stat": key, "data-resident-stat-value": stats[key], children: t(`resident.stats.${key}`, { count: stats[key] }) }, key))
+          roundCount > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.count, "data-resident-header-rounds": true, children: t("resident.process.rounds", { count: roundCount }) }),
+          waitingActive && waitText !== "" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: Resident_default.waitDetail, "data-resident-wait-detail": "true", "data-resident-wait-text": waitText, children: waitText })
         ]
       }
     )
   ] });
-});
+}
 var ResidentEntryNodeView = (0, import_react18.memo)(function ResidentEntryNodeView2(props) {
   const { node, resident, t } = props;
   if (resident === void 0 || resident.active !== true) return null;
@@ -5844,28 +6052,31 @@ var ResidentDegradedNotice = (0, import_react18.memo)(function ResidentDegradedN
 
 // dsh-turn-resident/source/ui-chat/client/chat/InternalRoundViews.tsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
+function roundDurationText(ms) {
+  const total = Math.max(0, Math.round(ms / 1e3));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, "0")}s` : `${seconds}s`;
+}
 function formatClock2(time) {
   if (!Number.isFinite(time) || time <= 0) return "";
   const date2 = new Date(time);
   return `${String(date2.getHours()).padStart(2, "0")}:${String(date2.getMinutes()).padStart(2, "0")}`;
 }
-function countParts(round, t) {
-  const parts = [];
-  if (round.thoughtCount > 0) {
-    parts.push(round.thoughtCount === 1 ? t("resident.round.thoughtOne") : t("resident.round.thoughts", { count: round.thoughtCount }));
-  }
-  if (round.toolCallCount > 0) {
-    parts.push(round.toolCallCount === 1 ? t("resident.round.commandOne") : t("resident.round.commands", { count: round.toolCallCount }));
-  }
-  return parts;
-}
 function phaseKey(phase) {
   return `resident.round.status.${phase}`;
 }
-var InternalRoundRow = (0, import_react19.memo)(function InternalRoundRow2({
-  role: role2,
+var EVENT_KEYS = ["thinking", "tool", "record"];
+function roundEventCount(round, key) {
+  if (key === "thinking") return round.thoughtCount;
+  if (key === "tool") return round.toolCallCount;
+  return round.recordCount;
+}
+var ResidentRoundBlock = (0, import_react19.memo)(function ResidentRoundBlock2({
   round,
   anchorKey,
+  processRows,
+  outputRows,
   useChatNodeProcess,
   usePresentation,
   useStore,
@@ -5873,7 +6084,6 @@ var InternalRoundRow = (0, import_react19.memo)(function InternalRoundRow2({
   useGroupAction,
   t
 }) {
-  useResidentSessionGate();
   const presentation = useChatNodeProcess(anchorKey);
   const residentMode = usePresentation((policy) => policy.residentProcess);
   const data = presentation?.resident;
@@ -5885,91 +6095,132 @@ var InternalRoundRow = (0, import_react19.memo)(function InternalRoundRow2({
   const storedOpen = useStore((state) => active && data !== void 0 && outerKey !== 0 ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen);
   const open = outerKey === 0 ? true : storedOpen;
   const collapsed = active && foldable && !open;
-  const roundOpen = useStore((state) => active && data !== void 0 ? residentRoundOpen(state, data.turn, round.index, true) : true);
+  const roundOpen = useStore((state) => active && data !== void 0 ? residentRoundOpen(state, data.turn, round.index, false) : false);
   const roundCollapsed = active && !roundOpen;
-  const reveal = (0, import_react19.useCallback)(() => {
+  const revealOuter = (0, import_react19.useCallback)(() => {
+    if (data === void 0) return;
+    if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true);
+  }, [actions, data, outerKey]);
+  const revealRound = (0, import_react19.useCallback)(() => {
     if (data === void 0) return;
     if (outerKey !== 0) actions.setResidentOuterOpen(data.turn, outerKey, true);
     if (roundCollapsed) actions.setResidentRoundOpen(data.turn, round.index, true);
   }, [actions, data, outerKey, roundCollapsed, round.index]);
-  const hidden = collapsed;
-  const ref = useGroupAction(hidden, reveal);
-  if (!active || data === void 0 || role2 === "footer" && !round.ended) return null;
-  const parts = countParts(round, t);
+  const blockRef = useGroupAction(collapsed, revealOuter);
+  const processRef = useGroupAction(roundCollapsed, revealRound);
+  const bodyRef = (0, import_react19.useRef)(null);
+  const contentRef = (0, import_react19.useRef)(null);
+  const { edges, events } = useProcessScroll(bodyRef, contentRef, !roundCollapsed, true);
+  if (!active || data === void 0) return null;
+  const toggleRound = () => {
+    actions.setResidentRoundOpen(data.turn, round.index, !roundOpen);
+  };
   const steps = round.steps.join(",");
-  if (role2 === "header") {
-    const toggleRound = () => {
-      actions.setResidentRoundOpen(data.turn, round.index, !roundOpen);
-    };
-    return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
-      "div",
-      {
-        ref,
-        className: Resident_default.roundHeader,
-        "data-internal-round-header": "true",
-        "data-internal-round": round.id,
-        "data-internal-round-turn": round.turn,
-        "data-internal-round-index": round.index,
-        "data-internal-round-steps": steps,
-        "data-internal-round-source": round.triggerKind,
-        "data-internal-round-status": round.phase,
-        "data-internal-round-open": roundOpen ? "true" : "false",
-        "data-internal-round-last-text": round.lastText ?? "",
-        "data-chat-anchor-key": `round:${round.turn}:${round.index}:header`,
-        "data-chat-flow-kind": "internal-round-header",
-        "data-chat-turn": round.turn,
-        children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
-          "button",
-          {
-            type: "button",
-            className: Resident_default.roundToggle,
-            "aria-expanded": roundOpen,
-            onClick: (event) => {
-              event.currentTarget.focus();
-              toggleRound();
-            },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundChevron, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(import_client5.IconChevronDownOutlineRegular, { size: 12 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundTitle, "data-internal-round-title": true, children: t("resident.round.title", { index: round.index }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundSource, "data-internal-round-source-label": true, children: sourceLabel(t, round.triggerKind) }),
-              round.triggerSummary !== void 0 && round.triggerSummary !== "" && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundDetail, children: round.triggerSummary }),
-              round.lastText !== void 0 && round.lastText !== "" && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundLastText, "data-internal-round-last-text": true, children: round.lastText }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundMeta, children: parts.length > 0 ? parts.join(t("message.stepProcess.comma")) : t("resident.round.noWork") }),
-              round.triggerTime > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundTime, children: formatClock2(round.triggerTime) }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundStatus, "data-status": round.phase, children: t(phaseKey(round.phase)) })
-            ]
-          }
-        )
-      }
-    );
-  }
+  const hasProcess = Array.isArray(processRows) ? processRows.length > 0 : processRows !== void 0 && processRows !== null && processRows !== false;
+  const roundTimes = (data.entries ?? []).filter((entry) => round.steps.includes(entry.step)).map((entry) => entry.time).filter((time) => Number.isFinite(time) && time > 0);
+  const roundEndedTime = roundTimes.length > 0 ? Math.max(...roundTimes) : round.triggerTime;
+  const durationMs = Math.max(0, roundEndedTime - round.triggerTime);
+  const scrollClass = [
+    Resident_default.roundScrollBody,
+    edges.canScrollUp ? Resident_default.roundFadeTop : "",
+    edges.canScrollDown ? Resident_default.roundFadeBottom : ""
+  ].join(" ").trim();
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
     {
-      ref,
-      className: Resident_default.roundFooter,
-      "data-internal-round-footer": "true",
-      "data-internal-round": round.id,
+      ref: blockRef,
+      className: Resident_default.roundBlock,
+      "data-resident-motion": "",
+      "data-resident-forced": data.forced === true ? "true" : void 0,
+      "data-resident-round-block": round.id,
+      "data-internal-round-block": round.id,
       "data-internal-round-turn": round.turn,
       "data-internal-round-index": round.index,
-      "data-internal-round-steps": steps,
       "data-internal-round-status": round.phase,
       "data-internal-round-open": roundOpen ? "true" : "false",
-      "data-round-thinking": round.thoughtCount,
-      "data-round-output": round.outputCount,
-      "data-round-tool": round.toolCallCount,
-      "data-round-record": round.recordCount,
-      "data-chat-anchor-key": `round:${round.turn}:${round.index}:footer`,
-      "data-chat-flow-kind": "internal-round-footer",
-      "data-chat-turn": round.turn,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterTitle, children: t("resident.round.footer", { index: round.index }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterStats, "data-resident-round-stats": "true", children: ["thinking", "output", "tool", "record"].map((key) => {
-          const count = key === "thinking" ? round.thoughtCount : key === "output" ? round.outputCount : key === "tool" ? round.toolCallCount : round.recordCount;
-          return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterMeta, "data-resident-round-stat": key, "data-resident-round-stat-value": count, children: t(`resident.stats.${key}`, { count }) }, key);
-        }) }),
-        round.lastText !== void 0 && round.lastText !== "" && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterText, "data-internal-round-footer-text": true, children: round.lastText }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundFooterNote, "data-status": round.phase, children: round.phase === "waiting" ? t("resident.round.waitingNote") : round.phase === "interrupted" ? t("resident.round.interruptedNote") : t("resident.round.doneNote") })
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          "div",
+          {
+            className: Resident_default.roundHeader,
+            "data-internal-round-header": "true",
+            "data-internal-round": round.id,
+            "data-internal-round-turn": round.turn,
+            "data-internal-round-index": round.index,
+            "data-internal-round-steps": steps,
+            "data-internal-round-source": round.triggerKind,
+            "data-internal-round-status": round.phase,
+            "data-internal-round-open": roundOpen ? "true" : "false",
+            "data-chat-anchor-key": `round:${round.turn}:${round.index}:header`,
+            "data-chat-flow-kind": "internal-round-header",
+            "data-chat-turn": round.turn,
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: Resident_default.roundToggle,
+                "aria-expanded": roundOpen,
+                "data-turn-trigger": "",
+                onClick: (event) => {
+                  event.currentTarget.focus();
+                  toggleRound();
+                },
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundChevron, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(import_client5.IconChevronDownOutlineRegular, { size: 12 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundTitle, "data-internal-round-title": true, children: t("resident.round.title", { index: round.index }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundEventsIndicators, "data-internal-round-event-indicators": "true", children: EVENT_KEYS.map((key) => {
+                    const count = roundEventCount(round, key);
+                    if (count <= 0) return null;
+                    return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+                      "span",
+                      {
+                        className: Resident_default.roundEventIndicator,
+                        "data-round-event-indicator": key,
+                        "data-round-event-count": count,
+                        children: t(`resident.stats.${key}`, { count })
+                      },
+                      key
+                    );
+                  }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundSource, "data-internal-round-source-label": true, "data-internal-round-trigger": "true", "data-internal-round-trigger-text": triggerSummaryText(t, round.triggerKind, round.triggerSummary) || void 0, children: (() => {
+                    const summaryText2 = triggerSummaryText(t, round.triggerKind, round.triggerSummary);
+                    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(import_jsx_runtime7.Fragment, { children: [
+                      sourceLabel(t, round.triggerKind),
+                      summaryText2 !== "" ? `[${summaryText2}]` : ""
+                    ] });
+                  })() }),
+                  round.triggerTime > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundTime, "data-internal-round-time": "true", children: formatClock2(round.triggerTime) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundStatus, "data-status": round.phase, "data-internal-round-status-token": "true", children: t(phaseKey(round.phase)) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: Resident_default.roundDuration, "data-internal-round-duration": durationMs, children: roundDurationText(durationMs) })
+                ]
+              }
+            )
+          }
+        ),
+        hasProcess && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          "div",
+          {
+            ref: processRef,
+            className: Resident_default.roundEventsFrame,
+            "data-resident-round-events-frame": round.id,
+            "data-internal-round-events": round.id,
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+              "div",
+              {
+                ref: bodyRef,
+                className: scrollClass,
+                "data-resident-scroll": "round",
+                "data-resident-round-scroll": "true",
+                "data-resident-round-events": "true",
+                "data-scroll-up": edges.canScrollUp || void 0,
+                "data-scroll-down": edges.canScrollDown || void 0,
+                ...events,
+                children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { ref: contentRef, className: Resident_default.roundScrollContent, "data-resident-round-events-content": "true", children: processRows })
+              }
+            )
+          }
+        ),
+        outputRows
       ]
     }
   );
@@ -6976,7 +7227,7 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
 }) {
   const nodeStore = useChat((snapshot2) => snapshot2.nodes);
   const residentMode = usePresentation((policy) => policy.residentProcess);
-  useResidentSessionGate();
+  const sessionEnabled = useResidentNodeGate(nodeStore);
   const running = useSession((snapshot2) => snapshot2.running);
   const disconnected = useConnectionState((state) => state === "disconnected" || state === "connecting");
   const latestTurnAnchor = useChat((snapshot2) => snapshot2.navigation.items().at(-1)?.anchorKey);
@@ -7009,11 +7260,18 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
     loadImage
   };
   useChatNodeProcess(latestTurnAnchor ?? "");
+  const turnForEntry = (entry) => {
+    const anchor = flowEntryAnchorKey(entry) ?? entry.key;
+    const node2 = nodeStore.get(anchor);
+    if (node2 === void 0) return void 0;
+    const location = node2.location;
+    if (location?.kind === "turn" || location?.kind === "step") return location.turn.turn;
+    return node2.kind === "assistant-step" ? node2.data.turn : void 0;
+  };
   const entryMeta = (0, import_react28.useMemo)(() => {
     const triggerIndex = collectTriggerNodes(nodeStore);
     const roundsByTurn = /* @__PURE__ */ new Map();
     const firstAnchorByRound = /* @__PURE__ */ new Map();
-    const lastMemberIndexByRound = /* @__PURE__ */ new Map();
     const infos = entries.map((entry) => {
       const anchorKey = flowEntryAnchorKey(entry) ?? entry.key;
       const node2 = nodeStore.get(anchorKey);
@@ -7023,20 +7281,21 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
       const turn = location?.kind === "turn" || location?.kind === "step" ? location.turn.turn : node2?.kind === "assistant-step" ? node2.data.turn : void 0;
       if (turn === void 0 || node2 === void 0) return { skip: false, showHeader: false, showFooter: false };
       const residentData = nodeStore.process(anchorKey)?.resident;
-      if (residentData === void 0 || !residentData.hasProcess || !residentPresentationActive(residentData, residentMode)) {
-        return { skip: false, showHeader: false, showFooter: false };
+      const turnEnabled = sessionEnabled || residentData?.forced === true;
+      if (residentData === void 0 || !residentData.hasProcess || !turnEnabled || !residentPresentationActive(residentData, residentMode)) {
+        return { skip: false, showHeader: false, showFooter: false, ...turn === void 0 ? {} : { turn } };
       }
       let rounds = roundsByTurn.get(turn);
       if (rounds === void 0) {
         rounds = deriveInternalRounds(residentData, triggerIndex.get(turn) ?? []);
         roundsByTurn.set(turn, rounds);
       }
-      const showRounds = residentData.resident || rounds.length > 1;
-      const round = !showRounds || step === void 0 ? void 0 : rounds.find((candidate) => step >= candidate.firstStep && step <= candidate.lastStep);
+      const round = step === void 0 ? void 0 : rounds.find((candidate) => step >= candidate.firstStep && step <= candidate.lastStep);
       const excluded2 = node2.kind === "user" || node2.kind === "steering" || node2.kind === "resident-process" || node2.kind === "resident-entry" || node2.kind === "turn-process" || node2.kind === "turn-tail" || node2.kind === "turn-error" || node2.kind === "turn-max-tokens" || node2.kind === "inherited-history" || node2.kind === "context" && !isTriggerSourceKind(node2.data?.source?.kind) || node2.kind === "assistant-step" && entry.kind === "node" && entry.groupPart === "response" && residentData.finalStep === step;
-      if (round === void 0 || excluded2) return { skip: false, showHeader: false, showFooter: false };
+      if (round === void 0 || excluded2) return { skip: false, showHeader: false, showFooter: false, turn };
       return {
         skip: false,
+        turn,
         round,
         showHeader: false,
         showFooter: false,
@@ -7046,44 +7305,46 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
     infos.forEach((info, index) => {
       if (info.round === void 0) return;
       if (!firstAnchorByRound.has(info.round.id)) firstAnchorByRound.set(info.round.id, info.roundAnchorKey ?? entries[index].key);
-      lastMemberIndexByRound.set(info.round.id, index);
     });
-    return infos.map((info, index) => {
-      if (info.round === void 0) return info;
-      const first = infos.findIndex((candidate) => candidate.round?.id === info.round.id);
-      return {
-        ...info,
-        roundAnchorKey: firstAnchorByRound.get(info.round.id),
-        showHeader: first === index,
-        showFooter: lastMemberIndexByRound.get(info.round.id) === index && info.round.ended
-      };
-    });
-  }, [entries, nodeStore, residentMode]);
-  const rows = entries.flatMap((entry, index) => {
-    const info = entryMeta[index] ?? { skip: false, showHeader: false, showFooter: false };
-    if (info.skip) return [];
-    const roundRef = info.round === void 0 ? void 0 : { id: info.round.id, turn: info.round.turn, index: info.round.index };
-    const out = [];
-    if (info.showHeader && info.round !== void 0) {
-      out.push(/* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-        InternalRoundRow,
-        {
-          role: "header",
-          round: info.round,
-          anchorKey: info.roundAnchorKey ?? entry.key,
-          useChatNodeProcess,
-          usePresentation,
-          useStore,
-          actions,
-          useGroupAction,
-          t
-        },
-        `round-header:${info.round.id}`
-      ));
+    return infos;
+  }, [entries, nodeStore, residentMode, sessionEnabled]);
+  const togglePlan = (0, import_react28.useMemo)(() => {
+    const residentByTurn = /* @__PURE__ */ new Map();
+    for (const entry of entries) {
+      const anchor = flowEntryAnchorKey(entry) ?? entry.key;
+      const resident = nodeStore.process(anchor)?.resident;
+      const turn = turnForEntry(entry);
+      if (resident !== void 0 && turn !== void 0) residentByTurn.set(turn, resident);
     }
+    const plans = /* @__PURE__ */ new Map();
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (entry.kind !== "node") continue;
+      const node2 = nodeStore.get(entry.key);
+      if (node2 === void 0) continue;
+      const turn = turnForEntry(entry);
+      if (turn === void 0) continue;
+      const resident = residentByTurn.get(turn) ?? nodeStore.process(flowEntryAnchorKey(entry) ?? entry.key)?.resident;
+      let plan = plans.get(turn);
+      if (plan === void 0) {
+        plan = { toggleIndex: null, finalIndex: null, active: false };
+        plans.set(turn, plan);
+      }
+      if (resident === void 0) continue;
+      const active = (sessionEnabled || resident.forced === true) && resident.hasProcess === true && residentPresentationActive(resident, residentMode);
+      if (active) plan.active = true;
+      if (active && node2.kind === "resident-process" && plan.toggleIndex === null) plan.toggleIndex = index;
+      if (active && node2.kind === "assistant-step" && entry.groupPart === "response") {
+        const step = flowEntryStep(nodeStore, entry);
+        if (resident.finalStep !== null && resident.finalStep !== void 0 && step === resident.finalStep) plan.finalIndex = index;
+      }
+    }
+    return plans;
+  }, [entries, nodeStore, residentMode, sessionEnabled]);
+  const renderEntry = (entry, roundRef, eventsMode) => {
     switch (entry.kind) {
       case "node":
-        out.push(/* @__PURE__ */ (0, import_react29.createElement)(
+        return [/* @__PURE__ */ (0, import_react29.createElement)(
           ChatNodeSeat,
           {
             ...seatProps,
@@ -7092,43 +7353,143 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
             internalRound: roundRef,
             ...entry.groupPart === void 0 ? {} : { groupPart: entry.groupPart }
           }
-        ));
-        break;
+        )];
       case "group":
-        out.push(/* @__PURE__ */ (0, import_react29.createElement)(
+        return [/* @__PURE__ */ (0, import_react29.createElement)(
           ChatGroupSeat,
           {
             ...seatProps,
             key: chatRenderKey(entry),
             groupKey: entry.key,
             internalRound: roundRef,
+            residentRoundEvents: eventsMode,
             useChatGroup,
             useGroupHeaderAction
           }
-        ));
-        break;
+        )];
       default:
-        assertNever(entry);
+        return assertNever(entry);
     }
-    if (info.showFooter && info.round !== void 0) {
-      out.push(/* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-        InternalRoundRow,
-        {
-          role: "footer",
-          round: info.round,
-          anchorKey: info.roundAnchorKey ?? entry.key,
-          useChatNodeProcess,
-          usePresentation,
-          useStore,
-          actions,
-          useGroupAction,
-          t
-        },
-        `round-footer:${info.round.id}`
-      ));
+  };
+  const membersByRound = /* @__PURE__ */ new Map();
+  const firstIndexByRound = /* @__PURE__ */ new Map();
+  for (let index = 0; index < entries.length; index += 1) {
+    const info = entryMeta[index];
+    if (info === void 0 || info.skip || info.round === void 0) continue;
+    const id = info.round.id;
+    const list = membersByRound.get(id);
+    if (list === void 0) {
+      membersByRound.set(id, [{ index, entry: entries[index], info }]);
+      firstIndexByRound.set(id, index);
+    } else list.push({ index, entry: entries[index], info });
+  }
+  const items = [];
+  const seenToggles = /* @__PURE__ */ new Set();
+  const memberRoundIds = /* @__PURE__ */ new Set();
+  for (const info of entryMeta) if (info.round !== void 0) memberRoundIds.add(info.round.id);
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const info = entryMeta[index] ?? { skip: false, round: void 0, showHeader: false, showFooter: false };
+    if (info.skip) continue;
+    const entryTurn = info.turn ?? turnForEntry(entry);
+    const plan = entryTurn !== void 0 ? togglePlan.get(entryTurn) : void 0;
+    if (info.round !== void 0) {
+      if (firstIndexByRound.get(info.round.id) !== index) continue;
+      const round = info.round;
+      const members = membersByRound.get(round.id) ?? [];
+      const roundRef = { id: round.id, turn: round.turn, index: round.index };
+      const processRows = [];
+      const outputRows = [];
+      for (const member of members) {
+        const elements = renderEntry(member.entry, roundRef, true);
+        const node2 = member.entry.kind === "node" ? nodeStore.get(member.entry.key) : void 0;
+        const isVisibleOutput = member.entry.kind === "node" && member.entry.groupPart === "response" && node2?.kind === "assistant-step";
+        if (isVisibleOutput) outputRows.push(...elements);
+        else processRows.push(...elements);
+      }
+      const anchorKey = members[0]?.info.roundAnchorKey ?? members[0]?.entry.key ?? round.id;
+      items.push({
+        role: "row",
+        turn: round.turn,
+        elements: [/* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+          ResidentRoundBlock,
+          {
+            round,
+            anchorKey,
+            processRows,
+            outputRows,
+            useChatNodeProcess,
+            usePresentation,
+            useStore,
+            actions,
+            useGroupAction,
+            t
+          },
+          `round-block:${round.id}`
+        )]
+      });
+      continue;
     }
-    return out;
-  });
+    if (plan?.active && entryTurn !== void 0 && entry.kind === "node" && nodeStore.get(entry.key)?.kind === "resident-process") {
+      if (seenToggles.has(entryTurn)) continue;
+      seenToggles.add(entryTurn);
+      const toggleAnchorKey = flowEntryAnchorKey(entry) ?? entry.key;
+      const toggleResident = nodeStore.process(toggleAnchorKey)?.resident;
+      if (toggleResident !== void 0 && toggleResident.hasProcess) {
+        const triggers = collectTriggerNodes(nodeStore).get(entryTurn) ?? [];
+        for (const round of deriveInternalRounds(toggleResident, triggers)) {
+          if (memberRoundIds.has(round.id)) continue;
+          items.push({
+            role: "row",
+            turn: entryTurn,
+            elements: [/* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+              ResidentRoundBlock,
+              {
+                round,
+                anchorKey: toggleAnchorKey,
+                processRows: [],
+                outputRows: [],
+                useChatNodeProcess,
+                usePresentation,
+                useStore,
+                actions,
+                useGroupAction,
+                t
+              },
+              `round-block:${round.id}`
+            )]
+          });
+        }
+      }
+      items.push({ role: "toggle", turn: entryTurn, elements: renderEntry(entry, void 0, false) });
+      continue;
+    }
+    const isFinal = plan?.active === true && plan.finalIndex === index;
+    items.push({ role: isFinal ? "final" : "row", turn: entryTurn, elements: renderEntry(entry, void 0, false) });
+  }
+  const ordered = [...items];
+  for (const [turn, plan] of togglePlan) {
+    if (!plan.active || plan.toggleIndex === null) continue;
+    const togglePos = ordered.findIndex((item) => item.role === "toggle" && item.turn === turn);
+    if (togglePos < 0) continue;
+    const [toggleItem] = ordered.splice(togglePos, 1);
+    if (toggleItem === void 0) continue;
+    const finalPos = plan.finalIndex === null ? -1 : ordered.findIndex((item) => item.role === "final" && item.turn === turn);
+    if (finalPos >= 0) {
+      ordered.splice(finalPos, 0, toggleItem);
+      continue;
+    }
+    let insertAt = -1;
+    for (let k = ordered.length - 1; k >= 0; k -= 1) {
+      if (ordered[k].turn === turn) {
+        insertAt = k + 1;
+        break;
+      }
+    }
+    if (insertAt < 0) insertAt = ordered.length;
+    ordered.splice(insertAt, 0, toggleItem);
+  }
+  const rows = ordered.flatMap((item) => item.elements);
   const firstTranscript = pendingInputs.findIndex(isTranscriptEcho);
   const leadingRows = [];
   const openingRows = [];
@@ -7200,13 +7561,23 @@ var zh = {
   "resident.source.other": "\u5176\u4ED6\u6765\u6E90",
   "resident.status.running": "\u8FDB\u884C\u4E2D",
   "resident.status.settled": "\u5DF2\u5B8C\u6210",
+  "resident.trigger.waitAllGone": "\u7B49\u5F85\u6E90\u7ED3\u675F",
+  "resident.trigger.waitTimeout": "\u7B49\u5F85\u8D85\u65F6",
+  "resident.trigger.waitLost": "\u7B49\u5F85\u6E90\u4E22\u5931",
+  "resident.wait.holds": "\u7B49\u5F85 {holds}",
+  "resident.wait.user": "\u7B49\u5F85\u7528\u6237\u56DE\u590D",
+  "resident.wait.deadline": "\u68C0\u67E5\u70B9 {time}",
+  "resident.wait.reason.allGone": "\u7B49\u5F85\u6E90\u7ED3\u675F",
+  "resident.wait.reason.timeout": "\u7B49\u5F85\u8D85\u65F6",
+  "resident.wait.reason.lost": "\u7B49\u5F85\u6E90\u4E22\u5931",
+  "resident.wait.reason.user": "\u7B49\u5F85\u7528\u6237\u56DE\u590D",
   "resident.status.interrupted": "\u5DF2\u4E2D\u65AD",
   "resident.process.expanded": "\u8FC7\u7A0B",
   "resident.process.collapsed": "\u8FC7\u7A0B\u5DF2\u6536\u8D77",
   "resident.process.count": "{count} \u6761\u8BB0\u5F55",
   "resident.process.rounds": "\xB7 {count} \u8F6E",
-  "resident.switch.label": "\u957F\u4EFB\u52A1\u6A21\u5F0F",
-  "resident.switch.hint": "\u6309\u4F1A\u8BDD\u5F00\u5173\u957F\u4EFB\u52A1\u8FC7\u7A0B\u5C55\u793A\uFF1B\u9ED8\u8BA4\u5F00\u542F",
+  "resident.switch.label": "\u957F\u8F6E\u6B21\u6A21\u5F0F",
+  "resident.switch.hint": "\u6309\u4F1A\u8BDD\u5F00\u542F/\u5173\u95ED\u957F\u8F6E\u6B21\u8FC7\u7A0B\u5C55\u793A\uFF1B\u9ED8\u8BA4\u5F00\u542F",
   "resident.status.label.running": "\u8FD0\u884C\u4E2D",
   "resident.status.label.waiting": "\u7B49\u5F85\u4E2D",
   "resident.status.label.completed": "\u5DF2\u5B8C\u6210",
@@ -7480,13 +7851,23 @@ var en = {
   "resident.source.other": "Source",
   "resident.status.running": "Running",
   "resident.status.settled": "Done",
+  "resident.trigger.waitAllGone": "wait sources ended",
+  "resident.trigger.waitTimeout": "wait timed out",
+  "resident.trigger.waitLost": "wait sources lost",
+  "resident.wait.holds": "waiting for {holds}",
+  "resident.wait.user": "waiting for user reply",
+  "resident.wait.deadline": "checkpoint until {time}",
+  "resident.wait.reason.allGone": "wait sources ended",
+  "resident.wait.reason.timeout": "wait timed out",
+  "resident.wait.reason.lost": "wait sources lost",
+  "resident.wait.reason.user": "waiting for user reply",
   "resident.status.interrupted": "Interrupted",
   "resident.process.expanded": "Process",
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -7765,7 +8146,7 @@ var ja = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "\u30ED\u30F3\u30B0\u30BF\u30FC\u30F3",
+  "resident.switch.label": "\u30ED\u30F3\u30B0\u30BF\u30FC\u30F3\u30E2\u30FC\u30C9",
   "resident.switch.hint": "\u30BB\u30C3\u30B7\u30E7\u30F3\u3054\u3068\u306E\u30ED\u30F3\u30B0\u30BF\u30FC\u30F3\u8868\u793A\uFF1B\u65E2\u5B9A\u3067\u30AA\u30F3",
   "resident.status.label.running": "\u5B9F\u884C\u4E2D",
   "resident.status.label.waiting": "\u5F85\u6A5F\u4E2D",
@@ -8044,8 +8425,8 @@ var es = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -8323,8 +8704,8 @@ var fr = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -8602,8 +8983,8 @@ var de = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -8881,8 +9262,8 @@ var ru = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -9160,8 +9541,8 @@ var pt = {
   "resident.process.collapsed": "Process collapsed",
   "resident.process.count": "{count} entries",
   "resident.process.rounds": "\xB7 {count} rounds",
-  "resident.switch.label": "Longer turn",
-  "resident.switch.hint": "Per-session switch for the longer-turn process view; default on",
+  "resident.switch.label": "Long-turn mode",
+  "resident.switch.hint": "Per-session long-turn process view; default on",
   "resident.status.label.running": "Running",
   "resident.status.label.waiting": "Waiting",
   "resident.status.label.completed": "Completed",
@@ -14395,8 +14776,9 @@ function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, renderSlotC
 
 // dsh-turn-resident/source/ui-chat/client/chat/ResidentSessionSwitch.tsx
 var import_react45 = require("react");
+var import_client26 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
-var ResidentSessionSwitch_default = { "row": "uic_14cad869_row", "switch": "uic_14cad869_switch", "label": "uic_14cad869_label", "track": "uic_14cad869_track", "knob": "uic_14cad869_knob", "error": "uic_14cad869_error" };
+var ResidentSessionSwitch_default = { "entry": "uic_14cad869_entry", "control": "uic_14cad869_control", "label": "uic_14cad869_label", "error": "uic_14cad869_error" };
 
 // dsh-turn-resident/source/ui-chat/client/chat/ResidentSessionSwitch.tsx
 var import_jsx_runtime33 = require("react/jsx-runtime");
@@ -14404,12 +14786,12 @@ function ResidentSessionSwitch({ residentSwitch, t }) {
   const enabled = (0, import_react45.useSyncExternalStore)(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot);
   const [pending, setPending] = (0, import_react45.useState)(false);
   const [error, setError] = (0, import_react45.useState)(null);
-  const toggle = async () => {
+  const toggle = async (next) => {
     if (pending) return;
     setPending(true);
     setError(null);
     try {
-      await residentSwitch.setEnabled(!enabled);
+      await residentSwitch.setEnabled(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -14417,26 +14799,26 @@ function ResidentSessionSwitch({ residentSwitch, t }) {
     }
   };
   const label = t("resident.switch.label");
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: ResidentSessionSwitch_default.row, "data-resident-switch-row": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
-      "button",
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: ResidentSessionSwitch_default.entry, "data-resident-switch-row": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.label, "data-resident-switch-label": true, children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+      "span",
       {
-        type: "button",
-        role: "switch",
-        className: ResidentSessionSwitch_default.switch,
-        "aria-checked": enabled,
-        "aria-label": label,
-        title: t("resident.switch.hint"),
+        className: ResidentSessionSwitch_default.control,
         "data-resident-session-switch": "true",
         "data-resident-session-enabled": enabled ? "true" : "false",
-        disabled: pending,
-        onClick: () => {
-          void toggle();
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.label, "data-resident-switch-label": true, children: label }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.track, "data-on": enabled ? "true" : "false", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.knob }) })
-        ]
+        children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          import_client26.Switch,
+          {
+            checked: enabled,
+            onChange: (next) => {
+              void toggle(next);
+            },
+            label,
+            title: t("resident.switch.hint"),
+            disabled: pending
+          }
+        )
       }
     ),
     error !== null && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: ResidentSessionSwitch_default.error, role: "status", "data-resident-switch-error": true, children: error })
@@ -15415,7 +15797,7 @@ function derivePresentationPolicy(mode, collapseTiming, foldedReplies, residentP
 
 // dsh-turn-resident/source/ui-chat/client/settings/PreferenceRow.tsx
 var import_react46 = require("react");
-var import_client26 = require("@deepseek-ai/dsh-client-ui-primitives/client");
+var import_client27 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var PreferenceRow_default = { "row": "uic_4f514a19_row", "rowText": "uic_4f514a19_rowText", "title": "uic_4f514a19_title", "desc": "uic_4f514a19_desc", "selector": "uic_4f514a19_selector", "chevron": "uic_4f514a19_chevron" };
 
@@ -15445,7 +15827,7 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
       },
       children: [
         selectedLabel,
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_client26.IconChevronDownOutlineRegular, { className: PreferenceRow_default.chevron })
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_client27.IconChevronDownOutlineRegular, { className: PreferenceRow_default.chevron })
       ]
     }
   );
@@ -15455,7 +15837,7 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
       /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: PreferenceRow_default.desc, children: description })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-      import_client26.Menu,
+      import_client27.Menu,
       {
         open,
         onClose: closeMenu,
@@ -15812,30 +16194,134 @@ function apply(ctx) {
   const quotaNotice = (0, import_dsh_client_store8.createSnapshotStore)(null);
   let quotaNoticeSeq = 0;
   const residentSwitchStores = /* @__PURE__ */ new Map();
-  let activeResidentSession;
+  const residentNodeStoreFor = (sessionId) => {
+    try {
+      const binding = ctx.sessions.binding(sessionId);
+      if (binding === void 0) return void 0;
+      return ctx.uiConversation.binding(binding).target("chat").getSnapshot()?.nodes;
+    } catch {
+      return void 0;
+    }
+  };
   const applyResidentSwitchValue = (sessionId, enabled) => {
     const id = String(sessionId);
     const existing = residentSwitchStores.get(id);
-    if (existing !== void 0 && existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled);
-    if (activeResidentSession === sessionId) setResidentSessionGate(enabled);
+    if (existing !== void 0) {
+      existing.enabledEpoch += 1;
+      existing.enabledInitialized = true;
+      if (existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled);
+    }
+    setResidentNodeGate(residentNodeStoreFor(sessionId), enabled);
+  };
+  const parseLiveStatus = (value) => {
+    const wait = value?.wait !== null && typeof value?.wait === "object" ? value.wait : {};
+    const list = (...candidates) => {
+      for (const candidate of candidates) {
+        if (Array.isArray(candidate)) return candidate.filter((item) => typeof item === "string");
+      }
+      return [];
+    };
+    const firstString = (...candidates) => {
+      for (const candidate of candidates) {
+        if (typeof candidate === "string" && candidate !== "") return candidate;
+      }
+      return null;
+    };
+    const rawDeadline = [
+      value?.waitDeadline,
+      value?.deadline,
+      value?.deadlineAt,
+      value?.expiresAt,
+      value?.timeoutAt,
+      wait.deadline,
+      wait.deadlineAt,
+      wait.expiresAt,
+      wait.timeoutAt
+    ].find((candidate) => typeof candidate === "number" && Number.isFinite(candidate) || typeof candidate === "string" && candidate !== "");
+    let waitDeadline = null;
+    if (typeof rawDeadline === "number") waitDeadline = rawDeadline < 1e12 ? rawDeadline * 1e3 : rawDeadline;
+    else if (typeof rawDeadline === "string") {
+      const parsed = Date.parse(rawDeadline);
+      if (Number.isFinite(parsed)) waitDeadline = parsed;
+    }
+    const pendingHolds = list(value?.pendingHolds, wait.pendingHolds);
+    const boundExplicit = value?.boundSources !== void 0 || value?.boundHolds !== void 0 || value?.holds !== void 0 || wait.sources !== void 0 || wait.boundSources !== void 0 || wait.holds !== void 0;
+    const boundSources = boundExplicit ? list(value?.boundSources, value?.boundHolds, value?.holds, wait.sources, wait.boundSources, wait.holds) : list(value?.pendingHolds, wait.pendingHolds);
+    const mode = typeof value?.mode === "string" ? value.mode : "off";
+    const turnAuto = value?.turnAuto === true || mode === "auto" || value?.phase === "waiting" || value?.waitMode !== void 0;
+    const waitReason = firstString(value?.waitReason, value?.reason, value?.wait?.reason, value?.wait?.kind);
+    const awaitUser = value?.awaitUser === true || wait.awaitUser === true || value?.awaitingUser === true || value?.waitMode === "await-user";
+    const explicitWaiting = value?.waiting === true || wait.waiting === true || value?.parked === true || value?.phase === "waiting";
+    const waiting = value?.waiting !== void 0 || wait.waiting !== void 0 ? value?.waiting === true || wait.waiting === true : explicitWaiting || mode === "auto" && pendingHolds.length > 0;
+    const waitMode = firstString(value?.waitMode, wait.waitMode);
+    const wake = value?.recentWake !== null && typeof value?.recentWake === "object" ? value.recentWake : null;
+    const recentWake = wake === null ? firstString(value?.recentWake, wait.recentWake) : firstString(wake.label, wake.kind);
+    const emptyWakeCount = Number.isFinite(value?.emptyWakeCount) ? Math.max(0, Number(value.emptyWakeCount)) : 0;
+    const finishDetach = value?.finishDetach === true || wait.finishDetach === true;
+    return {
+      mode,
+      pendingHolds,
+      turnAuto,
+      waiting,
+      waitReason,
+      boundSources,
+      awaitUser,
+      waitDeadline,
+      waitMode,
+      recentWake,
+      emptyWakeCount,
+      finishDetach
+    };
   };
   const readResidentSwitch = async (sessionId) => {
+    const id = String(sessionId);
+    const entry = residentSwitchStores.get(id);
+    const requestSeq = entry === void 0 ? 0 : ++entry.statusSeq;
+    const epochBefore = entry?.enabledEpoch ?? 0;
+    const hadInitialized = entry?.enabledInitialized === true;
     try {
       const result = await ctx.connection.rpc.call("/api", "turnResident/state", { args: { sessionId } });
       if (!result.ok) return;
-      const value = result.value;
-      const enabled = typeof value?.enabled === "boolean" ? value.enabled : typeof value?.value?.enabled === "boolean" ? value.value.enabled : void 0;
-      if (typeof enabled === "boolean") applyResidentSwitchValue(sessionId, enabled);
+      const raw = result.value;
+      const value = raw?.value !== void 0 && typeof raw.value === "object" && raw.value !== null ? raw.value : raw;
+      const current = residentSwitchStores.get(id);
+      const latest = current !== void 0 && current.statusSeq === requestSeq;
+      const enabledFresh = current !== void 0 && current === entry && !hadInitialized && current.enabledEpoch === epochBefore && latest;
+      const enabled = typeof value?.enabled === "boolean" ? value.enabled : void 0;
+      if (typeof enabled === "boolean" && enabledFresh) {
+        if (!current.enabledInitialized) current.enabledInitialized = true;
+        if (current.enabled.getSnapshot() !== enabled) current.enabled.set(enabled);
+        setResidentNodeGate(residentNodeStoreFor(sessionId), enabled);
+      }
+      if (latest && value !== null && typeof value === "object") {
+        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value));
+      }
     } catch {
     }
   };
-  const ensureResidentSwitch = (sessionId) => {
-    const id = String(sessionId);
-    let entry = residentSwitchStores.get(id);
-    if (entry !== void 0) return entry;
-    const enabled = (0, import_dsh_client_store8.createSnapshotStore)(true);
+  const bindResidentSwitchSubscriptions = (sessionId, entry) => {
     const binding = ctx.sessions.binding(sessionId);
-    const stop = binding?.eventSource.subscribe(() => {
+    if (entry.binding === binding) return;
+    entry.stop?.();
+    entry.stop = void 0;
+    entry.binding = binding;
+    if (binding === void 0) return;
+    const stops = [];
+    let stopped = false;
+    const stopAll = () => {
+      if (stopped) return;
+      stopped = true;
+      for (const stop of stops.splice(0)) {
+        try {
+          stop();
+        } catch {
+        }
+      }
+      if (entry.binding === binding) entry.binding = void 0;
+      if (entry.stop === stopAll) entry.stop = void 0;
+    };
+    entry.stop = stopAll;
+    stops.push(binding.eventSource.subscribe(() => {
       const { change } = binding.eventSource.getSnapshot();
       if (change.kind !== "append") return;
       for (const { event } of change.entries) {
@@ -15843,15 +16329,38 @@ function apply(ctx) {
         const value = event.data?.enabled;
         if (typeof value === "boolean") applyResidentSwitchValue(sessionId, value);
       }
-    });
-    entry = { enabled, ...stop === void 0 ? {} : { stop }, refresh: () => readResidentSwitch(sessionId) };
-    residentSwitchStores.set(id, entry);
+    }));
+    try {
+      const chat = chatSource(binding);
+      stops.push(chat.subscribe(() => {
+        setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot());
+      }));
+      setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot());
+    } catch {
+    }
+    const statusTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void readResidentSwitch(sessionId);
+    }, 2500);
+    stops.push(() => clearInterval(statusTimer));
+    try {
+      binding.ctx.effect(() => stopAll, "ui-chat: resident switch binding subscriptions");
+    } catch {
+    }
+  };
+  const ensureResidentSwitch = (sessionId) => {
+    const id = String(sessionId);
+    let entry = residentSwitchStores.get(id);
+    if (entry === void 0) {
+      entry = { enabled: (0, import_dsh_client_store8.createSnapshotStore)(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 };
+      residentSwitchStores.set(id, entry);
+    }
+    bindResidentSwitchSubscriptions(sessionId, entry);
     return entry;
   };
   const activateResidentSwitch = (sessionId) => {
-    activeResidentSession = sessionId;
     const entry = ensureResidentSwitch(sessionId);
-    setResidentSessionGate(entry.enabled.getSnapshot());
+    setResidentNodeGate(residentNodeStoreFor(sessionId), entry.enabled.getSnapshot());
     void entry.refresh();
   };
   const setResidentSwitchEnabled = async (sessionId, enabled) => {
@@ -16157,22 +16666,22 @@ function apply(ctx) {
       locale: NS,
       inject: statPillInject
     }, UsagePill);
-    yield ctx.slots.register({
-      name: "conversation.composer.dock",
-      id: "resident-switch",
-      order: 20,
-      locale: NS,
-      inject: (sessionId) => {
-        const entry = ensureResidentSwitch(sessionId);
-        return {
-          residentSwitch: {
-            enabled: entry.enabled,
-            setEnabled: (enabled) => setResidentSwitchEnabled(sessionId, enabled)
-          }
-        };
-      }
-    }, ResidentSessionSwitch);
   });
+  ctx.slots.inject("conversation.input.right", () => ctx.slots.register({
+    name: "conversation.input.right",
+    id: "resident-switch",
+    order: 0,
+    locale: NS,
+    inject: (sessionId) => {
+      const entry = ensureResidentSwitch(sessionId);
+      return {
+        residentSwitch: {
+          enabled: entry.enabled,
+          setEnabled: (enabled) => setResidentSwitchEnabled(sessionId, enabled)
+        }
+      };
+    }
+  }, ResidentSessionSwitch));
   ctx.slots.inject("conversation.approval.detail", () => ctx.slots.register({ name: "conversation.approval.detail" }, ApprovalCommand));
 }
-;return module.exports},meta:()=>({stylesheets:{"src/client/chat/AssistantMarkdown.module.css":{text:context=>".uic_c37a53db_root{display:flex;flex-direction:column;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-primary)}.uic_c37a53db_body{--dsh-assistant-block-gap: 16px;display:flex;flex-direction:column;gap:var(--dsh-assistant-block-gap)}[data-chat-group-part=reasoning] .uic_c37a53db_body{--dsh-assistant-block-gap: 4px}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide{overflow-x:auto;padding-bottom:0}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table{width:auto;max-width:none}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table th:last-child{padding-right:0}.uic_c37a53db_body>[data-turn-process-inline][hidden],.uic_c37a53db_body>.uic_c37a53db_reasoning:empty{margin-bottom:calc(-1 * var(--dsh-assistant-block-gap))}.uic_c37a53db_stopped{align-self:flex-start;padding:0 6px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:18px}.uic_c37a53db_actions{margin-top:16px;margin-left:-6px}"},"src/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root{min-width:0}.uic_fb0a3e15_title{display:flex;max-width:100%;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-align:left;cursor:pointer;transition:color .1s ease}@media(hover:hover){.uic_fb0a3e15_title:hover{color:var(--dsw-alias-label-secondary)}}.uic_fb0a3e15_leading{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_fb0a3e15_leading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_leading svg[width=\"16\"]{width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{position:absolute;inset:0;display:inline-flex;align-items:center;justify-content:center;transition:opacity .1s ease}.uic_fb0a3e15_activityIcon{opacity:1}.uic_fb0a3e15_chevron{opacity:0}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon{opacity:0}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon{opacity:0}}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron{opacity:1}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron{opacity:1}}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_activityIcon{opacity:0}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_chevron{opacity:1}.uic_fb0a3e15_title[aria-expanded=true]{padding-bottom:8px}.uic_fb0a3e15_body{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable}.uic_fb0a3e15_label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uic_fb0a3e15_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_fb0a3e15_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_fb0a3e15_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}@media(prefers-reduced-motion:reduce){.uic_fb0a3e15_title,.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{transition:none}}.uic_fb0a3e15_content{display:flex;flex-direction:column}.uic_fb0a3e15_content>*{flex-shrink:0}.uic_fb0a3e15_content>:not([hidden]):not(:empty)~[data-chat-flow-key]:not([hidden]):not(:empty){margin-top:4px}.uic_fb0a3e15_expandedBody{max-height:none;overflow:visible;scrollbar-gutter:auto}[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}@media(prefers-reduced-motion:reduce){[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:none}}"},"src/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;container-type:inline-size}.uic_fc09df10_root{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow-x:visible;overflow-y:clip;--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--dsh-chat-end-inset: initial}.uic_fc09df10_scroll{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;padding:16px calc(var(--dsh-composer-side-clearance) + 16px)}.uic_fc09df10_scroll{overscroll-behavior-y:none}.uic_fc09df10_scroll:focus{outline:none}.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll{overflow-anchor:none}.uic_fc09df10_frame:is([data-conversation-scroll] *),.uic_fc09df10_root:is([data-conversation-scroll] *){flex:0 0 auto;min-height:auto;height:auto}.uic_fc09df10_scroll:is([data-conversation-scroll] *){overflow-x:clip;overflow-y:visible;flex:0 0 auto;min-height:auto}.uic_fc09df10_column{position:relative;max-width:var(--dsh-chat-content-width);width:100%;margin:0 auto;display:flex;flex-direction:column}@property --dsh-chat-flow-gap{syntax: \"<length>\"; inherits: false; initial-value: 4px;}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))~:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))),.uic_fc09df10_column>.uic_fc09df10_older+[data-slot=\"conversation.chat.flow\"]>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))){margin-top:var(--dsh-chat-flow-gap, 4px)}.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-group-part=response]:not([hidden]):not(:empty)+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 12px}.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-group-key],.uic_fc09df10_flowItem:is([data-chat-flow-kind=compaction],[data-chat-flow-kind=manual-compaction],[data-chat-flow-kind=command],[data-chat-flow-kind=context],[data-chat-flow-kind=model-retry],[data-chat-flow-kind=turn-error],[data-chat-flow-kind=turn-max-tokens])):not([hidden])+.uic_fc09df10_flowItem[data-chat-flow-kind=user]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+[hidden]+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+.uic_fc09df10_flowItem[data-chat-group-part=response],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+[hidden]+.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 4px}.uic_fc09df10_flowItem{min-width:0}.uic_fc09df10_turnSpacer{height:0}.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_column[data-input-fold]>:not([data-chat-motion]),.uic_fc09df10_column[data-input-fold]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}.uic_fc09df10_column[data-chat-motion]>[data-chat-flow-kind=turn-process],.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>[data-chat-flow-kind=turn-process]{transition:none}@media(prefers-reduced-motion:reduce){.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-process],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]:not(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])),:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo],[data-pending-steering]):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 16px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>.uic_fc09df10_flowItem:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch=start]){--dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_running+[data-pending-steering]{--dsh-chat-flow-gap: 0px}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-tail]+.uic_fc09df10_running{display:none}@media(prefers-reduced-motion:no-preference){:where(.uic_fc09df10_column>[data-slot=\"conversation.chat.flow\"]>.uic_fc09df10_flowItem[data-chat-flow-kind=steering])+.uic_fc09df10_running{animation:running-enters-slot .14s cubic-bezier(.2,.8,.2,1)}.uic_fc09df10_column[data-input-fold] .uic_fc09df10_running{animation-duration:0s}}@keyframes running-enters-slot{0%{opacity:0;translate:0 calc(-44px - var(--dsh-content-font-delta, 0px))}40%{opacity:1}}.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)){height:0}.uic_fc09df10_callRow{border-radius:var(--dsw-radius-sm)}.uic_fc09df10_hint{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_running{position:relative;display:flex;flex-direction:column;align-items:flex-start;--dsh-chat-flow-gap: 12px;--dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);color:var(--dsw-alias-label-deep-diving);font-size:calc(var(--dsh-content-font-size, 14px) - 2px);line-height:calc(22px + var(--dsh-content-font-delta, 0px));-webkit-user-select:none;user-select:none}.uic_fc09df10_running[data-holding]{visibility:hidden;opacity:0}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:nth-last-child(2 of:not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))):is(.uic_fc09df10_flowItem:not([data-chat-flow-kind=user]):not([data-chat-flow-kind=steering]):not([data-chat-flow-kind=turn-trigger]),[data-chat-group-key])~.uic_fc09df10_running>.uic_fc09df10_runningDivider{opacity:1}.uic_fc09df10_runningDivider{position:absolute;top:-4px;left:0;right:0;height:.5px;background:color-mix(in srgb,var(--dsw-alias-border-l1) 75%,var(--dsw-alias-border-l2));opacity:0;pointer-events:none}@media(prefers-reduced-motion:no-preference){.uic_fc09df10_runningDivider{transition:opacity .16s ease}}.uic_fc09df10_runningContent{display:inline-flex;align-items:center;min-width:0;gap:6px;margin-top:4px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_runningText{min-width:0;font-variant-numeric:tabular-nums}.uic_fc09df10_runningIcon{position:relative;display:inline-flex;flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px));contain:strict;overflow:hidden}.uic_fc09df10_runningWhaleAnimated{display:none;position:absolute;inset:0}.uic_fc09df10_runningWhaleStill{display:initial}@supports (mask-mode: alpha) and (mask-image: url()){@media(prefers-reduced-motion:no-preference)and (forced-colors:none){.uic_fc09df10_runningWhaleAnimated{display:block;background:currentColor;mask:url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;mask-mode:alpha;will-change:transform}.uic_fc09df10_runningWhaleStill{display:none}}}.uic_fc09df10_openError{color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_older{overflow-anchor:none;display:flex;justify-content:center}.uic_fc09df10_older button{display:grid;line-height:18px;white-space:nowrap;border:none;border-radius:var(--dsw-radius-sm);padding:4px 12px;font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover-solid);cursor:pointer}.uic_fc09df10_older button>span{grid-area:1 / 1}.uic_fc09df10_historyHidden{visibility:hidden}.uic_fc09df10_older button:disabled{cursor:default;opacity:.6}.uic_fc09df10_asideSlot{position:absolute;top:0;right:0;left:0;z-index:9;height:0;margin-inline-end:calc(-1 * var(--dsh-chat-end-inset, 0px));pointer-events:none;container-type:inline-size;--dsh-chat-aside-gutter: calc( var(--dsh-chat-end-inset, 0px) + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2) )}.uic_fc09df10_asideSlot:has([data-session-panel-moving]){transition:margin-inline-end .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_asideSlot:is([data-conversation-scroll] *){position:sticky}.uic_fc09df10_toBottomSlot{position:absolute;right:0;bottom:16px;left:0;z-index:8;height:0;display:flex;justify-content:flex-end;padding-right:max(calc(var(--dsh-composer-side-clearance) + 16px),calc((100% - var(--dsh-chat-content-width)) / 2));pointer-events:none}.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *){position:sticky;bottom:calc(var(--dsh-composer-height, 152px) + 16px)}.uic_fc09df10_toBottom{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-top:-34px;padding:0;border:0;--dsw-elevation-stroke-color: var(--dsw-alias-border-l3);border-radius:100px;corner-shape:round;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-button-floating-fill);box-shadow:var(--dsw-elevation-panel);cursor:pointer;pointer-events:auto}@media(hover:hover){.uic_fc09df10_toBottom:hover{background:var(--dsw-alias-button-floating-hover)}}.uic_fc09df10_modalAction{min-width:72px}.uic_fc09df10_column>.uic_fc09df10_textInteraction{position:absolute;z-index:6;visibility:hidden;margin:0;width:max-content}"},"src/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root{display:flex;flex-direction:column}.uic_af2e82a8_leading{flex-shrink:0}.uic_af2e82a8_title{font-weight:400}.uic_af2e82a8_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_af2e82a8_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_af2e82a8_summary[data-error],.uic_af2e82a8_body[data-error]{color:var(--dsw-alias-state-error-primary)}.uic_af2e82a8_body{max-height:260px;margin:4px 0 4px 4px;padding:12px 16px;overflow:auto;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-primary);font:var(--dsw-font-markdown-code-block-small);white-space:pre-wrap}"},"src/client/chat/ContextBody.module.css":{text:context=>".uic_2269cd51_text{margin:0;color:var(--dsw-alias-label-secondary);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_fields{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_2269cd51_field{display:flex;gap:8px;min-width:0}.uic_2269cd51_fieldKey{flex:none;min-width:96px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_fieldValue{flex:1 1 auto;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}.uic_2269cd51_files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_file{display:flex;align-items:baseline;gap:6px;min-width:0}.uic_2269cd51_filePath{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_fileAction{color:var(--dsw-alias-label-caption)}.uic_2269cd51_catalogNotice{margin:0 0 6px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_entries{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.uic_2269cd51_entry{display:flex;gap:8px;min-width:0}.uic_2269cd51_entryName{flex:none;color:var(--dsw-alias-label-secondary)}.uic_2269cd51_entryDescription{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap}.uic_2269cd51_sections{display:flex;flex-direction:column;gap:8px;margin:0}.uic_2269cd51_section{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_2269cd51_sectionName{color:var(--dsw-alias-label-caption)}.uic_2269cd51_sectionText{margin:0;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_sectionNotice{margin:0;color:var(--dsw-alias-label-caption);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_relaySender{margin:0 0 6px;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}.uic_2269cd51_recalls{display:flex;flex-direction:column;gap:2px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_recall{display:flex;gap:8px;min-width:0}.uic_2269cd51_recallLabel{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_recallCounts{flex:none;color:var(--dsw-alias-label-caption)}"},"src/client/chat/ContextInjectionRow.module.css":{text:context=>".uic_a7810207_root{min-width:0}.uic_a7810207_root[data-open]{padding-bottom:4px}.uic_a7810207_chevron{color:var(--dsw-alias-label-secondary)}.uic_a7810207_sep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_a7810207_source{flex:none;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_summary{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_body{box-sizing:border-box;width:calc(100% - 22px - var(--dsh-content-font-delta, 0px));max-height:141px;margin:4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));overflow:auto;padding:10px 16px 12px 12px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-tertiary);font:400 11px/16px var(--ds-font-family-code)}.uic_a7810207_toolChanges{white-space:nowrap}"},"src/client/chat/MessageIconActions.module.css":{text:context=>".uic_f20d57cf_actions{display:flex;align-items:center;gap:8px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_timeStart{padding-right:12px;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap}.uic_f20d57cf_timeEnd{font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit;white-space:nowrap}.uic_f20d57cf_endInfo{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:8px;color:var(--dsw-alias-label-tertiary)}@media(hover:hover){[data-actions-reveal=hover] .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])) .uic_f20d57cf_actions{opacity:0;transition:opacity 80ms ease}[data-actions-reveal=hover]:hover .uic_f20d57cf_actions,[data-actions-reveal=hover]:focus-within .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):hover .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):focus-within .uic_f20d57cf_actions{opacity:1}[data-actions-reveal=hover] .uic_f20d57cf_actions:has([data-action-ongoing]){opacity:1}}.uic_f20d57cf_action{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}.uic_f20d57cf_action svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_actions[data-clock=end] .uic_f20d57cf_action svg{flex:none;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}@media(hover:hover){.uic_f20d57cf_action:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_f20d57cf_action[data-unavailable]{cursor:default;opacity:.4}@media(hover:hover){.uic_f20d57cf_action[data-unavailable]:hover{background:transparent;color:var(--dsw-alias-label-tertiary)}}.uic_f20d57cf_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/MessageItem.module.css":{text:context=>".uic_76b56425_userRow{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.uic_76b56425_userStack{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0;max-width:min(calc(var(--dsh-chat-content-width, 748px) * .702),82%)}.uic_76b56425_referenceSummary{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_contextRow{padding:2px 0}.uic_76b56425_inheritedHistoryRow{display:flex;align-items:center;gap:12px;padding:2px 0 20px}.uic_76b56425_inheritedHistoryLine{flex:1 1 0;min-width:16px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_76b56425_inheritedHistoryCaption{flex:0 1 auto;display:flex;align-items:center;gap:6px;min-width:0;color:var(--dsw-alias-label-tertiary)}.uic_76b56425_inheritedHistoryIcon{flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_inheritedHistoryLabel{flex:0 1 auto;min-width:0;overflow:hidden;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_76b56425_compactionRow{padding:2px 0}.uic_76b56425_compactionButton{display:flex;align-items:center;width:100%;height:calc(24px + var(--dsh-content-font-delta, 0px));min-width:0;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left}.uic_76b56425_compactionButton:not(:disabled){cursor:pointer}@media(hover:hover){.uic_76b56425_compactionButton:hover{color:var(--dsw-alias-label-secondary)}.uic_76b56425_compactionButton:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_76b56425_compactionLeading{flex:none;display:inline-grid;place-items:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));margin-right:6px;color:inherit}.uic_76b56425_compactionLeading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_compactionContextIcon,.uic_76b56425_compactionOpenIcon{display:inline-flex;grid-area:1 / 1;align-items:center;justify-content:center}.uic_76b56425_compactionOpenIcon{opacity:0}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon{opacity:0}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon{opacity:0}}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon{opacity:1}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon{opacity:1}}.uic_76b56425_compactionTitle{flex:none;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_76b56425_compactionSep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_compactionSummary{flex:1 1 auto;min-width:0;overflow:hidden;color:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_76b56425_compactionButton{transition:none}}[data-disclosure-row].uic_76b56425_retryRow{height:auto;min-height:calc(24px + var(--dsh-content-font-delta, 0px));align-items:flex-start}[data-disclosure-row] .uic_76b56425_retryLeading{margin-top:4px}[data-disclosure-row] .uic_76b56425_retryTitle{flex:0 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);min-width:0;white-space:normal;overflow-wrap:anywhere}.uic_76b56425_retrySeparator{flex:none;align-self:center;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_retryProgress{min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress{font-size:var(--dsh-content-font-size, 14px)}.uic_76b56425_retryDetails{display:grid;gap:2px;margin-top:2px;padding-left:calc(22px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_retryDetailLabel{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorRow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:2px 0;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_turnErrorDot{margin-top:5px}.uic_76b56425_turnErrorCopy{min-width:0;overflow-wrap:anywhere}.uic_76b56425_turnErrorTitle{margin-right:6px;color:var(--dsw-alias-state-error-primary);font-weight:600}.uic_76b56425_turnErrorMessage{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorCode{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-markdown-code-block-small)}.uic_76b56425_maxTokensTitle{margin-right:6px;color:var(--dsw-alias-state-warn-primary);font-weight:600}.uic_76b56425_attachmentRow{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:100%;gap:8px}.uic_76b56425_fileCard{display:inline-flex;flex:0 0 240px;align-items:center;gap:10px;width:240px;min-height:64px;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-input-major, transparent);box-sizing:border-box}.uic_76b56425_fileIcon{flex:none;width:28px;height:28px}.uic_76b56425_fileContent{display:flex;flex:1;flex-direction:column;min-width:0}.uic_76b56425_fileName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.uic_76b56425_fileMeta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:15px}"},"src/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root{display:flex;flex-direction:column}.uic_68a9ac30_root:not([data-expanded]){contain:size layout;height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_68a9ac30_row{overflow:hidden}.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header]{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-base)}.uic_68a9ac30_leading{flex-shrink:0}.uic_68a9ac30_title{font-weight:400}.uic_68a9ac30_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_68a9ac30_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));white-space:nowrap}.uic_68a9ac30_summaryText{display:block;overflow:hidden;text-overflow:ellipsis}.uic_68a9ac30_summary[data-streaming]{mask-image:linear-gradient(to right,black calc(100% - 48px),transparent)}.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText{overflow:visible;text-overflow:clip}.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary{display:none}.uic_68a9ac30_thinkBody{padding:4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));min-width:0}"},"src/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member{box-sizing:border-box}.uic_0edb307f_entry,.uic_0edb307f_process{--resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--resident-ink: var(--dsw-alias-label-primary, inherit);--resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));--resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));--resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));--resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--resident-step: var(--dsh-claude-duration-step, .16s);--resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;text-align:left;color:var(--resident-mute)}.uic_0edb307f_entry{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:4px 8px;border:0;border-radius:7px;background:none;cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:disabled{cursor:default}.uic_0edb307f_entry:hover:not(:disabled),.uic_0edb307f_process:hover:not(:disabled){background:var(--resident-chip);color:var(--resident-ink)}.uic_0edb307f_entry:focus-visible,.uic_0edb307f_process:focus-visible{outline:2px solid var(--resident-accent);outline-offset:1px}.uic_0edb307f_chevron{flex:none;display:inline-flex;align-items:center;width:14px;height:14px;color:inherit;opacity:.72;transition:transform var(--resident-step) var(--resident-ease),opacity var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:hover .uic_0edb307f_chevron,.uic_0edb307f_process:hover .uic_0edb307f_chevron{opacity:1}.uic_0edb307f_entry[data-resident-entry-open=true] .uic_0edb307f_chevron,.uic_0edb307f_process[data-resident-process-open=true] .uic_0edb307f_chevron{transform:rotate(180deg)}.uic_0edb307f_source{flex:none;font-weight:500;color:var(--resident-ink)}.uic_0edb307f_summary,.uic_0edb307f_preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--resident-faint)}.uic_0edb307f_preview{flex:1 1 auto}.uic_0edb307f_time,.uic_0edb307f_status{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_status[data-status=running]{display:inline-flex;align-items:center;gap:5px;color:var(--resident-mute)}.uic_0edb307f_status[data-status=running]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_status[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit))}.uic_0edb307f_process{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:6px 8px;border:0;border-bottom:.5px solid var(--resident-rule);border-radius:7px 7px 0 0;background:none;color:var(--resident-faint);cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_process:disabled{cursor:default}.uic_0edb307f_processLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--resident-mute)}.uic_0edb307f_count{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 13px)}@keyframes resident-breathe{0%,to{opacity:.32;transform:scale(.84)}50%{opacity:.88;transform:scale(1)}}@media(max-width:767px){.uic_0edb307f_member{padding-left:10px;margin-left:2px}.uic_0edb307f_preview{display:none}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_chevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_entry,body[data-dsh-claude-motion=reduced] .uic_0edb307f_process,body[data-dsh-claude-motion=reduced] .uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_chevron,.uic_0edb307f_entry,.uic_0edb307f_process,.uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}}.uic_0edb307f_degraded{box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:4px 0;border-left:2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));border-radius:var(--dsw-radius-sm, 4px);background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-primary, inherit);font-size:var(--dsh-content-font-size-secondary, 13px)}.uic_0edb307f_degradedTitle{font-weight:600;color:var(--dsw-alias-label-primary, inherit)}.uic_0edb307f_degradedBody{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_0edb307f_degradedText{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundMember,.uic_0edb307f_roundNested{box-sizing:border-box;padding-left:12px;margin-left:0}.uic_0edb307f_roundNested{min-width:0}.uic_0edb307f_roundHeader{--round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--round-ink: var(--dsw-alias-label-primary, inherit);--round-mute: var(--dsw-alias-label-secondary, var(--round-ink));--round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));--round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--round-step: var(--dsh-claude-duration-step, .16s);--round-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));box-sizing:border-box;display:flex;min-width:0;margin-top:6px;font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;color:var(--round-mute);text-align:left}.uic_0edb307f_roundToggle{box-sizing:border-box;display:flex;flex:1 1 auto;align-items:center;gap:8px;min-width:0;padding:6px 8px 4px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--round-step) var(--round-ease),color var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle:hover{background:var(--round-chip);color:var(--round-ink)}.uic_0edb307f_roundToggle:focus-visible{outline:2px solid var(--round-accent);outline-offset:1px}.uic_0edb307f_roundChevron{flex:none;display:inline-flex;align-items:center;color:var(--round-faint);transition:transform var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle[aria-expanded=false] .uic_0edb307f_roundChevron{transform:rotate(-90deg)}.uic_0edb307f_roundTitle{flex:none;font-weight:600;color:var(--round-ink)}.uic_0edb307f_roundSource{flex:none;padding:0 6px;border-radius:5px;background:var(--round-chip);color:var(--round-mute);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundDetail{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-faint)}.uic_0edb307f_roundLastText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-mute)}.uic_0edb307f_roundMeta{flex:none;margin-left:auto;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundTime{flex:none;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundStatus{flex:none;display:inline-flex;align-items:center;gap:5px;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundStatus[data-status=running],.uic_0edb307f_roundStatus[data-status=waiting]{color:var(--round-mute)}.uic_0edb307f_roundStatus[data-status=running]:before,.uic_0edb307f_roundStatus[data-status=waiting]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor}.uic_0edb307f_roundStatus[data-status=running]:before{animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_roundStatus[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--round-mute))}.uic_0edb307f_roundFooter{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:4px 8px 6px;margin-left:0;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px}.uic_0edb307f_roundFooterTitle{font-weight:500;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterMeta{font-variant-numeric:tabular-nums}.uic_0edb307f_roundFooterText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterNote[data-status=waiting]{color:var(--dsw-alias-label-secondary, inherit)}@media(max-width:767px){.uic_0edb307f_roundDetail{display:none}.uic_0edb307f_roundMeta{margin-left:0}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundStatus[data-status=running]:before,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundHeader,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundToggle,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundChevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundFooter{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_roundStatus[data-status=running]:before{animation:none!important}}.uic_0edb307f_statusDot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.6}.uic_0edb307f_statusDot[data-status=running]{opacity:.9;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_statusDot[data-status=waiting]{background:var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));opacity:.9}.uic_0edb307f_statusDot[data-status=failed],.uic_0edb307f_statusDot[data-status=stopped]{background:var(--dsw-alias-state-error-primary, currentColor);opacity:.9}.uic_0edb307f_statsRow{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 -8px;padding:4px 8px 6px;border-bottom:.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px;font-variant-numeric:tabular-nums}.uic_0edb307f_statsRow[hidden]{display:none}.uic_0edb307f_statsTitle{color:var(--dsw-alias-label-secondary, inherit);font-weight:500}.uic_0edb307f_statItem{flex:none}.uic_0edb307f_roundFooterStats{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 10px}[data-resident-scroll=step]{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable;scrollbar-width:thin}"},"src/client/chat/ResidentSessionSwitch.module.css":{text:context=>"[data-composer-dock]{flex-wrap:wrap;row-gap:2px;width:min(100%,var(--dsh-chat-content-width, 748px))}.uic_14cad869_row{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 100%;width:100%;min-width:0;padding:0 2px;box-sizing:border-box;margin:0}.uic_14cad869_switch{display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:auto;padding:3px 6px;border:0;border-radius:7px;background:none;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:18px;cursor:pointer;transition:color .12s ease,background-color .12s ease}.uic_14cad869_switch:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-secondary, inherit)}.uic_14cad869_switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary, currentColor);outline-offset:1px}.uic_14cad869_switch:disabled{cursor:default;opacity:.65}.uic_14cad869_label{white-space:nowrap}.uic_14cad869_track{position:relative;display:inline-flex;align-items:center;width:26px;height:15px;flex:none;border-radius:999px;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2, rgba(127, 127, 127, .25)));box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2, transparent);transition:background-color .12s ease}.uic_14cad869_track[data-on=true]{background:var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor))}.uic_14cad869_knob{position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--dsw-alias-bg-layer-1, #fff);box-shadow:0 1px 2px #00000040;transition:transform .12s ease}.uic_14cad869_track[data-on=true] .uic_14cad869_knob{transform:translate(11px)}.uic_14cad869_error{color:var(--dsw-alias-state-error-primary, inherit);font-size:11px;line-height:16px;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_14cad869_switch,.uic_14cad869_track,.uic_14cad869_knob{transition:none!important}}"},"src/client/chat/StatsPills.module.css":{text:context=>".uic_420d59bc_anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_420d59bc_pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap}.uic_420d59bc_pill svg{width:14px;height:14px;flex:none}button.pill{cursor:pointer}button.pill[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}@media(hover:hover){button.pill:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_420d59bc_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_420d59bc_sep{color:var(--dsw-alias-separator-primary);margin:0 6px}"},"src/client/chat/TurnNavigator.module.css":{text:context=>".uic_2b5afd56_slot{--dsh-chat-end-inset: initial;position:absolute;top:0;left:0;z-index:7;height:0;width:max(0px,calc((100% - var(--dsh-chat-content-width, 100%)) / 2));container-type:inline-size;pointer-events:none}.uic_2b5afd56_slot:is([data-conversation-scroll] *){position:sticky}.uic_2b5afd56_frame{--turn-rail-band: calc( var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px) );--turn-preview-height: 100px;position:absolute;top:calc(var(--turn-rail-band) / 2);left:12px;width:28px;max-height:min(max(0px,calc(var(--turn-rail-band) - 64px)),420px);contain:layout;cursor:pointer;pointer-events:auto;transform:translateY(-50%)}.uic_2b5afd56_scroller{--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--turn-rail-band: initial;position:relative;max-height:inherit;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.uic_2b5afd56_scroller::-webkit-scrollbar{display:none}.uic_2b5afd56_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_2b5afd56_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_marks{position:relative}.uic_2b5afd56_mark{position:absolute;top:0;right:0;left:0;height:10px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}.uic_2b5afd56_mark:before{position:absolute;top:50%;left:0;width:20px;height:2px;border-radius:2px;background:var(--dsw-alias-border-l4);content:\"\";transform:translateY(-50%) scaleX(.6);transform-origin:left center;transition:transform .14s ease,background-color .14s ease}.uic_2b5afd56_markUnloaded:before{transform:translateY(-50%) scaleX(.4);opacity:.6}.uic_2b5afd56_markPreview:before{transform:translateY(-50%) scaleX(.9);background:var(--dsw-alias-label-tertiary)}.uic_2b5afd56_markBusy:before{animation:dsh-turn-mark-busy 1s ease-in-out infinite}.uic_2b5afd56_markActive:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-alias-label-primary)}.uic_2b5afd56_mark:focus-visible:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))}.uic_2b5afd56_mark:focus-visible{outline:none}.uic_2b5afd56_mark:focus-visible:after{position:absolute;inset:0 auto 0 0;width:20px;border-radius:inherit;outline:1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-1px;content:\"\"}.uic_2b5afd56_preview{position:absolute;top:clamp(0px,calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),calc(100% - var(--turn-preview-height)));left:calc(100% + 10px);box-sizing:border-box;width:300px;max-height:var(--turn-preview-height);overflow:hidden;padding:10px 12px;border:0;border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-panel);pointer-events:none;animation:dsh-turn-preview-enter .12s ease-out;transition:top .14s cubic-bezier(.2,.8,.2,1)}.uic_2b5afd56_previewPrompt,.uic_2b5afd56_previewResponse{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical}.uic_2b5afd56_previewPrompt{font:var(--dsw-font-xs-strong-13);-webkit-line-clamp:1}.uic_2b5afd56_previewResponse{margin-top:4px;color:var(--dsw-alias-label-caption);font:var(--dsw-font-xxs-12);-webkit-line-clamp:3}@keyframes dsh-turn-preview-enter{0%{opacity:0;transform:translate(-4px)}to{opacity:1;transform:translate(0)}}@keyframes dsh-turn-mark-busy{0%,to{opacity:1}50%{opacity:.35}}@container (width < 48px){.uic_2b5afd56_frame{display:none}}@container (width < 74px){.uic_2b5afd56_frame:is([data-conversation-variant=main] *){display:none}}@media(prefers-reduced-motion:reduce){.uic_2b5afd56_frame,.uic_2b5afd56_scroller,.uic_2b5afd56_mark:before,.uic_2b5afd56_markBusy:before,.uic_2b5afd56_preview{transition:none;animation:none;scroll-behavior:auto}}"},"src/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(33px + var(--dsh-content-font-delta, 0px));padding:0 0 8px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);cursor:pointer;text-align:left;transition:color .1s ease}.uic_2dda1d43_root:disabled{cursor:default}@media(hover:hover){.uic_2dda1d43_root:hover:not(:disabled){color:var(--dsw-alias-label-secondary)}}.uic_2dda1d43_chevron{flex:none;width:14px;height:14px;margin-left:4px;color:inherit;transition:transform .1s ease}.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron{transform:rotate(180deg)}.uic_2dda1d43_label{min-width:0;overflow:hidden;font-size:inherit;line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_2dda1d43_durationNumber{font-family:var(--ds-font-family-code);font-variant-numeric:tabular-nums}@media(prefers-reduced-motion:reduce){.uic_2dda1d43_root,.uic_2dda1d43_chevron{transition:none}}"},"src/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root{display:flex;flex-direction:column;gap:16px}.uic_76ab278d_actions{margin-top:4px;margin-left:-6px}"},"src/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root{min-width:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));transition:background-color .1s ease}@media(hover:hover){.uic_78bd8b90_root:hover{background:var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover))}}.uic_78bd8b90_header{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border:0;background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left;cursor:pointer}@media(hover:hover){.uic_78bd8b90_header:hover{color:var(--dsw-alias-label-secondary)}}.uic_78bd8b90_icon{display:inline-flex;flex:none;color:inherit}.uic_78bd8b90_continuation{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 0;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));overflow-wrap:anywhere}.uic_78bd8b90_title{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size, 14px)}.uic_78bd8b90_time{flex:none;margin-left:auto;color:inherit;font:var(--dsw-font-xxs-12)}.uic_78bd8b90_chevron,.uic_78bd8b90_openChevron{flex:none;color:inherit}.uic_78bd8b90_openChevron{transform:rotate(180deg)}.uic_78bd8b90_body{padding:0 16px 12px 40px}.uic_78bd8b90_explanation{margin:8px 0;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}.uic_78bd8b90_content{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12)}@media(prefers-reduced-motion:reduce){.uic_78bd8b90_root,.uic_78bd8b90_header{transition:none}}"},"src/client/chat/TurnUsagePanel.module.css":{text:context=>".uic_8ff8731b_root{display:inline-flex;min-width:0}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:-6px}.uic_8ff8731b_trigger{display:inline-flex;align-items:center;gap:4px;min-width:0;height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);font-variant-numeric:tabular-nums;line-height:calc(24px + var(--dsh-content-font-delta, 0px));white-space:nowrap;cursor:pointer}.uic_8ff8731b_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_8ff8731b_trigger svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px));flex:none}.uic_8ff8731b_trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}@media(hover:hover){.uic_8ff8731b_trigger:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}}@media(max-width:480px){.uic_8ff8731b_trigger{justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px}.uic_8ff8731b_trigger .uic_8ff8731b_label{display:none}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:0}}"},"src/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/stat-dialog.module.css":{text:context=>".uic_ab51daef_panel{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;min-width:min(300px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));padding:16px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color: var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:default;max-height:calc(100dvh - 12px - max(12px,var(--dsh-frame-overlay-top, 12px)));overflow-x:hidden;overflow-y:auto;--dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;position-try-fallbacks:--dsh-stat-window,--dsh-stat-opposite,--dsh-stat-wide-opposite,--dsh-stat-tall,--dsh-stat-viewport;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0}.uic_ab51daef_title{display:flex;justify-content:space-between;gap:16px;margin-bottom:8px;color:var(--dsw-alias-label-primary);font-weight:500}.uic_ab51daef_titleRule{margin-bottom:10px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_ab51daef_titleValue{font-variant-numeric:tabular-nums}.uic_ab51daef_titleLabel{display:inline-flex;align-items:center;gap:6px;min-width:0}.uic_ab51daef_titleLabel svg{width:14px;height:14px;flex:none}.uic_ab51daef_details{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 16px;margin:0;color:var(--dsw-alias-label-tertiary)}.uic_ab51daef_details dt,.uic_ab51daef_details dd{min-width:0;margin:0}.uic_ab51daef_details dd{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;text-align:right}.uic_ab51daef_details .uic_ab51daef_route{overflow-wrap:anywhere}.uic_ab51daef_reasoning{color:var(--dsw-alias-label-tertiary);white-space:nowrap}@position-try --dsh-stat-window{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:12px;right:12px;margin:0;align-self:safe end;justify-self:safe end}@position-try --dsh-stat-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;align-self:start}@position-try --dsh-stat-wide-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;left:12px;right:12px;align-self:start;justify-self:safe end}@position-try --dsh-stat-tall{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:12px;left:anchor(left);right:12px;margin:0;align-self:safe start;justify-self:start}@position-try --dsh-stat-viewport{position-area:none;inset:max(12px,var(--dsh-frame-overlay-top, 12px)) 12px 12px;margin:0;align-self:safe start;justify-self:safe end}"},"src/client/settings/PreferenceRow.module.css":{text:context=>".uic_4f514a19_row{display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}.uic_4f514a19_rowText{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-right:48px}@media(max-width:767px){html:not([data-windows-titlebar]):not([data-platform=darwin]) .uic_4f514a19_rowText{padding-right:16px}}.uic_4f514a19_title{font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}.uic_4f514a19_desc{font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-tertiary)}.uic_4f514a19_selector{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}@media(hover:hover){.uic_4f514a19_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_4f514a19_chevron{flex:none}"}}})});
+;return module.exports},meta:()=>({stylesheets:{"src/client/chat/AssistantMarkdown.module.css":{text:context=>".uic_c37a53db_root{display:flex;flex-direction:column;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-primary)}.uic_c37a53db_body{--dsh-assistant-block-gap: 16px;display:flex;flex-direction:column;gap:var(--dsh-assistant-block-gap)}[data-chat-group-part=reasoning] .uic_c37a53db_body{--dsh-assistant-block-gap: 4px}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide{overflow-x:auto;padding-bottom:0}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table{width:auto;max-width:none}.uic_c37a53db_body>:where(:not(.uic_c37a53db_reasoning)) .uic_c37a53db_md-table-wide>table th:last-child{padding-right:0}.uic_c37a53db_body>[data-turn-process-inline][hidden],.uic_c37a53db_body>.uic_c37a53db_reasoning:empty{margin-bottom:calc(-1 * var(--dsh-assistant-block-gap))}.uic_c37a53db_stopped{align-self:flex-start;padding:0 6px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:18px}.uic_c37a53db_actions{margin-top:16px;margin-left:-6px}"},"src/client/chat/ChatGroupSeat.module.css":{text:context=>".uic_fb0a3e15_root{min-width:0}.uic_fb0a3e15_title{display:flex;max-width:100%;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-align:left;cursor:pointer;transition:color .1s ease}@media(hover:hover){.uic_fb0a3e15_title:hover{color:var(--dsw-alias-label-secondary)}}.uic_fb0a3e15_leading{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_fb0a3e15_leading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_leading svg[width=\"16\"]{width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{position:absolute;inset:0;display:inline-flex;align-items:center;justify-content:center;transition:opacity .1s ease}.uic_fb0a3e15_activityIcon{opacity:1}.uic_fb0a3e15_chevron{opacity:0}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_activityIcon{opacity:0}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_activityIcon{opacity:0}}.uic_fb0a3e15_title:focus-visible .uic_fb0a3e15_chevron{opacity:1}@media(hover:hover){.uic_fb0a3e15_title:hover .uic_fb0a3e15_chevron{opacity:1}}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_activityIcon{opacity:0}.uic_fb0a3e15_title[aria-expanded=true] .uic_fb0a3e15_chevron{opacity:1}.uic_fb0a3e15_title[aria-expanded=true]{padding-bottom:8px}.uic_fb0a3e15_body{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable}.uic_fb0a3e15_label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uic_fb0a3e15_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_fb0a3e15_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_fb0a3e15_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}@media(prefers-reduced-motion:reduce){.uic_fb0a3e15_title,.uic_fb0a3e15_activityIcon,.uic_fb0a3e15_chevron{transition:none}}.uic_fb0a3e15_content{display:flex;flex-direction:column}.uic_fb0a3e15_content>*{flex-shrink:0}.uic_fb0a3e15_content>:not([hidden]):not(:empty)~[data-chat-flow-key]:not([hidden]):not(:empty){margin-top:4px}.uic_fb0a3e15_expandedBody{max-height:none;overflow:visible;scrollbar-gutter:auto}[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}@media(prefers-reduced-motion:reduce){[data-chat-motion] .uic_fb0a3e15_content>[data-chat-flow-key]:not([data-chat-motion]){transition:none}}"},"src/client/chat/ChatView.module.css":{text:context=>".uic_fc09df10_frame{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;container-type:inline-size}.uic_fc09df10_root{position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow-x:visible;overflow-y:clip;--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--dsh-chat-end-inset: initial}.uic_fc09df10_scroll{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;padding:16px calc(var(--dsh-composer-side-clearance) + 16px)}.uic_fc09df10_scroll{overscroll-behavior-y:none}.uic_fc09df10_scroll:focus{outline:none}.uic_fc09df10_root[data-chat-following-tail] .uic_fc09df10_scroll{overflow-anchor:none}.uic_fc09df10_frame:is([data-conversation-scroll] *),.uic_fc09df10_root:is([data-conversation-scroll] *){flex:0 0 auto;min-height:auto;height:auto}.uic_fc09df10_scroll:is([data-conversation-scroll] *){overflow-x:clip;overflow-y:visible;flex:0 0 auto;min-height:auto}.uic_fc09df10_column{position:relative;max-width:var(--dsh-chat-content-width);width:100%;margin:0 auto;display:flex;flex-direction:column}@property --dsh-chat-flow-gap{syntax: \"<length>\"; inherits: false; initial-value: 4px;}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))~:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))),.uic_fc09df10_column>.uic_fc09df10_older+[data-slot=\"conversation.chat.flow\"]>:not([hidden]):not(.uic_fc09df10_textInteraction):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))){margin-top:var(--dsh-chat-flow-gap, 4px)}.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-group-part=response]:not([hidden]):not(:empty)+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 12px}.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-group-key],.uic_fc09df10_flowItem:is([data-chat-flow-kind=compaction],[data-chat-flow-kind=manual-compaction],[data-chat-flow-kind=command],[data-chat-flow-kind=context],[data-chat-flow-kind=model-retry],[data-chat-flow-kind=turn-error],[data-chat-flow-kind=turn-max-tokens])):not([hidden])+.uic_fc09df10_flowItem[data-chat-flow-kind=user]{--dsh-chat-flow-gap: 12px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering],[data-chat-flow-kind=question-reply])+[hidden]+.uic_fc09df10_flowItem[data-chat-flow-kind=question-reply],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+.uic_fc09df10_flowItem[data-chat-group-part=response],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=question-reply]+[hidden]+.uic_fc09df10_flowItem[data-chat-group-part=response]{--dsh-chat-flow-gap: 4px}.uic_fc09df10_flowItem{min-width:0}.uic_fc09df10_turnSpacer{height:0}.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:margin-top .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_column[data-input-fold]>:not([data-chat-motion]),.uic_fc09df10_column[data-input-fold]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}.uic_fc09df10_column[data-chat-motion]>[data-chat-flow-kind=turn-process],.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>[data-chat-flow-kind=turn-process]{transition:none}@media(prefers-reduced-motion:reduce){.uic_fc09df10_column[data-chat-motion]>:not([data-chat-motion]),.uic_fc09df10_column[data-chat-motion]>[data-slot=\"conversation.chat.flow\"]>:not([data-chat-motion]){transition:none}}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-process],:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]:not(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])),:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>[data-chat-flow-kind=turn-process]+:not([hidden]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty))):not(.uic_fc09df10_running):not([data-submission-echo],[data-pending-steering]):not(:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch])){--dsh-chat-flow-gap: 16px}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>.uic_fc09df10_flowItem:has(>[data-slot=\"conversation.chat.node\"]>[data-chat-steering-batch=start]){--dsh-chat-flow-gap: calc(44px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_running+[data-pending-steering]{--dsh-chat-flow-gap: 0px}.uic_fc09df10_flowItem[data-chat-flow-kind=turn-tail]+.uic_fc09df10_running{display:none}@media(prefers-reduced-motion:no-preference){:where(.uic_fc09df10_column>[data-slot=\"conversation.chat.flow\"]>.uic_fc09df10_flowItem[data-chat-flow-kind=steering])+.uic_fc09df10_running{animation:running-enters-slot .14s cubic-bezier(.2,.8,.2,1)}.uic_fc09df10_column[data-input-fold] .uic_fc09df10_running{animation-duration:0s}}@keyframes running-enters-slot{0%{opacity:0;translate:0 calc(-44px - var(--dsh-content-font-delta, 0px))}40%{opacity:1}}.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)){height:0}.uic_fc09df10_callRow{border-radius:var(--dsw-radius-sm)}.uic_fc09df10_hint{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_running{position:relative;display:flex;flex-direction:column;align-items:flex-start;--dsh-chat-flow-gap: 12px;--dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);color:var(--dsw-alias-label-deep-diving);font-size:calc(var(--dsh-content-font-size, 14px) - 2px);line-height:calc(22px + var(--dsh-content-font-delta, 0px));-webkit-user-select:none;user-select:none}.uic_fc09df10_running[data-holding]{visibility:hidden;opacity:0}:is(.uic_fc09df10_column,[data-slot=\"conversation.chat.flow\"])>:nth-last-child(2 of:not([hidden]):not([data-pending-steering]):not(.uic_fc09df10_flowItem:is(:empty,:has(>[data-slot=\"conversation.chat.node\"]:empty)))):is(.uic_fc09df10_flowItem:not([data-chat-flow-kind=user]):not([data-chat-flow-kind=steering]):not([data-chat-flow-kind=turn-trigger]),[data-chat-group-key])~.uic_fc09df10_running>.uic_fc09df10_runningDivider{opacity:1}.uic_fc09df10_runningDivider{position:absolute;top:-4px;left:0;right:0;height:.5px;background:color-mix(in srgb,var(--dsw-alias-border-l1) 75%,var(--dsw-alias-border-l2));opacity:0;pointer-events:none}@media(prefers-reduced-motion:no-preference){.uic_fc09df10_runningDivider{transition:opacity .16s ease}}.uic_fc09df10_runningContent{display:inline-flex;align-items:center;min-width:0;gap:6px;margin-top:4px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_fc09df10_runningText{min-width:0;font-variant-numeric:tabular-nums}.uic_fc09df10_runningIcon{position:relative;display:inline-flex;flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px));contain:strict;overflow:hidden}.uic_fc09df10_runningWhaleAnimated{display:none;position:absolute;inset:0}.uic_fc09df10_runningWhaleStill{display:initial}@supports (mask-mode: alpha) and (mask-image: url()){@media(prefers-reduced-motion:no-preference)and (forced-colors:none){.uic_fc09df10_runningWhaleAnimated{display:block;background:currentColor;mask:url("+"url("+context.asset("plugins/@deepseek-ai/dsh-client-ui-chat/assets/running-whale%402x-06738fa29b2f.png")+")"+") center / 100% 100% no-repeat;mask-mode:alpha;will-change:transform}.uic_fc09df10_runningWhaleStill{display:none}}}.uic_fc09df10_openError{color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_fc09df10_older{overflow-anchor:none;display:flex;justify-content:center}.uic_fc09df10_older button{display:grid;line-height:18px;white-space:nowrap;border:none;border-radius:var(--dsw-radius-sm);padding:4px 12px;font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover-solid);cursor:pointer}.uic_fc09df10_older button>span{grid-area:1 / 1}.uic_fc09df10_historyHidden{visibility:hidden}.uic_fc09df10_older button:disabled{cursor:default;opacity:.6}.uic_fc09df10_asideSlot{position:absolute;top:0;right:0;left:0;z-index:9;height:0;margin-inline-end:calc(-1 * var(--dsh-chat-end-inset, 0px));pointer-events:none;container-type:inline-size;--dsh-chat-aside-gutter: calc( var(--dsh-chat-end-inset, 0px) + max(0px, (100% - var(--dsh-chat-end-inset, 0px) - var(--dsh-chat-content-width, 100%)) / 2) )}.uic_fc09df10_asideSlot:has([data-session-panel-moving]){transition:margin-inline-end .16s cubic-bezier(.4,0,.2,1)}.uic_fc09df10_asideSlot:is([data-conversation-scroll] *){position:sticky}.uic_fc09df10_toBottomSlot{position:absolute;right:0;bottom:16px;left:0;z-index:8;height:0;display:flex;justify-content:flex-end;padding-right:max(calc(var(--dsh-composer-side-clearance) + 16px),calc((100% - var(--dsh-chat-content-width)) / 2));pointer-events:none}.uic_fc09df10_toBottomSlot:is([data-conversation-scroll] *){position:sticky;bottom:calc(var(--dsh-composer-height, 152px) + 16px)}.uic_fc09df10_toBottom{display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-top:-34px;padding:0;border:0;--dsw-elevation-stroke-color: var(--dsw-alias-border-l3);border-radius:100px;corner-shape:round;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-button-floating-fill);box-shadow:var(--dsw-elevation-panel);cursor:pointer;pointer-events:auto}@media(hover:hover){.uic_fc09df10_toBottom:hover{background:var(--dsw-alias-button-floating-hover)}}.uic_fc09df10_modalAction{min-width:72px}.uic_fc09df10_column>.uic_fc09df10_textInteraction{position:absolute;z-index:6;visibility:hidden;margin:0;width:max-content}"},"src/client/chat/CommandStatusRow.module.css":{text:context=>".uic_af2e82a8_root{display:flex;flex-direction:column}.uic_af2e82a8_leading{flex-shrink:0}.uic_af2e82a8_title{font-weight:400}.uic_af2e82a8_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_af2e82a8_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_af2e82a8_summary[data-error],.uic_af2e82a8_body[data-error]{color:var(--dsw-alias-state-error-primary)}.uic_af2e82a8_body{max-height:260px;margin:4px 0 4px 4px;padding:12px 16px;overflow:auto;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-primary);font:var(--dsw-font-markdown-code-block-small);white-space:pre-wrap}"},"src/client/chat/ContextBody.module.css":{text:context=>".uic_2269cd51_text{margin:0;color:var(--dsw-alias-label-secondary);font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_fields{display:flex;flex-direction:column;gap:2px;margin:8px 0 0;padding-top:8px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_2269cd51_field{display:flex;gap:8px;min-width:0}.uic_2269cd51_fieldKey{flex:none;min-width:96px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_fieldValue{flex:1 1 auto;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}.uic_2269cd51_files{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_file{display:flex;align-items:baseline;gap:6px;min-width:0}.uic_2269cd51_filePath{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_fileAction{color:var(--dsw-alias-label-caption)}.uic_2269cd51_catalogNotice{margin:0 0 6px;color:var(--dsw-alias-label-caption)}.uic_2269cd51_entries{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.uic_2269cd51_entry{display:flex;gap:8px;min-width:0}.uic_2269cd51_entryName{flex:none;color:var(--dsw-alias-label-secondary)}.uic_2269cd51_entryDescription{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);text-overflow:ellipsis;white-space:nowrap}.uic_2269cd51_sections{display:flex;flex-direction:column;gap:8px;margin:0}.uic_2269cd51_section{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_2269cd51_sectionName{color:var(--dsw-alias-label-caption)}.uic_2269cd51_sectionText{margin:0;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_sectionNotice{margin:0;color:var(--dsw-alias-label-caption);white-space:pre-wrap;overflow-wrap:anywhere}.uic_2269cd51_relaySender{margin:0 0 6px;color:var(--dsw-alias-label-caption);overflow-wrap:anywhere}.uic_2269cd51_recalls{display:flex;flex-direction:column;gap:2px;margin:0 0 8px;padding:0;list-style:none}.uic_2269cd51_recall{display:flex;gap:8px;min-width:0}.uic_2269cd51_recallLabel{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.uic_2269cd51_recallCounts{flex:none;color:var(--dsw-alias-label-caption)}"},"src/client/chat/ContextInjectionRow.module.css":{text:context=>".uic_a7810207_root{min-width:0}.uic_a7810207_root[data-open]{padding-bottom:4px}.uic_a7810207_chevron{color:var(--dsw-alias-label-secondary)}.uic_a7810207_sep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_a7810207_source{flex:none;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_summary{flex:1 1 auto;min-width:0;overflow:hidden;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_a7810207_body{box-sizing:border-box;width:calc(100% - 22px - var(--dsh-content-font-delta, 0px));max-height:141px;margin:4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));overflow:auto;padding:10px 16px 12px 12px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-markdown-code-block);color:var(--dsw-alias-label-tertiary);font:400 11px/16px var(--ds-font-family-code)}.uic_a7810207_toolChanges{white-space:nowrap}"},"src/client/chat/MessageIconActions.module.css":{text:context=>".uic_f20d57cf_actions{display:flex;align-items:center;gap:8px;height:calc(28px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_timeStart{padding-right:12px;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);white-space:nowrap}.uic_f20d57cf_timeEnd{font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit;white-space:nowrap}.uic_f20d57cf_endInfo{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:8px;color:var(--dsw-alias-label-tertiary)}@media(hover:hover){[data-actions-reveal=hover] .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])) .uic_f20d57cf_actions{opacity:0;transition:opacity 80ms ease}[data-actions-reveal=hover]:hover .uic_f20d57cf_actions,[data-actions-reveal=hover]:focus-within .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):hover .uic_f20d57cf_actions,:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering]):has(~:is([data-chat-flow-kind=user],[data-chat-flow-kind=steering])):focus-within .uic_f20d57cf_actions{opacity:1}[data-actions-reveal=hover] .uic_f20d57cf_actions:has([data-action-ongoing]){opacity:1}}.uic_f20d57cf_action{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}.uic_f20d57cf_action svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px))}.uic_f20d57cf_actions[data-clock=end] .uic_f20d57cf_action svg{flex:none;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px))}@media(hover:hover){.uic_f20d57cf_action:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_f20d57cf_action[data-unavailable]{cursor:default;opacity:.4}@media(hover:hover){.uic_f20d57cf_action[data-unavailable]:hover{background:transparent;color:var(--dsw-alias-label-tertiary)}}.uic_f20d57cf_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/MessageItem.module.css":{text:context=>".uic_76b56425_userRow{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.uic_76b56425_userStack{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0;max-width:min(calc(var(--dsh-chat-content-width, 748px) * .702),82%)}.uic_76b56425_referenceSummary{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_contextRow{padding:2px 0}.uic_76b56425_inheritedHistoryRow{display:flex;align-items:center;gap:12px;padding:2px 0 20px}.uic_76b56425_inheritedHistoryLine{flex:1 1 0;min-width:16px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_76b56425_inheritedHistoryCaption{flex:0 1 auto;display:flex;align-items:center;gap:6px;min-width:0;color:var(--dsw-alias-label-tertiary)}.uic_76b56425_inheritedHistoryIcon{flex:none;width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_inheritedHistoryLabel{flex:0 1 auto;min-width:0;overflow:hidden;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_76b56425_compactionRow{padding:2px 0}.uic_76b56425_compactionButton{display:flex;align-items:center;width:100%;height:calc(24px + var(--dsh-content-font-delta, 0px));min-width:0;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left}.uic_76b56425_compactionButton:not(:disabled){cursor:pointer}@media(hover:hover){.uic_76b56425_compactionButton:hover{color:var(--dsw-alias-label-secondary)}.uic_76b56425_compactionButton:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_76b56425_compactionLeading{flex:none;display:inline-grid;place-items:center;width:calc(16px + var(--dsh-content-font-delta, 0px));height:calc(16px + var(--dsh-content-font-delta, 0px));margin-right:6px;color:inherit}.uic_76b56425_compactionLeading svg{width:calc(14px + var(--dsh-content-font-delta, 0px));height:calc(14px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_compactionContextIcon,.uic_76b56425_compactionOpenIcon{display:inline-flex;grid-area:1 / 1;align-items:center;justify-content:center}.uic_76b56425_compactionOpenIcon{opacity:0}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionContextIcon{opacity:0}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionContextIcon{opacity:0}}.uic_76b56425_compactionButton:not(:disabled):focus-visible .uic_76b56425_compactionOpenIcon{opacity:1}@media(hover:hover){.uic_76b56425_compactionButton:not(:disabled):hover .uic_76b56425_compactionOpenIcon{opacity:1}}.uic_76b56425_compactionTitle{flex:none;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));color:inherit}.uic_76b56425_compactionSep{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_compactionSummary{flex:1 1 auto;min-width:0;overflow:hidden;color:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}@media(prefers-reduced-motion:reduce){.uic_76b56425_compactionButton{transition:none}}[data-disclosure-row].uic_76b56425_retryRow{height:auto;min-height:calc(24px + var(--dsh-content-font-delta, 0px));align-items:flex-start}[data-disclosure-row] .uic_76b56425_retryLeading{margin-top:4px}[data-disclosure-row] .uic_76b56425_retryTitle{flex:0 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);min-width:0;white-space:normal;overflow-wrap:anywhere}.uic_76b56425_retrySeparator{flex:none;align-self:center;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_76b56425_retryProgress{min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_76b56425_retryBesideGroups [data-disclosure-row] .uic_76b56425_retryTitle,.uic_76b56425_retryBesideGroups .uic_76b56425_retryProgress{font-size:var(--dsh-content-font-size, 14px)}.uic_76b56425_retryDetails{display:grid;gap:2px;margin-top:2px;padding-left:calc(22px + var(--dsh-content-font-delta, 0px));color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(18px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_retryDetailLabel{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorRow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:2px 0;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_76b56425_turnErrorDot{margin-top:5px}.uic_76b56425_turnErrorCopy{min-width:0;overflow-wrap:anywhere}.uic_76b56425_turnErrorTitle{margin-right:6px;color:var(--dsw-alias-state-error-primary);font-weight:600}.uic_76b56425_turnErrorMessage{color:var(--dsw-alias-label-secondary)}.uic_76b56425_turnErrorCode{color:var(--dsw-alias-label-tertiary);font:var(--dsw-font-markdown-code-block-small)}.uic_76b56425_maxTokensTitle{margin-right:6px;color:var(--dsw-alias-state-warn-primary);font-weight:600}.uic_76b56425_attachmentRow{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:100%;gap:8px}.uic_76b56425_fileCard{display:inline-flex;flex:0 0 240px;align-items:center;gap:10px;width:240px;min-height:64px;padding:8px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-input-major, transparent);box-sizing:border-box}.uic_76b56425_fileIcon{flex:none;width:28px;height:28px}.uic_76b56425_fileContent{display:flex;flex:1;flex-direction:column;min-width:0}.uic_76b56425_fileName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:22px}.uic_76b56425_fileMeta{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:15px}"},"src/client/chat/ReasoningRow.module.css":{text:context=>".uic_68a9ac30_root{display:flex;flex-direction:column}.uic_68a9ac30_root:not([data-expanded]){contain:size layout;height:calc(24px + var(--dsh-content-font-delta, 0px))}.uic_68a9ac30_row{overflow:hidden}.uic_68a9ac30_root[data-expanded] [data-open] [data-disclosure-header]{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-base)}.uic_68a9ac30_leading{flex-shrink:0}.uic_68a9ac30_title{font-weight:400}.uic_68a9ac30_separator{flex:none;width:2px;height:2px;margin:0 8px;border-radius:1px;background:var(--dsw-alias-label-caption)}.uic_68a9ac30_summary{min-width:0;overflow:hidden;flex:1 1 auto;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));white-space:nowrap}.uic_68a9ac30_summaryText{display:block;overflow:hidden;text-overflow:ellipsis}.uic_68a9ac30_summary[data-streaming]{mask-image:linear-gradient(to right,black calc(100% - 48px),transparent)}.uic_68a9ac30_summary[data-streaming] .uic_68a9ac30_summaryText{overflow:visible;text-overflow:clip}.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_separator,.uic_68a9ac30_root:not([data-preview]) .uic_68a9ac30_summary{display:none}.uic_68a9ac30_thinkBody{padding:4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));min-width:0}"},"src/client/chat/Resident.module.css":{text:context=>".uic_0edb307f_member{box-sizing:border-box}.uic_0edb307f_entry,.uic_0edb307f_process{--resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--resident-ink: var(--dsw-alias-label-primary, inherit);--resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));--resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));--resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));--resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--resident-step: var(--dsh-claude-duration-step, .16s);--resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;text-align:left;color:var(--resident-mute)}.uic_0edb307f_entry{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:4px 8px;border:0;border-radius:7px;background:none;cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:disabled{cursor:default}.uic_0edb307f_entry:hover:not(:disabled),.uic_0edb307f_process:hover:not(:disabled){background:var(--resident-chip);color:var(--resident-ink)}.uic_0edb307f_entry:focus-visible,.uic_0edb307f_process:focus-visible{outline:2px solid var(--resident-accent);outline-offset:1px}.uic_0edb307f_chevron{flex:none;display:inline-flex;align-items:center;width:14px;height:14px;color:inherit;opacity:.72;transition:transform var(--resident-step) var(--resident-ease),opacity var(--resident-step) var(--resident-ease)}.uic_0edb307f_entry:hover .uic_0edb307f_chevron,.uic_0edb307f_process:hover .uic_0edb307f_chevron{opacity:1}.uic_0edb307f_entry[data-resident-entry-open=true] .uic_0edb307f_chevron,.uic_0edb307f_process[data-resident-process-open=true] .uic_0edb307f_chevron{transform:rotate(180deg)}.uic_0edb307f_source{flex:none;font-weight:500;color:var(--resident-ink)}.uic_0edb307f_summary,.uic_0edb307f_preview{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--resident-faint)}.uic_0edb307f_preview{flex:1 1 auto}.uic_0edb307f_time,.uic_0edb307f_status{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_status[data-status=running]{display:inline-flex;align-items:center;gap:5px;color:var(--resident-mute)}.uic_0edb307f_status[data-status=running]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_status[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit))}.uic_0edb307f_process{display:flex;align-items:center;gap:8px;width:auto;min-width:0;margin:0 -8px;padding:6px 8px;border:0;border-bottom:.5px solid var(--resident-rule);border-radius:7px 7px 0 0;background:none;color:var(--resident-faint);cursor:pointer;transition:background-color var(--resident-step) var(--resident-ease),color var(--resident-step) var(--resident-ease)}.uic_0edb307f_process:disabled{cursor:default}.uic_0edb307f_processLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--resident-mute)}.uic_0edb307f_count{flex:none;color:var(--resident-faint);font-size:var(--dsh-content-font-size-secondary, 13px)}@keyframes resident-breathe{0%,to{opacity:.32;transform:scale(.84)}50%{opacity:.88;transform:scale(1)}}@media(max-width:767px){.uic_0edb307f_member{padding-left:10px;margin-left:2px}.uic_0edb307f_preview{display:none}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_chevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_entry,body[data-dsh-claude-motion=reduced] .uic_0edb307f_process,body[data-dsh-claude-motion=reduced] .uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_chevron,.uic_0edb307f_entry,.uic_0edb307f_process,.uic_0edb307f_status[data-status=running]:before{transition:none!important;animation:none!important}}.uic_0edb307f_degraded{box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:4px 0;border-left:2px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-primary, currentColor));border-radius:var(--dsw-radius-sm, 4px);background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-primary, inherit);font-size:var(--dsh-content-font-size-secondary, 13px)}.uic_0edb307f_degradedTitle{font-weight:600;color:var(--dsw-alias-label-primary, inherit)}.uic_0edb307f_degradedBody{display:flex;flex-direction:column;gap:2px;min-width:0}.uic_0edb307f_degradedText{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundMember,.uic_0edb307f_roundNested{box-sizing:border-box;padding-left:12px;margin-left:0}.uic_0edb307f_roundNested{min-width:0}.uic_0edb307f_roundHeader{--round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));--round-ink: var(--dsw-alias-label-primary, inherit);--round-mute: var(--dsw-alias-label-secondary, var(--round-ink));--round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));--round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));--round-step: var(--dsh-claude-duration-step, .16s);--round-ease: var(--dsh-claude-ease-standard, cubic-bezier(.2, 0, 0, 1));box-sizing:border-box;display:flex;min-width:0;margin-top:6px;font:inherit;font-size:var(--dsh-content-font-size-secondary, 13px);line-height:20px;color:var(--round-mute);text-align:left}.uic_0edb307f_roundToggle{box-sizing:border-box;display:flex;flex:1 1 auto;align-items:center;gap:8px;min-width:0;padding:6px 8px 4px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color var(--round-step) var(--round-ease),color var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle:hover{background:var(--round-chip);color:var(--round-ink)}.uic_0edb307f_roundToggle:focus-visible{outline:2px solid var(--round-accent);outline-offset:1px}.uic_0edb307f_roundChevron{flex:none;display:inline-flex;align-items:center;color:var(--round-faint);transition:transform var(--round-step) var(--round-ease)}.uic_0edb307f_roundToggle[aria-expanded=false] .uic_0edb307f_roundChevron{transform:rotate(-90deg)}.uic_0edb307f_roundTitle{flex:none;font-weight:600;color:var(--round-ink)}.uic_0edb307f_roundSource{flex:none;padding:0 6px;border-radius:5px;background:var(--round-chip);color:var(--round-mute);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundDetail{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-faint)}.uic_0edb307f_roundLastText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--round-mute)}.uic_0edb307f_roundMeta{flex:none;margin-left:auto;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundTime{flex:none;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px);font-variant-numeric:tabular-nums}.uic_0edb307f_roundStatus{flex:none;display:inline-flex;align-items:center;gap:5px;color:var(--round-faint);font-size:var(--dsh-content-font-size-secondary, 12px)}.uic_0edb307f_roundStatus[data-status=running],.uic_0edb307f_roundStatus[data-status=waiting]{color:var(--round-mute)}.uic_0edb307f_roundStatus[data-status=running]:before,.uic_0edb307f_roundStatus[data-status=waiting]:before{content:\"\";width:5px;height:5px;border-radius:50%;background:currentColor}.uic_0edb307f_roundStatus[data-status=running]:before{animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_roundStatus[data-status=interrupted]{color:var(--dsw-alias-state-error-primary, var(--round-mute))}.uic_0edb307f_roundFooter{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:4px 8px 6px;margin-left:0;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font:inherit;font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px}.uic_0edb307f_roundFooterTitle{font-weight:500;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterMeta{font-variant-numeric:tabular-nums}.uic_0edb307f_roundFooterText{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundFooterNote[data-status=waiting]{color:var(--dsw-alias-label-secondary, inherit)}@media(max-width:767px){.uic_0edb307f_roundDetail{display:none}.uic_0edb307f_roundMeta{margin-left:0}}body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundStatus[data-status=running]:before,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundHeader,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundToggle,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundChevron,body[data-dsh-claude-motion=reduced] .uic_0edb307f_roundFooter{transition:none!important;animation:none!important}@media(prefers-reduced-motion:reduce){.uic_0edb307f_roundStatus[data-status=running]:before{animation:none!important}}.uic_0edb307f_statusDot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.6}.uic_0edb307f_statusDot[data-status=running]{opacity:.9;animation:resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite}.uic_0edb307f_statusDot[data-status=waiting]{background:var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));opacity:.9}.uic_0edb307f_statusDot[data-status=failed],.uic_0edb307f_statusDot[data-status=stopped]{background:var(--dsw-alias-state-error-primary, currentColor);opacity:.9}.uic_0edb307f_statsRowClip{box-sizing:border-box;margin:0 -8px;overflow:visible}.uic_0edb307f_statsRowClip[hidden]{display:none}.uic_0edb307f_statsRow{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0;padding:4px 8px 6px;border-bottom:.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font-size:var(--dsh-content-font-size-secondary, 12px);line-height:20px;font-variant-numeric:tabular-nums}.uic_0edb307f_statsTitle{color:var(--dsw-alias-label-secondary, inherit);font-weight:500}.uic_0edb307f_statItem{flex:none}.uic_0edb307f_roundFooterStats{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 10px}[data-resident-scroll=step]{max-height:min(400px,50vh);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable;scrollbar-width:thin}.uic_0edb307f_roundBlock{display:flex;flex-direction:column;min-width:0;width:100%;box-sizing:border-box}.uic_0edb307f_roundEventsFrame{min-width:0;box-sizing:border-box}.uic_0edb307f_roundScrollBody{box-sizing:border-box;max-height:min(360px,45vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;margin:2px 0 2px 2px;padding:2px 6px 2px 4px;border-radius:8px;background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-secondary, inherit)}.uic_0edb307f_roundScrollContent{display:flex;flex-direction:column;min-width:0}.uic_0edb307f_roundScrollContent>:not([hidden]):not(:empty)~[data-chat-flow-key]:not([hidden]):not(:empty){margin-top:4px}.uic_0edb307f_roundScrollBody[data-scroll-up]{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_0edb307f_roundScrollBody[data-scroll-down]{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_0edb307f_roundScrollBody[data-scroll-up][data-scroll-down]{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}.uic_0edb307f_roundEventsIndicators{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;flex:none;min-width:0}.uic_0edb307f_roundEventIndicator{display:inline-flex;align-items:center;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2, transparent);color:var(--dsw-alias-label-secondary, inherit);font-size:11px;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}[data-resident-round-event-group] [data-resident-round-events-body]{max-height:none;overflow:visible;scrollbar-gutter:auto}.uic_0edb307f_waitDetail{flex:0 1 auto;min-width:0;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));font-size:12px;line-height:18px}"},"src/client/chat/ResidentSessionSwitch.module.css":{text:context=>".uic_14cad869_entry{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 0 auto;padding:0;margin:0 6px 0 4px}.uic_14cad869_control{display:inline-flex;align-items:center;flex:none;line-height:0}.uic_14cad869_label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dsw-alias-label-secondary, inherit);font-size:var(--dsh-content-font-size-secondary, 12px);line-height:18px}.uic_14cad869_error{color:var(--dsw-alias-state-error-primary, inherit);font-size:11px;line-height:16px;white-space:nowrap}@media(max-width:520px){.uic_14cad869_entry{margin:0 4px 0 0}.uic_14cad869_label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}@media(prefers-reduced-motion:reduce){.uic_14cad869_control{transition:none!important}}"},"src/client/chat/StatsPills.module.css":{text:context=>".uic_420d59bc_anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px))}.uic_420d59bc_pill{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap}.uic_420d59bc_pill svg{width:14px;height:14px;flex:none}button.pill{cursor:pointer}button.pill[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}@media(hover:hover){button.pill:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}.uic_420d59bc_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_420d59bc_sep{color:var(--dsw-alias-separator-primary);margin:0 6px}"},"src/client/chat/TurnNavigator.module.css":{text:context=>".uic_2b5afd56_slot{--dsh-chat-end-inset: initial;position:absolute;top:0;left:0;z-index:7;height:0;width:max(0px,calc((100% - var(--dsh-chat-content-width, 100%)) / 2));container-type:inline-size;pointer-events:none}.uic_2b5afd56_slot:is([data-conversation-scroll] *){position:sticky}.uic_2b5afd56_frame{--turn-rail-band: calc( var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px) );--turn-preview-height: 100px;position:absolute;top:calc(var(--turn-rail-band) / 2);left:12px;width:28px;max-height:min(max(0px,calc(var(--turn-rail-band) - 64px)),420px);contain:layout;cursor:pointer;pointer-events:auto;transform:translateY(-50%)}.uic_2b5afd56_scroller{--dsh-composer-height: initial;--dsh-conversation-viewport-height: initial;--turn-rail-band: initial;position:relative;max-height:inherit;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.uic_2b5afd56_scroller::-webkit-scrollbar{display:none}.uic_2b5afd56_fadeTop{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 100%)}.uic_2b5afd56_fadeBottom{mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_fadeTop.fadeBottom{mask-image:linear-gradient(to bottom,transparent 0,#000 24px,#000 calc(100% - 24px),transparent 100%)}.uic_2b5afd56_marks{position:relative}.uic_2b5afd56_mark{position:absolute;top:0;right:0;left:0;height:10px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}.uic_2b5afd56_mark:before{position:absolute;top:50%;left:0;width:20px;height:2px;border-radius:2px;background:var(--dsw-alias-border-l4);content:\"\";transform:translateY(-50%) scaleX(.6);transform-origin:left center;transition:transform .14s ease,background-color .14s ease}.uic_2b5afd56_markUnloaded:before{transform:translateY(-50%) scaleX(.4);opacity:.6}.uic_2b5afd56_markPreview:before{transform:translateY(-50%) scaleX(.9);background:var(--dsw-alias-label-tertiary)}.uic_2b5afd56_markBusy:before{animation:dsh-turn-mark-busy 1s ease-in-out infinite}.uic_2b5afd56_markActive:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-alias-label-primary)}.uic_2b5afd56_mark:focus-visible:before{transform:translateY(-50%) scaleX(1);background:var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))}.uic_2b5afd56_mark:focus-visible{outline:none}.uic_2b5afd56_mark:focus-visible:after{position:absolute;inset:0 auto 0 0;width:20px;border-radius:inherit;outline:1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-1px;content:\"\"}.uic_2b5afd56_preview{position:absolute;top:clamp(0px,calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),calc(100% - var(--turn-preview-height)));left:calc(100% + 10px);box-sizing:border-box;width:300px;max-height:var(--turn-preview-height);overflow:hidden;padding:10px 12px;border:0;border-radius:var(--dsw-radius-lg);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-elevation-panel);pointer-events:none;animation:dsh-turn-preview-enter .12s ease-out;transition:top .14s cubic-bezier(.2,.8,.2,1)}.uic_2b5afd56_previewPrompt,.uic_2b5afd56_previewResponse{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical}.uic_2b5afd56_previewPrompt{font:var(--dsw-font-xs-strong-13);-webkit-line-clamp:1}.uic_2b5afd56_previewResponse{margin-top:4px;color:var(--dsw-alias-label-caption);font:var(--dsw-font-xxs-12);-webkit-line-clamp:3}@keyframes dsh-turn-preview-enter{0%{opacity:0;transform:translate(-4px)}to{opacity:1;transform:translate(0)}}@keyframes dsh-turn-mark-busy{0%,to{opacity:1}50%{opacity:.35}}@container (width < 48px){.uic_2b5afd56_frame{display:none}}@container (width < 74px){.uic_2b5afd56_frame:is([data-conversation-variant=main] *){display:none}}@media(prefers-reduced-motion:reduce){.uic_2b5afd56_frame,.uic_2b5afd56_scroller,.uic_2b5afd56_mark:before,.uic_2b5afd56_markBusy:before,.uic_2b5afd56_preview{transition:none;animation:none;scroll-behavior:auto}}"},"src/client/chat/TurnProcessNodeView.module.css":{text:context=>".uic_2dda1d43_root{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(33px + var(--dsh-content-font-delta, 0px));padding:0 0 8px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size, 14px);cursor:pointer;text-align:left;transition:color .1s ease}.uic_2dda1d43_root:disabled{cursor:default}@media(hover:hover){.uic_2dda1d43_root:hover:not(:disabled){color:var(--dsw-alias-label-secondary)}}.uic_2dda1d43_chevron{flex:none;width:14px;height:14px;margin-left:4px;color:inherit;transition:transform .1s ease}.uic_2dda1d43_root[data-open] .uic_2dda1d43_chevron{transform:rotate(180deg)}.uic_2dda1d43_label{min-width:0;overflow:hidden;font-size:inherit;line-height:calc(24px + var(--dsh-content-font-delta, 0px));text-overflow:ellipsis;white-space:nowrap}.uic_2dda1d43_durationNumber{font-family:var(--ds-font-family-code);font-variant-numeric:tabular-nums}@media(prefers-reduced-motion:reduce){.uic_2dda1d43_root,.uic_2dda1d43_chevron{transition:none}}"},"src/client/chat/TurnTailNodeView.module.css":{text:context=>".uic_76ab278d_root{display:flex;flex-direction:column;gap:16px}.uic_76ab278d_actions{margin-top:4px;margin-left:-6px}"},"src/client/chat/TurnTriggerNodeView.module.css":{text:context=>".uic_78bd8b90_root{min-width:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-turn-trigger-bg, var(--dsw-alias-markdown-code-block));transition:background-color .1s ease}@media(hover:hover){.uic_78bd8b90_root:hover{background:var(--dsw-alias-turn-trigger-bg-hover, var(--dsw-alias-interactive-bg-hover))}}.uic_78bd8b90_header{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border:0;background:none;color:var(--dsw-alias-label-tertiary);transition:color .1s ease;font:inherit;text-align:left;cursor:pointer}@media(hover:hover){.uic_78bd8b90_header:hover{color:var(--dsw-alias-label-secondary)}}.uic_78bd8b90_icon{display:inline-flex;flex:none;color:inherit}.uic_78bd8b90_continuation{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 0;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary, 13px);line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));overflow-wrap:anywhere}.uic_78bd8b90_title{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--dsh-content-font-size, 14px)}.uic_78bd8b90_time{flex:none;margin-left:auto;color:inherit;font:var(--dsw-font-xxs-12)}.uic_78bd8b90_chevron,.uic_78bd8b90_openChevron{flex:none;color:inherit}.uic_78bd8b90_openChevron{transform:rotate(180deg)}.uic_78bd8b90_body{padding:0 16px 12px 40px}.uic_78bd8b90_explanation{margin:8px 0;color:var(--dsw-alias-label-secondary);font:var(--dsw-font-xxs-12)}.uic_78bd8b90_content{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--dsw-font-xxs-12)}@media(prefers-reduced-motion:reduce){.uic_78bd8b90_root,.uic_78bd8b90_header{transition:none}}"},"src/client/chat/TurnUsagePanel.module.css":{text:context=>".uic_8ff8731b_root{display:inline-flex;min-width:0}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:-6px}.uic_8ff8731b_trigger{display:inline-flex;align-items:center;gap:4px;min-width:0;height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);font-variant-numeric:tabular-nums;line-height:calc(24px + var(--dsh-content-font-delta, 0px));white-space:nowrap;cursor:pointer}.uic_8ff8731b_label{min-width:0;overflow:hidden;text-overflow:ellipsis}.uic_8ff8731b_trigger svg{width:calc(15px + var(--dsh-content-font-delta, 0px));height:calc(15px + var(--dsh-content-font-delta, 0px));flex:none}.uic_8ff8731b_trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}@media(hover:hover){.uic_8ff8731b_trigger:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary)}}@media(max-width:480px){.uic_8ff8731b_trigger{justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px}.uic_8ff8731b_trigger .uic_8ff8731b_label{display:none}.uic_8ff8731b_root+.uic_8ff8731b_root{margin-left:0}}"},"src/client/chat/accessibility.module.css":{text:context=>".uic_9cc6cb5a_visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"},"src/client/chat/stat-dialog.module.css":{text:context=>".uic_ab51daef_panel{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;min-width:min(300px,calc(100vw - 24px));max-width:min(440px,calc(100vw - 24px));padding:16px;border:0;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color: var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:default;max-height:calc(100dvh - 12px - max(12px,var(--dsh-frame-overlay-top, 12px)));overflow-x:hidden;overflow-y:auto;--dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);--dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;position-try-fallbacks:--dsh-stat-window,--dsh-stat-opposite,--dsh-stat-wide-opposite,--dsh-stat-tall,--dsh-stat-viewport;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0}.uic_ab51daef_title{display:flex;justify-content:space-between;gap:16px;margin-bottom:8px;color:var(--dsw-alias-label-primary);font-weight:500}.uic_ab51daef_titleRule{margin-bottom:10px;border-top:.5px solid var(--dsw-alias-border-l2)}.uic_ab51daef_titleValue{font-variant-numeric:tabular-nums}.uic_ab51daef_titleLabel{display:inline-flex;align-items:center;gap:6px;min-width:0}.uic_ab51daef_titleLabel svg{width:14px;height:14px;flex:none}.uic_ab51daef_details{display:grid;grid-template-columns:minmax(76px,auto) minmax(0,1fr);gap:6px 16px;margin:0;color:var(--dsw-alias-label-tertiary)}.uic_ab51daef_details dt,.uic_ab51daef_details dd{min-width:0;margin:0}.uic_ab51daef_details dd{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;text-align:right}.uic_ab51daef_details .uic_ab51daef_route{overflow-wrap:anywhere}.uic_ab51daef_reasoning{color:var(--dsw-alias-label-tertiary);white-space:nowrap}@position-try --dsh-stat-window{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:calc(anchor(top) + 8px);left:12px;right:12px;margin:0;align-self:safe end;justify-self:safe end}@position-try --dsh-stat-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;align-self:start}@position-try --dsh-stat-wide-opposite{top:calc(anchor(bottom) + 8px);bottom:12px;left:12px;right:12px;align-self:start;justify-self:safe end}@position-try --dsh-stat-tall{position-area:none;top:max(12px,var(--dsh-frame-overlay-top, 12px));bottom:12px;left:anchor(left);right:12px;margin:0;align-self:safe start;justify-self:start}@position-try --dsh-stat-viewport{position-area:none;inset:max(12px,var(--dsh-frame-overlay-top, 12px)) 12px 12px;margin:0;align-self:safe start;justify-self:safe end}"},"src/client/settings/PreferenceRow.module.css":{text:context=>".uic_4f514a19_row{display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}.uic_4f514a19_rowText{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-right:48px}@media(max-width:767px){html:not([data-windows-titlebar]):not([data-platform=darwin]) .uic_4f514a19_rowText{padding-right:16px}}.uic_4f514a19_title{font-size:14px;font-weight:400;line-height:22px;color:var(--dsw-alias-label-primary)}.uic_4f514a19_desc{font-size:12px;font-weight:400;line-height:18px;color:var(--dsw-alias-label-tertiary)}.uic_4f514a19_selector{display:inline-flex;align-items:center;gap:12px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);cursor:pointer}@media(hover:hover){.uic_4f514a19_selector:hover{background:var(--dsw-alias-interactive-bg-hover)}}.uic_4f514a19_chevron{flex:none}"}}})});

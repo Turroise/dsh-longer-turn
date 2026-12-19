@@ -16,6 +16,7 @@ import { homedir } from 'node:os'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { WatcherService, toLosslessJson } from './watchers.js'
 import { SentinelCompat, installSentinelFollowupSuppression } from '../sentinel/compat.js'
+import { residentGate } from './resident-gate.js'
 
 export const name = 'dsh-turn-watcher'
 export const inject = ['agents', 'tools']
@@ -71,14 +72,10 @@ export function apply(ctx, config = {}) {
     sidecarPath: sentinelSidecar,
     statePath: join(stateDir, 'sentinel-compat-state.json'),
     deliver,
-    isResident: (sessionId) => {
-      const resident = ctx.get('turnResident')
-      try {
-        return resident?.status?.(sessionId)?.mode === 'resident'
-      } catch {
-        return false
-      }
-    },
+    // v0.0.4: enabled sessions run in `auto` (automatic long-turn) or
+    // `resident` (explicit manual enable); both are valid deliverEvent targets.
+    // Only `off` (and unknown/errored status) is non-resident.
+    isResident: residentGate((sessionId) => ctx.get('turnResident')?.status?.(sessionId)),
     tickMs: sentinelPollMs,
     logger,
     ...(typeof config.sentinelMode === 'string' ? { sentinelMode: config.sentinelMode } : {}),

@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-This notice covers only the MIT-licensed portions of dsh-claude-style 0.23.2/0.23.3.
+This notice covers only the MIT-licensed portions of dsh-claude-style 0.23.2/0.23.3/0.23.4.
 dsh-longer-turn does not redistribute dsh-claude-style source code; it uses the
 theme's public CSS custom properties when installed and references its
 interaction/visual conventions. The Sodium rendering engine under

@@ -39,7 +39,7 @@ if (!arg('--out', null)) {
 if (!existsSync(join(DSH, 'package.json'))) throw new Error('DSH install not found: ' + DSH)
 if (!existsSync(join(UI_CHAT, 'lib', 'client.js'))) throw new Error('ui-chat build not found: ' + UI_CHAT)
 const version = JSON.parse(readFileSync(join(DSH, 'package.json'), 'utf8')).version
-if (version !== '0.3.0-rc.3') throw new Error(`DSH version pinned to 0.3.0-rc.3, found ${version}`)
+if (version !== '0.3.0-rc.4') throw new Error(`DSH version pinned to 0.3.0-rc.4, found ${version}`)
 const stamp = version + ':' + createHash('sha1').update(readFileSync(join(UI_CHAT, 'lib', 'client.js'))).digest('hex')
 const marker = join(SHADOW, '.turn-resident-shadow')
 if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === stamp) {
