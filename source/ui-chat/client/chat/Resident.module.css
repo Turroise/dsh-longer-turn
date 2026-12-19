@@ -1,23 +1,30 @@
-/* No extra rail left of the user prompt / final report: keep official alignment. */
+/* t95: theme-aligned process language (dsh-claude-style 0.23.4 + official baseline).
+   - feedback 120ms; hover is text-only (hover-bg only where a fill is truly needed);
+   - focus ring uses --dsw-focus-ring-color (never the brand lockup length token);
+   - headers use the native 14px/500/label-tertiary process-row scale;
+   - process boxes adapt to theme processRows: flat/official = transparent no-box rows,
+     column = transparent border-l1 8px box with 12px row padding and .5px dividers. */
+
 .member {
   box-sizing: border-box;
 }
 
 .entry,
 .process {
-  --resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
   --resident-ink: var(--dsw-alias-label-primary, inherit);
   --resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));
   --resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));
-  --resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
-  --resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-  --resident-step: var(--dsh-claude-duration-step, 160ms);
-  --resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+  --resident-rule: var(--dsh-claude-divider, var(--dsw-alias-border-l1, transparent));
+  --resident-hover: var(--dsh-claude-hover-bg, var(--dsw-alias-interactive-bg-hover, transparent));
+  --resident-focus: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, currentColor)));
+  --resident-feedback: var(--dsh-claude-timing-feedback, 120ms ease);
+  --resident-status-awaiting: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-secondary)));
+  --resident-status-running: var(--dsh-claude-status-running, var(--dsw-alias-label-tertiary));
   font: inherit;
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 20px;
   text-align: left;
-  color: var(--resident-mute);
+  color: var(--resident-faint);
 }
 
 .entry {
@@ -32,9 +39,7 @@
   border-radius: 7px;
   background: none;
   cursor: pointer;
-  transition:
-    background-color var(--resident-step) var(--resident-ease),
-    color var(--resident-step) var(--resident-ease);
+  transition: color var(--resident-feedback);
 }
 
 .entry:disabled {
@@ -43,13 +48,12 @@
 
 .entry:hover:not(:disabled),
 .process:hover:not(:disabled) {
-  background: var(--resident-chip);
-  color: var(--resident-ink);
+  color: var(--resident-mute);
 }
 
 .entry:focus-visible,
 .process:focus-visible {
-  outline: 2px solid var(--resident-accent);
+  outline: 2px solid var(--resident-focus);
   outline-offset: 1px;
 }
 
@@ -60,19 +64,11 @@
   width: 14px;
   height: 14px;
   color: inherit;
-  opacity: 0.72;
-  transition:
-    transform var(--resident-step) var(--resident-ease),
-    opacity var(--resident-step) var(--resident-ease);
-}
-
-.entry:hover .chevron,
-.process:hover .chevron {
-  opacity: 1;
+  transition: transform var(--resident-feedback);
 }
 
 .entry[data-resident-entry-open="true"] .chevron,
-.process[data-resident-process-open="true"] .chevron {
+.process[data-resident-process-open="true"] > .processRow > .chevron {
   transform: rotate(180deg);
 }
 
@@ -104,105 +100,142 @@
 }
 
 .status[data-status="running"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--resident-mute);
-}
-
-.status[data-status="running"]::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
+  color: var(--resident-status-running);
 }
 
 .status[data-status="interrupted"] {
   color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit));
 }
 
+/* Outer status row: official structure — label/status first, chevron on the right,
+   no custom status dot; 33px row + 0.5px bottom rule like TurnProcessNodeView. */
 .process {
+  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  width: auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
   min-width: 0;
-  margin: 0 -8px;
-  padding: 6px 8px;
+  min-height: calc(33px + var(--dsh-content-font-delta, 0px));
+  margin: 0;
+  padding: 0 0 8px;
   border: 0;
-  border-bottom: 0.5px solid var(--resident-rule);
-  border-radius: 7px 7px 0 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2, transparent);
+  border-radius: 0;
   background: none;
   color: var(--resident-faint);
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   cursor: pointer;
-  transition:
-    background-color var(--resident-step) var(--resident-ease),
-    color var(--resident-step) var(--resident-ease);
+  transition: color var(--resident-feedback);
 }
 
 .process:disabled {
   cursor: default;
 }
 
+.processRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
 .processLabel {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
-  color: var(--resident-mute);
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
 }
 
 .count {
   flex: none;
   color: var(--resident-faint);
   font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-variant-numeric: tabular-nums;
 }
 
-@keyframes resident-breathe {
-  0%,
-  100% {
-    opacity: 0.32;
-    transform: scale(0.84);
-  }
-
-  50% {
-    opacity: 0.88;
-    transform: scale(1);
-  }
+.process[data-resident-status="waiting"] .processLabel {
+  color: var(--resident-status-awaiting);
 }
 
-@media (max-width: 767px) {
-  .member {
-    padding-left: 10px;
-    margin-left: 2px;
-  }
-
-  .preview {
-    display: none;
-  }
+.process[data-resident-status="running"] .processLabel {
+  color: var(--resident-status-running);
 }
 
-:global(body[data-dsh-claude-motion="reduced"]) .chevron,
-:global(body[data-dsh-claude-motion="reduced"]) .entry,
-:global(body[data-dsh-claude-motion="reduced"]) .process,
-:global(body[data-dsh-claude-motion="reduced"]) .status[data-status="running"]::before {
-  transition: none !important;
-  animation: none !important;
+/* Theme running-status title-shine language: left-to-right sweep over a 400%
+   gradient using the theme's status-title tokens/keyframes timing (3s,
+   cubic-bezier(.45,0,.55,1), 0/15%→83.333%, 85/100%→16.667%). Official
+   baseline (no theme) stays the plain status color above. */
+:global(body[data-dsh-claude-style]) .process[data-resident-status="running"] .processLabel,
+:global(body[data-dsh-claude-style]) .roundStatus[data-status="running"] {
+  background-image: linear-gradient(
+    var(--dsh-claude-title-angle, 120deg),
+    var(--dsw-alias-label-primary) 37.5%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 16%, var(--dsw-alias-label-primary)) 41%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 46%, var(--dsw-alias-label-primary)) 44%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 83%, var(--dsw-alias-label-primary)) 47%,
+    var(--dsh-claude-status-title-peak) 50%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 83%, var(--dsw-alias-label-primary)) 53%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 46%, var(--dsw-alias-label-primary)) 56%,
+    color-mix(in srgb, var(--dsh-claude-status-title-peak) 16%, var(--dsw-alias-label-primary)) 59%,
+    var(--dsw-alias-label-primary) 62.5%
+  );
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: resident-title-shine var(--dsh-claude-period-status-title, 3s) var(--dsh-claude-ease-status-title, cubic-bezier(.45, 0, .55, 1)) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chevron,
-  .entry,
-  .process,
-  .status[data-status="running"]::before {
-    transition: none !important;
-    animation: none !important;
-  }
+@keyframes resident-title-shine {
+  0%, 15% { background-position: 83.333% 0; }
+  85%, to { background-position: 16.667% 0; }
 }
 
+.waitDetail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+  color: var(--resident-mute);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.waitGlyph {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--resident-status-awaiting);
+  animation: resident-status-breathe var(--dsh-claude-period-status-breathe, 1.2s) var(--dsh-claude-ease-in-out, ease-in-out) infinite;
+}
+
+@keyframes resident-status-breathe {
+  0%, to { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.waitText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
 
 .degraded {
   box-sizing: border-box;
@@ -219,7 +252,7 @@
 }
 
 .degradedTitle {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary, inherit);
 }
 
@@ -236,248 +269,266 @@
   color: var(--dsw-alias-label-secondary, inherit);
 }
 
-.roundMember,
+.roundMember {
+  box-sizing: border-box;
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Event-row groups are full-width wrappers; leaf rows below get one shared
+   inline padding (24px flat / 12px inside the theme process-column box), so
+   think/tool/record/context rows and nested native groups share the exact
+   same left/right box edges and padding. */
 .roundNested {
   box-sizing: border-box;
-  padding-left: 12px;
-  margin-left: 0;
-}
-
-.roundNested {
+  width: 100%;
   min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 
+/* Internal round header: pure-text process-summary language
+   (14px / 500 / label-tertiary, tabular numbers, no pills/chips). */
 .roundHeader {
-  --round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
   --round-ink: var(--dsw-alias-label-primary, inherit);
   --round-mute: var(--dsw-alias-label-secondary, var(--round-ink));
   --round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));
-  --round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-  --round-step: var(--dsh-claude-duration-step, 160ms);
-  --round-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
+  --round-rule: var(--dsh-claude-divider, var(--dsw-alias-border-l1, transparent));
+  --round-focus: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, currentColor)));
+  --round-feedback: var(--dsh-claude-timing-feedback, 120ms ease);
+  --round-status-awaiting: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, var(--round-mute)));
+  --round-status-running: var(--dsh-claude-status-running, var(--round-faint));
   box-sizing: border-box;
   display: flex;
+  width: 100%;
   min-width: 0;
-  margin-top: 6px;
+  margin-top: 4px;
   font: inherit;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: 20px;
-  color: var(--round-mute);
+  font-size: var(--dsh-content-font-size, 14px);
+  font-weight: 500;
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  color: var(--round-faint);
   text-align: left;
 }
 
-.roundToggle {
+.roundToggle,
+.roundStatic {
   box-sizing: border-box;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
-  padding: 6px 8px 4px;
+  padding: 4px 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
+  font-size: inherit;
+  line-height: inherit;
   text-align: left;
+  overflow: hidden;
+}
+
+.roundToggle {
   cursor: pointer;
-  transition:
-    background-color var(--round-step) var(--round-ease),
-    color var(--round-step) var(--round-ease);
+  transition: color var(--round-feedback);
 }
 
 .roundToggle:hover {
-  background: var(--round-chip);
-  color: var(--round-ink);
+  color: var(--round-mute);
 }
 
 .roundToggle:focus-visible {
-  outline: 2px solid var(--round-accent);
+  outline: 2px solid var(--round-focus);
   outline-offset: 1px;
 }
 
-.roundChevron {
+.roundStatic {
+  cursor: default;
+}
+
+.roundLeading {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  color: var(--round-faint);
-  transition: transform var(--round-step) var(--round-ease);
+  justify-content: center;
+  width: calc(16px + var(--dsh-content-font-delta, 0px));
+  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  color: inherit;
 }
 
-.roundToggle[aria-expanded="false"] .roundChevron {
-  transform: rotate(-90deg);
+.roundLeading svg {
+  width: calc(14px + var(--dsh-content-font-delta, 0px));
+  height: calc(14px + var(--dsh-content-font-delta, 0px));
+}
+
+.roundActivityIcon,
+.roundChevron {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  transition: opacity 100ms ease;
+}
+
+.roundActivityIcon {
+  opacity: 1;
+}
+
+.roundChevron {
+  opacity: 0;
+}
+
+.roundToggle:hover .roundActivityIcon,
+.roundToggle:focus-visible .roundActivityIcon,
+.roundToggle[aria-expanded="true"] .roundActivityIcon {
+  opacity: 0;
+}
+
+.roundToggle:hover .roundChevron,
+.roundToggle:focus-visible .roundChevron,
+.roundToggle[aria-expanded="true"] .roundChevron {
+  opacity: 1;
 }
 
 .roundTitle {
   flex: none;
-  font-weight: 600;
-  color: var(--round-ink);
+  font-weight: 500;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.roundEventsIndicators {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.roundEventIndicator {
+  display: inline;
+  margin-right: 6px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.roundEventIndicator:last-child {
+  margin-right: 0;
 }
 
 .roundSource {
-  flex: none;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--round-chip);
-  color: var(--round-mute);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-}
-
-.roundDetail {
-  flex: 0 1 auto;
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
+  max-width: none;
   overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
   white-space: nowrap;
-  color: var(--round-faint);
 }
 
-.roundLastText {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--round-mute);
-}
-
-.roundMeta {
-  flex: none;
-  margin-left: auto;
-  color: var(--round-faint);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-  font-variant-numeric: tabular-nums;
-}
-
-.roundTime {
-  flex: none;
-  color: var(--round-faint);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-  font-variant-numeric: tabular-nums;
-}
-
-.roundStatus {
+.triggerIcon {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--round-faint);
-  font-size: var(--dsh-content-font-size-secondary, 12px);
+  color: var(--dsh-claude-status-running, currentColor);
+  opacity: 0.85;
 }
 
-.roundStatus[data-status="running"],
+.roundTriggerText {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* Overflow-only text marquee: rest = single-line ellipsis; hover/keyboard focus
+   removes the ellipsis and scrolls left to reveal the hidden tail; leaving
+   restores the ellipsis. Only overflowing sources (data-marquee-overflow) animate. */
+.roundToggle:hover .roundSource[data-marquee-overflow="true"] .roundTriggerText,
+.roundToggle:focus-visible .roundSource[data-marquee-overflow="true"] .roundTriggerText {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  animation: resident-marquee var(--resident-marquee-duration, 2s) linear 120ms 1 forwards;
+}
+
+@keyframes resident-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--resident-marquee-distance, 0px)); }
+}
+
+.roundTime,
+.roundStatus,
+.roundDuration {
+  flex: 0 0 auto;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Fixed right-hand meta columns keep clock/status/duration aligned across
+   rounds regardless of source/trigger length (390 narrow re-bases below). */
+.roundTime {
+  flex-basis: 40px;
+  text-align: right;
+}
+
+.roundStatus {
+  flex-basis: 76px;
+}
+
+.roundDuration {
+  flex-basis: 44px;
+  text-align: right;
+}
+
+.roundStatus[data-status="running"] {
+  color: var(--round-status-running);
+}
+
 .roundStatus[data-status="waiting"] {
-  color: var(--round-mute);
-}
-
-.roundStatus[data-status="running"]::before,
-.roundStatus[data-status="waiting"]::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.roundStatus[data-status="running"]::before {
-  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
+  color: var(--round-status-awaiting);
 }
 
 .roundStatus[data-status="interrupted"] {
   color: var(--dsw-alias-state-error-primary, var(--round-mute));
 }
 
-.roundFooter {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 4px 8px 6px 8px;
-  margin-left: 0;
-  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-  font: inherit;
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-  line-height: 20px;
-}
-
-.roundFooterTitle {
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary, inherit);
-}
-
-.roundFooterMeta {
-  font-variant-numeric: tabular-nums;
-}
-
-.roundFooterText {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-secondary, inherit);
-}
-
-.roundFooterNote[data-status="waiting"] {
-  color: var(--dsw-alias-label-secondary, inherit);
-}
-
-@media (max-width: 767px) {
-  .roundDetail {
-    display: none;
-  }
-
-  .roundMeta {
-    margin-left: 0;
-  }
-}
-
-:global(body[data-dsh-claude-motion="reduced"]) .roundStatus[data-status="running"]::before,
-:global(body[data-dsh-claude-motion="reduced"]) .roundHeader,
-:global(body[data-dsh-claude-motion="reduced"]) .roundToggle,
-:global(body[data-dsh-claude-motion="reduced"]) .roundChevron,
-:global(body[data-dsh-claude-motion="reduced"]) .roundFooter {
-  transition: none !important;
-  animation: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .roundStatus[data-status="running"]::before {
-    animation: none !important;
-  }
-}
-
-
-/* vNext outer task header: status + total duration, round-labeled collapsed state. */
-.statusDot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.6;
-}
-
-.statusDot[data-status="running"] {
-  opacity: 0.9;
-  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
-}
-
-.statusDot[data-status="waiting"] {
-  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-  opacity: 0.9;
-}
-
-.statusDot[data-status="failed"],
-.statusDot[data-status="stopped"] {
-  background: var(--dsw-alias-state-error-primary, currentColor);
-  opacity: 0.9;
-}
-
+/* Cumulative stats: low-weight theme stats footnote attached to the toggle cluster. */
 .statsRowClip {
   box-sizing: border-box;
-  margin: 0 -8px;
+  margin: 0;
   overflow: visible;
 }
 
@@ -490,33 +541,26 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 2px 8px;
   margin: 0;
-  padding: 4px 8px 6px 8px;
-  border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
+  padding: 2px 0 4px;
+  border-bottom: 0;
   color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-  font-size: var(--dsh-content-font-size-secondary, 12px);
-  line-height: 20px;
+  font-size: 11px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
 
 .statsTitle {
-  color: var(--dsw-alias-label-secondary, inherit);
-  font-weight: 500;
+  color: inherit;
+  font-weight: 400;
 }
 
 .statItem {
   flex: none;
 }
 
-.roundFooterStats {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-}
-
-/* Resident process bodies stay bounded with a scrollbar and native top/bottom fades. */
+/* Resident process bodies stay bounded with a scrollbar and native fades. */
 [data-resident-scroll="step"] {
   max-height: min(400px, 50vh);
   overflow-y: auto;
@@ -525,9 +569,6 @@
   scrollbar-width: thin;
 }
 
-
-/* v0.0.4: one animated block per internal round, with a bounded event scroll
-   box holding one row per event (no aggregate summary row). */
 .roundBlock {
   display: flex;
   flex-direction: column;
@@ -541,17 +582,21 @@
   box-sizing: border-box;
 }
 
+/* Flat / official baseline: transparent no-box rows with .5px dividers.
+   Column mode (theme processRows=column) opts into the theme box below. */
 .roundScrollBody {
+  --resident-row-pad: 24px;
   box-sizing: border-box;
-  max-height: min(360px, 45vh);
+  max-height: min(400px, 50vh);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   scrollbar-width: thin;
-  margin: 2px 0 2px 2px;
-  padding: 2px 6px 2px 4px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-2, transparent);
+  margin: 2px 0 2px 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--dsw-alias-label-secondary, inherit);
 }
 
@@ -561,8 +606,46 @@
   min-width: 0;
 }
 
-.roundScrollContent > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {
+/* v0.0.5+ t97: every event row is full-width with one shared inline padding;
+   no separators are drawn between individual events (outer/column box border
+   remains the only structural boundary). */
+.roundScrollContent > *,
+[data-resident-round-events-content] > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+[data-resident-round-events-content] [data-resident-round-event-group] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+[data-resident-round-events-content] [data-chat-flow-key]:not([data-resident-round-event-group]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: var(--resident-row-pad, 24px);
+  padding-right: 0;
+}
+
+/* Small inter-row gap only; deliberately no border-top/padding-top line. */
+.roundScrollContent > :not([hidden]):not(:empty) ~ :not([hidden]):not(:empty) {
   margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .roundScrollBody[data-scroll-up] {
@@ -583,26 +666,35 @@
   );
 }
 
-.roundEventsIndicators {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  flex: none;
-  min-width: 0;
+/* Theme process-column mode: transparent box, 1px border-l1, 8px radius,
+   12px row padding, .5px divider rows, 400px/50vh cap. */
+:global(body[data-dsh-claude-process-column]) .roundScrollBody {
+  --resident-row-pad: 12px;
+  border: 1px solid var(--dsw-alias-border-l1, transparent);
+  border-radius: 8px;
+  background: transparent;
+  padding: 0;
+  max-height: min(400px, 50vh);
+  scrollbar-gutter: auto;
 }
 
-.roundEventIndicator {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--dsw-alias-bg-layer-2, transparent);
-  color: var(--dsw-alias-label-secondary, inherit);
-  font-size: 11px;
-  line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+:global(body[data-dsh-claude-process-column]) .roundScrollContent > :not([hidden]):not(:empty) ~ :not([hidden]):not(:empty) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A10-style count roll: changed counts animate in with the theme roll timing
+   token/short keyframes; initial render is a subtle one-shot. Reduced motion
+   disables it. */
+.rollValue {
+  display: inline-block;
+  animation: resident-roll-in var(--dsh-claude-duration-roll, 0.16s) var(--dsh-claude-ease-roll, cubic-bezier(0.4, 0, 0.2, 1)) both;
+}
+
+@keyframes resident-roll-in {
+  0% { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 /* Event rows inside the scroll box are always expanded: no separate cap or
@@ -613,17 +705,134 @@
   scrollbar-gutter: auto;
 }
 
+/* t97: the theme's process-column rules also match the nested native
+   step-process groups inside a round event box (border/radius/padding and
+   per-row border-top). Neutralize them there so the only box border is our
+   outer roundScrollBody, rows keep identical full-width edges/padding, and no
+   separator lines appear between events. */
+[data-resident-round-events-content] [data-resident-round-event-group] [data-step-process-body] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
 
-/* v0.0.5 wait intent: readable bound-source / user / checkpoint summary inside
-   the outer toggle row, truncated with ellipsis on narrow viewports. */
-.waitDetail {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-  font-size: 12px;
-  line-height: 18px;
+[data-resident-round-events-content] [data-resident-round-event-group] [data-step-process-content] > [data-chat-flow-key] {
+  margin-top: 0 !important;
+  padding-left: var(--resident-row-pad, 24px) !important;
+  padding-right: 0 !important;
+  border-top: 0 !important;
+}
+
+[data-resident-round-events-content] [data-chat-flow-key]:not([data-resident-round-event-group]) {
+  border-top: 0 !important;
+}
+
+@media (max-width: 767px) {
+  .member {
+    padding-left: 10px;
+    margin-left: 2px;
+  }
+
+  .preview {
+    display: none;
+  }
+
+  /* Narrow: keep title + trigger (ellipsis/marquee) + fixed clock/status/duration
+     columns; indicators move out so the source keeps usable width and the right
+     meta columns stay aligned across rounds. */
+  .roundEventsIndicators {
+    display: none;
+  }
+
+  .roundSource {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .roundTime {
+    flex-basis: 34px;
+  }
+
+  .roundStatus {
+    flex-basis: 62px;
+  }
+
+  .roundDuration {
+    flex-basis: 36px;
+  }
+}
+
+:global(body[data-dsh-claude-motion="reduced"]) .chevron,
+:global(body[data-dsh-claude-motion="reduced"]) .entry,
+:global(body[data-dsh-claude-motion="reduced"]) .process,
+:global(body[data-dsh-claude-motion="reduced"]) .roundToggle,
+:global(body[data-dsh-claude-motion="reduced"]) .roundActivityIcon,
+:global(body[data-dsh-claude-motion="reduced"]) .roundChevron {
+  transition: none !important;
+  animation: none !important;
+}
+
+:global(body[data-dsh-claude-motion="reduced"]) .process[data-resident-status="running"] .processLabel,
+:global(body[data-dsh-claude-motion="reduced"]) .roundStatus[data-status="running"] {
+  animation: none !important;
+  background-image: none !important;
+  color: var(--resident-status-running) !important;
+  -webkit-text-fill-color: currentColor;
+}
+
+:global(body[data-dsh-claude-motion="reduced"]) .waitGlyph,
+:global(body[data-dsh-claude-motion="reduced"]) .rollValue {
+  animation: none !important;
+}
+
+/* Reduced motion for the source marquee: no scrolling; show the full text
+   wrapped inside the source column (all header rows stay aligned). */
+:global(body[data-dsh-claude-motion="reduced"]) .roundSource,
+:global(body[data-dsh-claude-motion="reduced"]) .roundTriggerText {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+  animation: none !important;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .entry,
+  .process,
+  .roundToggle,
+  .roundActivityIcon,
+  .roundChevron {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .process[data-resident-status="running"] .processLabel,
+  .roundStatus[data-status="running"] {
+    animation: none !important;
+    background-image: none !important;
+    color: var(--resident-status-running) !important;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .waitGlyph,
+  .rollValue {
+    animation: none !important;
+  }
+
+  .roundSource,
+  .roundTriggerText {
+    max-width: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: normal !important;
+    animation: none !important;
+    overflow-wrap: anywhere;
+  }
 }

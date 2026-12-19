@@ -1,6 +1,9 @@
 /** Internal-round blocks: header/event indicators, default-expanded scrollable events, stats footer. */
-import { memo, useCallback, useRef, type ReactNode } from 'react'
-import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconContextInjectionOutlineRegular,
+  IconSparkleRegular, IconThinkOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
 import {
@@ -8,7 +11,7 @@ import {
 } from '../resident/resident-turn.ts'
 import type { InternalRoundData } from './internal-rounds.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
-import { sourceLabel, triggerSummaryText } from './ResidentViews.tsx'
+import { isSystemTriggerKind, sourceLabel, triggerSummaryText } from './ResidentViews.tsx'
 import css from './Resident.module.css'
 
 function roundDurationText(ms: number): string {
@@ -34,6 +37,92 @@ function roundEventCount(round: InternalRoundData, key: typeof EVENT_KEYS[number
   if (key === 'thinking') return round.thoughtCount
   if (key === 'tool') return round.toolCallCount
   return round.recordCount
+}
+
+/** Source/trigger column: single-line ellipsis at rest; overflow-only marquee on hover/focus. */
+function RoundSource({ round, t, triggerSummary, systemTrigger }: {
+  readonly round: InternalRoundData
+  readonly t: ChatFlowSlotProps['t']
+  readonly triggerSummary: string
+  readonly systemTrigger: boolean
+}) {
+  const text = `${sourceLabel(t, round.triggerKind)}${triggerSummary !== '' ? `[${triggerSummary}]` : ''}`
+  const outerRef = useRef<HTMLSpanElement | null>(null)
+  const innerRef = useRef<HTMLSpanElement | null>(null)
+  const [distance, setDistance] = useState(0)
+  useLayoutEffect(() => {
+    const outer = outerRef.current
+    const inner = innerRef.current
+    if (outer === null || inner === null) return
+    const measure = (): void => {
+      const next = Math.max(0, Math.ceil(inner.scrollWidth - outer.clientWidth))
+      setDistance(prev => prev === next ? prev : next)
+    }
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    observer?.observe(outer)
+    observer?.observe(inner)
+    window.addEventListener('resize', measure)
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [text])
+  const overflow = distance > 1
+  const duration = Math.max(1.2, Math.min(9, distance / 38))
+  const style = {
+    '--resident-marquee-distance': `-${distance}px`,
+    '--resident-marquee-duration': `${duration.toFixed(2)}s`,
+  } as CSSProperties
+  return (
+    <span
+      ref={outerRef}
+      className={css.roundSource}
+      data-internal-round-source={round.triggerKind}
+      data-internal-round-source-label
+      data-internal-round-trigger="true"
+      data-internal-round-trigger-text={triggerSummary || undefined}
+      data-marquee-overflow={overflow ? 'true' : 'false'}
+      data-marquee-distance={distance}
+      style={style}
+    >
+      {systemTrigger && (
+        <span className={css.triggerIcon} data-internal-round-system-icon="true" aria-hidden="true"><IconContextInjectionOutlineRegular size={12} /></span>
+      )}
+      <span ref={innerRef} className={css.roundTriggerText} data-resident-marquee-text="true">{text}</span>
+    </span>
+  )
+}
+
+function RoundHeaderTokens({ round, t, triggerSummary, systemTrigger, durationMs }: {
+  readonly round: InternalRoundData
+  readonly t: ChatFlowSlotProps['t']
+  readonly triggerSummary: string
+  readonly systemTrigger: boolean
+  readonly durationMs: number
+}) {
+  return (
+    <>
+      <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
+      <span className={css.roundEventsIndicators} data-internal-round-event-indicators="true">
+        {EVENT_KEYS.map((key) => {
+          const count = roundEventCount(round, key)
+          if (count <= 0) return null
+          return (
+            <span
+              key={key}
+              className={css.roundEventIndicator}
+              data-round-event-indicator={key}
+              data-round-event-count={count}
+            >
+              <span key={count} className={css.rollValue} data-round-event-roll="true">{t(`resident.stats.${key}`, { count })}</span>{' '}
+            </span>
+          )
+        })}
+      </span>
+      <RoundSource round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} />
+      {round.triggerTime > 0 && <span className={css.roundTime} data-internal-round-time="true">{formatClock(round.triggerTime)}</span>}
+      <span className={css.roundStatus} data-status={round.phase} data-internal-round-status-token="true">{t(phaseKey(round.phase))}</span>
+      <span className={css.roundDuration} data-internal-round-duration={durationMs}>{roundDurationText(durationMs)}</span>
+    </>
+  )
 }
 
 export interface ResidentRoundBlockProps {
@@ -71,10 +160,13 @@ export const ResidentRoundBlock = memo(function ResidentRoundBlock({
     ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
   const open = outerKey === 0 ? true : storedOpen
   const collapsed = active && foldable && !open
-  // v0.0.5: when the long turn is expanded, each round's thinking/tool event
-  // list starts collapsed; the round's visible output report stays visible.
+  // v0.0.5+ (t95): completed/waiting rounds default collapsed; the currently
+  // executing round is auto-expanded while running and auto-collapses once it
+  // ends (next running round auto-expands). A manual toggle on a completed
+  // round is stored and respected; outer collapse still hides everything.
+  const roundDefaultOpen = round.phase === 'running'
   const roundOpen = useStore(state => active && data !== undefined
-    ? residentRoundOpen(state, data.turn, round.index, false) : false)
+    ? residentRoundOpen(state, data.turn, round.index, roundDefaultOpen) : roundDefaultOpen)
   const roundCollapsed = active && !roundOpen
 
   const revealOuter = useCallback(() => {
@@ -96,6 +188,11 @@ export const ResidentRoundBlock = memo(function ResidentRoundBlock({
   const toggleRound = (): void => { actions.setResidentRoundOpen(data.turn, round.index, !roundOpen) }
   const steps = round.steps.join(',')
   const hasProcess = Array.isArray(processRows) ? processRows.length > 0 : processRows !== undefined && processRows !== null && processRows !== false
+  const triggerSummary = triggerSummaryText(t, round.triggerKind, round.triggerSummary)
+  const systemTrigger = isSystemTriggerKind(round.triggerKind)
+  const activityIcon = round.thoughtCount > 0
+    ? <IconThinkOutlineRegular />
+    : round.toolCallCount > 0 ? <IconSparkleRegular size={14} /> : <IconContextInjectionOutlineRegular size={14} />
   const roundTimes = (data.entries ?? [])
     .filter(entry => round.steps.includes(entry.step))
     .map(entry => entry.time)
@@ -132,41 +229,30 @@ export const ResidentRoundBlock = memo(function ResidentRoundBlock({
         data-chat-flow-kind="internal-round-header"
         data-chat-turn={round.turn}
       >
-        <button
-          type="button"
-          className={css.roundToggle}
-          aria-expanded={roundOpen}
-          data-turn-trigger=""
-          onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
-        >
-          <span className={css.roundChevron} aria-hidden="true"><IconChevronDownOutlineRegular size={12} /></span>
-          <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
-          <span className={css.roundEventsIndicators} data-internal-round-event-indicators="true">
-            {EVENT_KEYS.map((key) => {
-              const count = roundEventCount(round, key)
-              if (count <= 0) return null
-              return (
-                <span
-                  key={key}
-                  className={css.roundEventIndicator}
-                  data-round-event-indicator={key}
-                  data-round-event-count={count}
-                >
-                  {t(`resident.stats.${key}`, { count })}
-                </span>
-              )
-            })}
-          </span>
-          <span className={css.roundSource} data-internal-round-source-label data-internal-round-trigger="true" data-internal-round-trigger-text={triggerSummaryText(t, round.triggerKind, round.triggerSummary) || undefined}>
-            {(() => {
-              const summaryText = triggerSummaryText(t, round.triggerKind, round.triggerSummary)
-              return <>{sourceLabel(t, round.triggerKind)}{summaryText !== '' ? `[${summaryText}]` : ''}</>
-            })()}
-          </span>
-          {round.triggerTime > 0 && <span className={css.roundTime} data-internal-round-time="true">{formatClock(round.triggerTime)}</span>}
-          <span className={css.roundStatus} data-status={round.phase} data-internal-round-status-token="true">{t(phaseKey(round.phase))}</span>
-          <span className={css.roundDuration} data-internal-round-duration={durationMs}>{roundDurationText(durationMs)}</span>
-        </button>
+        {hasProcess ? (
+          <button
+            type="button"
+            className={css.roundToggle}
+            aria-expanded={roundOpen}
+            data-turn-trigger=""
+            onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
+          >
+            <span className={css.roundLeading} aria-hidden="true">
+              <span className={css.roundActivityIcon} data-internal-round-activity-icon="true">{activityIcon}</span>
+              <span className={css.roundChevron} data-internal-round-chevron="true">
+                {roundOpen ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
+              </span>
+            </span>
+            <RoundHeaderTokens round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} durationMs={durationMs} />
+          </button>
+        ) : (
+          <div className={css.roundStatic} data-internal-round-static="true">
+            <span className={css.roundLeading} aria-hidden="true">
+              <span className={css.roundActivityIcon} data-internal-round-activity-icon="true">{activityIcon}</span>
+            </span>
+            <RoundHeaderTokens round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} durationMs={durationMs} />
+          </div>
+        )}
       </div>
       {hasProcess && (
         <div

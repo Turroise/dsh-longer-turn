@@ -3,6 +3,51 @@
 本文件记录 `dsh-longer-turn`（原名 `dsh-turn-resident`）的重要变更。版本号沿用 v0.0.1 / v0.0.2
 建立的 `0.0.x` 版本线。
 
+## [0.0.5.1] — 2026-12-19（已发布）
+
+已发布 v0.0.5 之上的 UI 对齐补丁发布。**v0.0.5 为前一发布**，其 tag/release/commit `226dc92` 不重写。Host core
+（`ecd3ba4a…`）、kernel 与 watcher 保持 v0.0.5 不变；**不包含** v0.0.6 的 round-report-style prompt
+改动（t96/t98）。离线检查与真实 3080 同会话复验均已通过；v0.0.5.1 现为最新发布。
+
+### 变更
+
+- **全面对齐 `dsh-claude-style` 主题视觉语言**（已批准 A1–A11/B1–B8/C）：轮次头部采用 14px/500
+  纯文字 label-tertiary + tabular 数字（去掉自造 pill/600 加粗）；过程框按主题 `processRows`
+  模式自适应（当前验证 profile 为 flat：无框行 + divider；column 模式用主题边框列、inline divider
+  与 400px/50vh 上限）；外层状态行采用官方结构（左 label、右 chevron、去掉自造 dot；等待用主题
+  awaiting 色，运行用主题 shimmer/sweep）；累计统计降权为主题 stats 脚注并贴近开关
+  （`Output` 留在累计统计，不进入轮次 header）；390px 窄屏适配/省略、暗色层次对齐；forced plain
+  轮次保留不可点击的静态 header。
+- **运行中的内部轮次自动展开**：内部轮次运行中自动展开事件列表，结束后自动折叠，下一个运行轮次
+  再次自动展开；已完成轮次默认收起（仍可手动展开）；外层收起仍隐藏全部过程；外层/轮次切换与
+  节点身份变化不丢状态。
+- **真实 DSH 运行中轮次归属修复（t101）**：真实 DSH 在 step 开始时会注入非 trigger context；
+  此前以被排除的 context 作为 group anchor，导致整个运行中轮次泄漏到原生 `[data-step-process]`
+  组。现在节点级排除仅针对 `entry.kind === 'node'`，group 归属由真实过程内容决定；round-events
+  模式下过滤非 trigger context 成员，空组不渲染；运行中事件留在 round block 内，完成态自动折叠
+  保持不变。新增 `suite-live-context-group`（5 项）；UI **186/186**。
+- **轮次头部跑马灯与右侧 meta 对齐**：来源/触发文本单行溢出时静止显示省略号；鼠标悬停或键盘
+  focus 取消省略号并平滑向左滚动展示隐藏后半段，移出恢复；仅溢出时触发，尊重
+  `prefers-reduced-motion`。来源区 `flex: min-width: 0` 截断，右侧 meta 列（时间/状态/时长）
+  固定列宽对齐，长来源不再推挤右侧，窄屏不破。
+- **移除事件间细线并统一事件行宽度**：去掉 flat/column 两处相邻 thinking/tool/context 行之间的
+  `.5px` 分隔线；所有事件行（含嵌套原生 group 内行）使用相同全宽 box-sizing/padding/margin，并加
+  DOM 宽度断言。
+- **动效与主题对齐**：120ms 反馈、3s title-shine sweep、1.2s waiting breathe、0.16s count roll、
+  运行 sweep/shimmer、展开/折叠、hover/focus、glyph/pulse、fade mask 均对齐主题 timing/keyframes
+  并尊重 reduced-motion；用 computed styles/keyframes 断言；已获认可的展开/折叠动效保持不变。
+- **仅 UI 补丁**：Host core 保持 v0.0.5 的 `ecd3ba4a…`，kernel/watcher 未变；不包含
+  round-report-style prompt（属于 v0.0.6）。
+
+### 验证（已发布；离线 + 真实 3080）
+
+- WebUI 套件在 DSH 0.3.0-rc.4 上 **186/186 PASS**（真实 profile 未改动），覆盖视觉对齐、运行中轮次自动展开、头部跑马灯/右侧 meta 对齐、移除事件间细线、事件行等宽、动效/keyframes 断言与真实 DSH context-group 归属（`suite-live-context-group`）。
+- Host 套件 **550/550 PASS**（保持 v0.0.5 Host 未变）；watcher **142/142 PASS**。
+- 打包检查：Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；公共脱敏 UI 重建；`after-turn-upgrade.sh --dry-run` preflight OK。
+- **真实 3080 同会话复验（t103）：27/27 PASS**（已安装 v0.0.5.1、复用现有会话、未新建会话）：运行中轮次 header open/aria true；`[data-resident-round-events-content]` 可见并含 2 条 tool 行 + context 行，outsideCount=0，无可见原生 step-process 泄漏；稳态采样 5/5 干净；完成后轮次自动折叠且行仍挂载；border-top=0；等宽（742.39 px，x=339.61）；无横向溢出；header/meta/duration/final 完整；无 resident console/page 错误。首次 live smoke（t100）19/21，暴露运行中轮次原生泄漏；t101 修复 live-context 分组归属。
+- v0.0.5 为前一发布，不重写；v0.0.5.1 为最新发布。v0.0.5.1 不包含 v0.0.6 的 round-report-style prompt 改动（t96/t98）。
+- 已知限制：A10 count roll 为整计数滚动（非逐位）；跑马灯单次滚动；column 模式过程框在 shadow 下验证（真实 profile 使用 `processRows=flat`）；轻微瞬时——turn 开始约前 3 帧，2 条 context 行可能短暂出现在 round events 外 / 1 个原生 wrapper 中，随后收敛（稳态 5/5 干净）。
+
 ## [0.0.5] — 2026-12-19（已发布）
 
 本发布接续已发布的 v0.0.3，位于 `0.0.x` 版本线，是**最新发布**（v0.0.3 为前一发布）；中间的 v0.0.4 候选从未发布，已并入 v0.0.5。离线检查与已安装 v0.0.5 构建的真实 3080 验收均已通过；唯一已知限制（all-gone live 路径由 headless 测试覆盖，而非新的现场用例）记录在验证部分。

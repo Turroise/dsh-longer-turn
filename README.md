@@ -2,15 +2,48 @@
 
 # DSH Longer Turn
 
-**v0.0.5** (released 2026-12-19) — event-driven resident single-turn execution and collapsible task-container presentation for DeepSeek Harness (DSH). Changelog: [CHANGELOG.md](CHANGELOG.md).
+**v0.0.5.1** (released 2026-12-19) — event-driven resident single-turn execution and collapsible task-container presentation for DeepSeek Harness (DSH). Changelog: [CHANGELOG.md](CHANGELOG.md).
 
-**Version line:** v0.0.5 continues the `0.0.x` line from released v0.0.3 and is the **latest release** (v0.0.3 is the prior release). The intermediate v0.0.4 candidate was never released and is folded into v0.0.5. The earlier `v1.0.0` tag/release was a misnumbered jump and has been withdrawn (release and tag removed; commit `85c02cf` retained in history); its features are included in v0.0.3 (see the changelog).
+**Version line:** **v0.0.5.1** is a UI-alignment patch release on top of **v0.0.5**; v0.0.5 is the previous release and its tag/release/commit `226dc92` are not rewritten. v0.0.5 continues the `0.0.x` line from v0.0.3 (the prior release); the intermediate v0.0.4 candidate was never released and is folded into v0.0.5. The earlier `v1.0.0` tag/release was a misnumbered jump and has been withdrawn (release and tag removed; commit `85c02cf` retained in history); its features are included in v0.0.3 (see the changelog).
 
 This project keeps a long-running task in **one DSH turn** while subagents, background jobs, humans, watchers, and sentinel events keep arriving. Waiting is event-driven: no polling, no model heartbeat, no frozen session, and no tool call held open to keep the turn alive. The WebUI gathers intermediate reasoning, text, tool output, GenUI cards, and text tables into a two-level collapsible process region that folds per response and collapses to the final report when the turn completes.
 
 The project was formerly named **dsh-turn-resident** (v0.0.2). A legacy v0.0.2 installation can be migrated in place with `scripts/install.sh --upgrade`; see [Upgrading from dsh-turn-resident / earlier versions](#upgrading-from-dsh-turn-resident--earlier-versions).
 
 Pinned baseline: **DSH 0.3.0-rc.4**, with `@deepseek-ai/dsh-agent-loop` and `@deepseek-ai/dsh-client-ui-chat` **0.3.0-rc.4**. Optional visual integration: **dsh-claude-style 0.23.2/0.23.3/0.23.4**. Optional test integration: **@changfenhuang/dsh-genui 0.18.2**.
+
+## Changes in v0.0.5.1 (released)
+
+- **Full visual alignment with the `dsh-claude-style` theme language** (approved A1–A11/B1–B8/C):
+  round headers use 14px/500 pure tertiary text with tabular numbers (no custom pill/bold); the
+  process box adapts to the theme's `processRows` mode (flat rows with dividers in the verified
+  profile; the theme's column box with border, inline divider and 400px/50vh cap when column mode is
+  active); the outer status row follows the official structure (label left, chevron right, no custom
+  dot; waiting uses the theme awaiting color and running uses the theme shimmer/sweep); cumulative
+  statistics are low-weight theme footnote text near the toggle (`Output` stays in cumulative stats,
+  not in the round header); narrow 390px layouts fit with ellipsis, dark-mode hierarchy is aligned,
+  and forced plain turns keep a non-clickable static header.
+- **Running internal rounds auto-expand.** While an internal round is running its event list opens
+  automatically; when the round ends it collapses automatically, and the next running round opens
+  again. Completed rounds are collapsed by default (manual expand still works). Collapsing the outer
+  process still hides all rounds; state survives outer/round toggles and node identity changes.
+- **Live-DSH active-round grouping fix (t101).** Real DSH injects non-trigger context entries at step start; those context members were previously used as a group anchor and caused the whole running round to leak into the native `[data-step-process]` group. Node-level exclusion now applies only to `entry.kind === 'node'`; group ownership follows real process content, non-trigger context members are filtered out in round-events mode, and empty groups render nothing. Running-round events stay inside the round block, and completion collapse is preserved. New `suite-live-context-group` (5 checks).
+- **Round-header marquee and aligned meta columns.** When the source/trigger text overflows one line
+  it shows an ellipsis at rest; hover or keyboard focus cancels the ellipsis and smoothly scrolls the
+  hidden tail into view, restoring on leave. It only triggers when overflowing and respects
+  `prefers-reduced-motion`. Source text uses `flex: min-width: 0` truncation while the right-hand
+  meta columns (time/status/duration) are aligned and fixed-width so long sources no longer push
+  them around, including on narrow screens.
+- **Removed inter-event divider lines and equalized event row widths.** The `.5px` border between
+  adjacent thinking/tool/context rows (flat and column modes) is removed; all event rows, including
+  rows nested in native groups, use the same full-width box model, padding and margins, with DOM
+  width assertions.
+- **Animation parity with the theme.** 120ms feedback, the 3s title-shine sweep, 1.2s waiting
+  breathe, 0.16s count roll, running sweep/shimmer, expand/collapse, hover/focus, glyph/pulse and
+  fade masks are aligned to theme timings/keyframes and respect reduced motion, with computed-style
+  and keyframe assertions; the already-approved expand/collapse motion is unchanged.
+- **UI-only patch.** Host core remains v0.0.5's `ecd3ba4a…`, and kernel/watcher are unchanged.
+  **The v0.0.6 round-report-style prompt changes (t96/t98) are not included in v0.0.5.1.**
 
 ## Changes in v0.0.5 (released)
 
@@ -222,6 +255,8 @@ LICENSES/  THIRD_PARTY_NOTICES.md
 - Installing into a live profile and restarting `dsh web` require the user's explicit approval and are not performed by these scripts without `--allow-real-profile` (and the restart is always a user/host action).
 
 ## Verification
+
+**v0.0.5.1 released and verified on DSH 0.3.0-rc.4 with theme 0.23.4:** WebUI suite **186/186 PASS** (real profile unchanged) — covers the full visual alignment, active-running round auto-expand, header marquee/right-meta columns, removed event dividers, equal event-row widths, animation/keyframe parity and live-context group ownership (`suite-live-context-group`, 5 checks); Host suite **550/550 PASS** (unchanged v0.0.5 Host `ecd3ba4a…`); watcher **142/142 PASS**; Plugins visibility/switching **8/8**; joint smoke **22/22 shadow + 22/22 profile**; manifests 0 mismatch; `after-turn-upgrade.sh --dry-run` preflight OK. **Real 3080 same-session re-verification (t103): 27/27 PASS** on the installed v0.0.5.1 build reusing an existing session (no new session created): running round header open/aria true; `[data-resident-round-events-content]` visible with 2 tool rows + context rows inside, outsideCount=0, no visible native step-process leak; steady samples 5/5 clean; after completion the round auto-collapsed with rows still mounted; border-top=0, equal widths (742.39 px at x=339.61), no horizontal overflow, header/meta/duration/final report intact, no resident console errors and no page errors. The initial live smoke (t100) passed 19/21 and exposed the running-round native leak in the real DSH context-injection path; t101 fixed the live-context group ownership. v0.0.5 is the previous release and is not rewritten. v0.0.5.1 does **not** include the v0.0.6 round-report-style prompt changes (t96/t98). Known limitations: A10 count roll is per-count (not per-digit); the marquee runs a single pass; the column-mode process box was verified in shadow mode (the real profile uses `processRows=flat`); minor transient — during roughly the first 3 frames of a turn, 2 context rows can briefly appear outside the round events content / in 1 native wrapper before settling (steady 5/5 samples clean).
 
 **v0.0.5 released and verified on DSH 0.3.0-rc.4 with theme 0.23.4** (real profile unchanged by offline checks): WebUI suite **160/160 PASS** — covers the outer toggle above the final report, collapsed round events, simplified round header, OFF theme-native scroll box/per-event rows, official `Switch` layout at 1440/1280/390 in both themes, `/long-turn` per-turn force with the switch OFF/ON, plain-answer auto/forced turns, per-session historical OFF/ON, auto-completed rendering/`pendingHolds`, waiting state/synthetic trigger labels, outer motion/perf and stale-poll regression checks; Host suite **550/550 PASS** (including `/long-turn`, auto holds, wait/finish/detach intent, owned holds, all-gone/timeout/lost-holds and resume); watcher suite **142/142 PASS** (including `resident-gate` auto sentinel delivery and `SentinelCompat.pendingFor`); Plugins visibility/switching **8/8**; joint smoke **22/22 shadow + 22/22 profile** (internal and public); manifests 0 mismatch; `after-turn-upgrade.sh --dry-run` preflight OK. **Final-build real 3080 acceptance** passed: watcher-min **123/123** (stamp 2026-12-19T0028), job **133/133** (stamp 2026-12-19T0045), `/long-turn` **13/13** (stamp 2026-12-19T1018, OFF+ON), lifecycle **5/5** (stamp 2026-12-19T1020: await-user, timeout, finish-detach, no-source, unrelated-hold), 1-hour multi-event auto **11/11** (stamp 2026-12-19T1012, 10:11:15–11:14:08 CST / 3,773s single turn, 6 wakes = 4 jobs + 2 sentinel, 5 adapter requests, 0 idle requests, qualified final report/turn end), and AgentTeams `--members` **7/7** for turn 114 and **7/7** for the final post-deploy captain turn 118 (6 completion notifications as same-turn internal steps, 4 members idle at captain end). **Known limitation:** the all-gone live path was NOT_RUN in the live lifecycle run (the fresh harness lacks a silent-disappear source); all-gone semantics are covered by headless core **550/550** and the lifecycle self-test — all other lifecycle paths were real-verified. v0.0.4 was never released and the previous 12-hour plan is cancelled; prior v0.0.3 live evidence remains historical.
 

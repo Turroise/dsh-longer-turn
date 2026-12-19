@@ -1,5 +1,5 @@
 /** Stable process container; display policy changes visibility, never member parents. */
-import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   IconAgentsOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular, IconChevronDownOutlineRegular,
   IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconContextInjectionOutlineRegular, IconEditOutlineRegular,
@@ -7,6 +7,7 @@ import {
   IconThinkOutlineRegular, TextShimmer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GroupKey, NodeReference } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
 import type { ChatStoreState } from '../contract/store.ts'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
@@ -14,7 +15,7 @@ import { residentEntryOpen, residentOuterOpen, residentRoundOpen, turnProcessOpe
 import {
   residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentNodeGate,
 } from '../resident/resident-turn.ts'
-import type { InternalRoundRef } from './internal-rounds.ts'
+import { isTriggerSourceKind, type InternalRoundRef } from './internal-rounds.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
@@ -167,6 +168,21 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
   const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
   const eventsMode = props.residentRoundEvents === true
+  // In round-events mode the group body is the single event list. A live group
+  // can be anchored on a non-trigger context injection and therefore carry
+  // those context nodes as members; they are not round records (the round
+  // entry list excludes them and only counts trigger context), so filter them
+  // here instead of rendering system-context rows inside the event box. Trigger
+  // contexts (team-message / sentinel / ...) stay visible as records.
+  const visibleMembers = useMemo(() => {
+    if (!eventsMode || members === undefined) return members
+    return members.filter(member => {
+      const node = props.nodeStore.get(member.key) as ChatNode | undefined
+      if (node?.kind !== 'context') return true
+      const source = (node.data as { source?: { kind?: string } } | undefined)?.source
+      return isTriggerSourceKind(source?.kind)
+    })
+  }, [eventsMode, members, props.nodeStore])
   const roundMode = residentActive && props.internalRound !== undefined
   const roundIndex = props.internalRound?.index
   const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
@@ -250,6 +266,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const [closingCap, setClosingCap] = useState(shownCap ?? true)
   if (shownCap !== undefined && shownCap !== closingCap) setClosingCap(shownCap)
   if (members === undefined) return null
+  if (eventsMode && (visibleMembers === undefined || visibleMembers.length === 0)) return null
   // Native/OFF groups stay bounded whenever they are open (theme-native scroll
   // box + fades); only the resident round-event groups (eventsMode) are
   // uncapped because the round block owns its single event scroll box.
@@ -282,7 +299,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
         {...events}>
         <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
-          <GroupMembers {...props} members={members} />
+          <GroupMembers {...props} members={visibleMembers ?? members} />
         </div>
       </div>
     </div>

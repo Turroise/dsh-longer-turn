@@ -14,6 +14,15 @@
 
 常驻模式默认按会话关闭。用 `turn_resident_enable` 开启，或在 profile 的 `turn-resident` 行配置 `autoEnable: true`。任务完成时调用 `turn_resident_finish`，随后按两步式最终报告执行：(1) 调用 `turn_resident_report_submit` 提交 `coveredSteps`/`unresolved`（不带报告正文）；(2) 下一个 assistant 响应以纯文本、无工具调用写出完整可见最终报告。Host 校验覆盖并在该纯文本边界封口。这使最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）。
 
+## v0.0.5.1：视觉对齐、运行中轮次自动展开、头部跑马灯（2026-12-19 已发布）
+
+- 全面对齐主题视觉：14px/500 纯文字轮次头部 + tabular 数字；flat/column 自适应过程框；官方外层状态行（左 label、右 chevron、无自造 dot）配主题等待/运行色与 sweep/shimmer；累计统计降权为开关旁脚注（`Output` 留在累计统计）；390px 适配、暗色层次与 forced-plain 不可点击静态 header。
+- 运行中的内部轮次自动展开事件列表，结束后自动折叠，下一个运行轮次再次展开；已完成轮次默认收起；手动展开、外层收起与节点身份保持不变。
+- 溢出来源/触发文本使用单次 hover/focus 跑马灯（静止省略号，平滑展示隐藏后半段，尊重 reduced-motion），右侧时间/状态/时长列保持对齐；移除事件间分隔线，所有事件行统一全宽 box model。
+- 动效对齐：120ms 反馈、3s title-shine、1.2s waiting breathe、0.16s count roll、sweep/shimmer、hover/focus 与 fade mask 对齐主题 timing/keyframes 与 reduced-motion。
+- 真实 DSH 运行中轮次归属修复（t101）：step 开始注入的非 trigger context 仅在节点级排除（不再作为 group anchor）；group 归属按真实过程内容决定，round-events 模式过滤非 trigger context 成员、空组不渲染；运行中事件留在 round block 内，无原生 step-process 泄漏，完成态折叠保持（新增 `suite-live-context-group` 5 项）。
+- 仅 UI 补丁与发布验证：Host（`ecd3ba4a…`）、kernel、watcher 保持 v0.0.5 不变，不包含 v0.0.6 round-report-style prompt。离线 UI 186/186、Host 550/550、watcher 142/142。真实 3080 同会话复验（t103）在已安装 v0.0.5.1 上 27/27 通过（运行中事件在 round block 内、outsideCount=0、无原生 step-process 泄漏、稳态 5/5 干净、完成后自动折叠且行保留；t100 首跑 19/21 暴露的泄漏由 t101 修复）。已知限制：A10 count roll 为整计数滚动、跑马灯单次滚动、column 框在 shadow 下验证（真实 profile 为 flat）、轻微瞬时——约前 3 帧可能短暂有 2 条 context 行在外后收敛。v0.0.5 为前一发布（不重写）；v0.0.5.1 为最新发布。
+
 ## v0.0.5：内联开关、按会话即时 OFF/ON、逐事件轮次
 
 - **外层交互行位于最终报告上方**：每个 turn 只有一个外层开关簇，位于所有内部轮次之后、最终报告之前（不再出现在轮次中间）；点击后向上展开，轮次保持时间顺序；收起时只留开关行与最终报告。

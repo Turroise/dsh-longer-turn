@@ -106,16 +106,42 @@ export const ChatFlow = memo(function ChatFlow({
       // single-round turns) uses the resident round block + event rows, so
       // native step-process headers / theme process summaries never appear
       // inside the ON presentation.
-      const round = step === undefined ? undefined : rounds.find(candidate =>
+      const isGroup = entry.kind === 'group'
+      const anchorSourceKind = (node.data as { source?: { kind?: string } } | undefined)?.source?.kind
+      // Non-trigger context injections are never event rows themselves. When
+      // one anchors a process group, the group's round membership is decided by
+      // the live members below, not by the anchor.
+      const contextAnchoredGroup = isGroup && node.kind === 'context' && !isTriggerSourceKind(anchorSourceKind)
+      let round = step === undefined ? undefined : rounds.find(candidate =>
         step >= candidate.firstStep && step <= candidate.lastStep)
-      const excluded = node.kind === 'user' || node.kind === 'steering'
-        || node.kind === 'resident-process' || node.kind === 'resident-entry'
-        || node.kind === 'turn-process' || node.kind === 'turn-tail'
-        || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
-        || node.kind === 'inherited-history'
-        || (node.kind === 'context' && !isTriggerSourceKind((node.data as { source?: { kind?: string } } | undefined)?.source?.kind))
-        || (node.kind === 'assistant-step' && entry.kind === 'node' && entry.groupPart === 'response'
-          && residentData.finalStep === step)
+      // t101: a live step's process group is anchored on its FIRST member. In
+      // a real streaming turn the first member is a non-trigger context
+      // injection (agent-instructions / runtime-context / ...) whose own node
+      // is excluded from event rows; while the step is running that context is
+      // grouped together with the step's reasoning and tool rows. Resolving the
+      // round only from the anchor node and then applying the anchor's
+      // node-level exclusion dropped the whole group onto the native process
+      // path (native summary/header leak outside the round). For a live round
+      // with real process content (thinking/tool), assign such a group to that
+      // running round (also covering turn-level anchors with no step yet).
+      // Completed context-only groups keep the old exclusion so a plain-answer
+      // turn stays a header-only static round. ChatGroupSeat filters the
+      // non-trigger context members when it renders in round-events mode.
+      const roundHasProcessContent = round !== undefined && (round.thoughtCount > 0 || round.toolCallCount > 0)
+      if (round === undefined && contextAnchoredGroup) {
+        round = rounds.find(candidate => candidate.phase === 'running' && (candidate.thoughtCount > 0 || candidate.toolCallCount > 0))
+      }
+      const processRound = round !== undefined && (round.thoughtCount > 0 || round.toolCallCount > 0)
+      const excluded = isGroup
+        ? contextAnchoredGroup && !(roundHasProcessContent || processRound)
+        : (node.kind === 'user' || node.kind === 'steering'
+          || node.kind === 'resident-process' || node.kind === 'resident-entry'
+          || node.kind === 'turn-process' || node.kind === 'turn-tail'
+          || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
+          || node.kind === 'inherited-history'
+          || (node.kind === 'context' && !isTriggerSourceKind(anchorSourceKind))
+          || (node.kind === 'assistant-step' && entry.groupPart === 'response'
+            && residentData.finalStep === step))
       if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false, turn }
       return {
         skip: false, turn, round, showHeader: false, showFooter: false,

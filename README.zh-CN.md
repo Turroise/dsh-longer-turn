@@ -2,15 +2,41 @@
 
 # DSH Longer Turn（长任务常驻）
 
-**v0.0.5**（2026-12-19 已发布）— 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+**v0.0.5.1**（2026-12-19 已发布）— 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
-**版本线：** v0.0.5 接续已发布的 v0.0.3，位于 `0.0.x` 版本线，是**最新发布**（v0.0.3 为前一发布）。中间的 v0.0.4 候选从未发布，已并入 v0.0.5。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
+**版本线：** **v0.0.5.1** 是 **v0.0.5** 之上的 UI 对齐补丁发布；v0.0.5 为前一发布，其 tag/release/commit `226dc92` 不重写。v0.0.5 接续 v0.0.3 的 `0.0.x` 版本线（v0.0.3 为前一发布）；中间的 v0.0.4 候选从未发布，已并入 v0.0.5。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
 
 这个项目让长任务始终停留在**同一个 DSH turn** 中，同时持续接收子代理、后台 job、人工、自建 watcher 和 sentinel 事件。等待由宿主事件驱动：不轮询、不注入模型心跳、不冻结会话、也不靠一个悬置的 tool call 维持 turn。WebUI 把中间思维链、文本、工具产出、GenUI 交互卡片和文本化表格收进两级可折叠过程区：每个响应输出完毕后收起，整轮取得合格最终报告后外层收起，只留下最终报告。
 
 项目原名 **dsh-turn-resident**（v0.0.2）。旧 v0.0.2 安装可通过 `scripts/install.sh --upgrade` 就地迁移；见[从 dsh-turn-resident / 旧版本升级](#从-dsh-turn-resident--旧版本升级)。
 
 固定基线：**DSH 0.3.0-rc.4**，其中 `@deepseek-ai/dsh-agent-loop` 与 `@deepseek-ai/dsh-client-ui-chat` 均锁定 **0.3.0-rc.4**。可选视觉适配：**dsh-claude-style 0.23.2/0.23.3/0.23.4**。可选测试集成：**@changfenhuang/dsh-genui 0.18.2**。
+
+## v0.0.5.1 变更（已发布）
+
+- **全面对齐 `dsh-claude-style` 主题视觉语言**（已批准 A1–A11/B1–B8/C）：轮次头部采用 14px/500
+  纯文字 label-tertiary + tabular 数字（去掉自造 pill/600 加粗）；过程框按主题 `processRows`
+  模式自适应（当前验证 profile 为 flat：无框行 + divider；column 模式用主题边框列、inline divider
+  与 400px/50vh 上限）；外层状态行采用官方结构（左 label、右 chevron、去掉自造 dot；等待用主题
+  awaiting 色，运行用主题 shimmer/sweep）；累计统计降权为主题 stats 脚注并贴近开关
+  （`Output` 留在累计统计，不进入轮次 header）；390px 窄屏适配/省略、暗色层次对齐；forced plain
+  轮次保留不可点击的静态 header。
+- **运行中的内部轮次自动展开**：内部轮次运行中自动展开事件列表，结束后自动折叠，下一个运行轮次
+  再次自动展开；已完成轮次默认收起（仍可手动展开）；外层收起仍隐藏全部过程；外层/轮次切换与
+  节点身份变化不丢状态。
+- **真实 DSH 运行中轮次归属修复（t101）**：真实 DSH 在 step 开始时会注入非 trigger context；此前以被排除的 context 作为 group anchor，导致整个运行中轮次泄漏到原生 `[data-step-process]` 组。现在节点级排除仅针对 `entry.kind === 'node'`，group 归属由真实过程内容决定；round-events 模式下过滤非 trigger context 成员，空组不渲染；运行中事件留在 round block 内，完成态自动折叠保持不变。新增 `suite-live-context-group`（5 项）。
+- **轮次头部跑马灯与右侧 meta 对齐**：来源/触发文本单行溢出时静止显示省略号；鼠标悬停或键盘
+  focus 取消省略号并平滑向左滚动展示隐藏后半段，移出恢复；仅溢出时触发，尊重
+  `prefers-reduced-motion`。来源区 `flex: min-width: 0` 截断，右侧 meta 列（时间/状态/时长）
+  固定列宽对齐，长来源不再推挤右侧，窄屏不破。
+- **移除事件间细线并统一事件行宽度**：去掉 flat/column 两处相邻 thinking/tool/context 行之间的
+  `.5px` 分隔线；所有事件行（含嵌套原生 group 内行）使用相同全宽 box-sizing/padding/margin，并加
+  DOM 宽度断言。
+- **动效与主题对齐**：120ms 反馈、3s title-shine sweep、1.2s waiting breathe、0.16s count roll、
+  运行 sweep/shimmer、展开/折叠、hover/focus、glyph/pulse、fade mask 均对齐主题 timing/keyframes
+  并尊重 reduced-motion；用 computed styles/keyframes 断言；已获认可的展开/折叠动效保持不变。
+- **仅 UI 补丁**：Host core 保持 v0.0.5 的 `ecd3ba4a…`，kernel/watcher 未变；
+  **v0.0.6 的 round-report-style prompt 改动（t96/t98）不包含在 v0.0.5.1 中。**
 
 ## v0.0.5 变更（已发布）
 
@@ -221,6 +247,8 @@ LICENSES/  THIRD_PARTY_NOTICES.md
 - 写入真实 profile 与重启 `dsh web` 需要用户显式批准；脚本只有在传入 `--allow-real-profile` 时才会写入真实 `~/.dsh`，且重启始终由用户/宿主执行。
 
 ## 验证
+
+**v0.0.5.1 已发布并验证于 DSH 0.3.0-rc.4 与主题 0.23.4**（离线检查未改动真实 profile）：WebUI 套件 **186/186 PASS**——覆盖全面视觉对齐、运行中内部轮次自动展开、轮次头部跑马灯/右侧 meta 对齐、移除事件间细线、事件行等宽、动效/keyframes 断言与真实 DSH live-context 分组归属（`suite-live-context-group` 5 项）；Host 套件 **550/550 PASS**（保持 v0.0.5 Host `ecd3ba4a…` 未变）；watcher **142/142 PASS**；Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；`after-turn-upgrade.sh --dry-run` preflight OK。**真实 3080 同会话复验（t103）：27/27 PASS**（已安装 v0.0.5.1、复用现有会话、未新建会话）：运行中轮次 header open/aria true；`[data-resident-round-events-content]` 可见并含 2 条 tool 行 + context 行，outsideCount=0，无可见原生 step-process 泄漏；稳态采样 5/5 干净；完成后轮次自动折叠且行仍挂载；border-top=0、等宽（742.39 px，x=339.61）、无横向溢出、header/meta/duration/final 报告完整、无 resident console/page 错误。首次 live smoke（t100）19/21，暴露真实 DSH context 注入路径下运行中轮次原生泄漏；t101 修复 live-context 分组归属。v0.0.5 为前一发布，不重写。v0.0.5.1 **不包含** v0.0.6 的 round-report-style prompt 改动（t96/t98）。已知限制：A10 count roll 为整计数滚动（非逐位）；跑马灯单次滚动；column 模式过程框在 shadow 下验证（真实 profile 使用 `processRows=flat`）；轻微瞬时——turn 开始约前 3 帧，2 条 context 行可能短暂出现在 round events 外 / 1 个原生 wrapper 中，随后收敛（稳态 5/5 干净）。
 
 **v0.0.5 已发布并验证于 DSH 0.3.0-rc.4 与主题 0.23.4**（离线检查未改动真实 profile）：WebUI 套件 **160/160 PASS**——覆盖外层交互行位于最终报告上方、轮次事件默认收起、单行简化轮次标题、OFF 主题原生滚动框/逐事件行、官方 `Switch` 1440/1280/390 双主题布局、`/long-turn` 在开关 OFF/ON 下的按 turn 强制生效、纯回答 auto/forced 轮、按会话历史 OFF/ON、auto 完成呈现/`pendingHolds`、waiting 状态/synthetic 触发标签、外层动效与 TDZ/rapid-toggle/stale-poll 回归；Host 套件 **550/550 PASS**（含 `/long-turn`、auto holds、wait/finish/detach 意图、owned holds、all-gone/timeout/lost-holds 与 resume）；watcher 套件 **142/142 PASS**（含 `resident-gate` auto sentinel 投递与 `SentinelCompat.pendingFor`）；Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**（内部与公共）；manifest 0 mismatch；`after-turn-upgrade.sh --dry-run` preflight OK。**最终构建真实 3080 验收**全部通过：watcher-min **123/123**（stamp 2026-12-19T0028）、job **133/133**（stamp 2026-12-19T0045）、`/long-turn` **13/13**（stamp 2026-12-19T1018，OFF+ON）、lifecycle **5/5**（stamp 2026-12-19T1020：await-user、timeout、finish-detach、no-source、unrelated-hold）、1 小时多事件 auto **11/11**（stamp 2026-12-19T1012，10:11:15–11:14:08 CST / 3,773s 单 turn，6 次唤醒 = 4 job + 2 sentinel，5 次 adapter 请求，0 次 idle 请求，合格最终报告/结束），AgentTeams `--members` turn 114 **7/7** 与最终部署后 captain turn 118 **7/7**（6 次完成通知作为同 turn 内部步骤，结束时 4 个成员均 idle）。**已知限制：** 实时 lifecycle 运行中 all-gone live 路径为 NOT_RUN（现场 harness 缺少 silent-disappear 源）；all-gone 语义由 headless core **550/550** 与 lifecycle self-test 覆盖，其余 lifecycle 路径均已真机验证。v0.0.4 从未发布，旧 12 小时计划已取消；v0.0.3 的真实验收证据保留为历史。
 

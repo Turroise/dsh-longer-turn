@@ -49,10 +49,17 @@ function formatClock(time: number): string {
   return `${hh}:${mm}`
 }
 
+export function isSystemTriggerKind(kind: string): boolean {
+  return /^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind)
+    || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)
+    || /^(?:wait|wait-timeout|wait-lost|lost-holds|turn-resident-wait|turn-resident\/wait-timeout)\b/.test(kind)
+    || kind === 'runtime-context' || kind === 'system'
+}
+
 export function sourceLabel(t: any, kind: string): string {
   const key = SOURCE_KEYS[kind]
   if (key !== undefined) return t(key)
-  if (/^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind) || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)) return t('resident.source.system')
+  if (isSystemTriggerKind(kind)) return t('resident.source.system')
   return t('resident.source.other')
 }
 
@@ -214,7 +221,7 @@ function ResidentProcessNodeContent(props: any) {
           <span className={css.statsTitle}>{t('resident.stats.title')}</span>
           {STAT_KEYS.map(key => (
             <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
-              {t(`resident.stats.${key}`, { count: stats[key] })}
+              <span key={stats[key]} className={css.rollValue} data-resident-stat-roll="true">{t(`resident.stats.${key}`, { count: stats[key] })}</span>
             </span>
           ))}
         </div>
@@ -257,16 +264,20 @@ function ResidentProcessNodeContent(props: any) {
           resident.setOuterOpen(!open)
         }}
       >
-        <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
-        <span className={css.statusDot} data-status={status} aria-hidden="true" />
-        <span className={css.processLabel} data-resident-header-label>{headerText}</span>
-        {roundCount > 1 && (
-          <span className={css.count} data-resident-header-rounds>
-            {t('resident.process.rounds', { count: roundCount })}
-          </span>
-        )}
+        <span className={css.processRow} data-resident-process-row="true">
+          <span className={css.processLabel} data-resident-header-label>{headerText}</span>
+          {roundCount > 1 && (
+            <span className={css.count} data-resident-header-rounds>
+              {t('resident.process.rounds', { count: roundCount })}
+            </span>
+          )}
+          <span className={css.chevron} data-resident-process-chevron="true" aria-hidden="true"><IconChevronDownOutlineRegular size={14} /></span>
+        </span>
         {waitingActive && waitText !== '' && (
-          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>{waitText}</span>
+          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>
+            <span className={css.waitGlyph} data-resident-wait-glyph="true" aria-hidden="true" />
+            <span className={css.waitText}>{waitText}</span>
+          </span>
         )}
       </button>
     </>

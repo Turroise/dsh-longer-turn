@@ -3,6 +3,76 @@
 All notable changes to `dsh-longer-turn` (formerly `dsh-turn-resident`) are documented here.
 The project follows semantic versioning within the `0.0.x` line established by v0.0.1 and v0.0.2.
 
+## [0.0.5.1] — 2026-12-19 (released)
+
+UI-alignment patch release on top of released v0.0.5. **v0.0.5 is the previous release** and its
+tag/release/commit `226dc92` are not rewritten. Host core (`ecd3ba4a…`), kernel and watcher are
+unchanged from v0.0.5; the v0.0.6 round-report-style prompt changes (t96/t98) are **not** included.
+Offline checks and real 3080 same-session re-verification have passed; v0.0.5.1 is the latest release.
+
+### Changed
+
+- **Full visual alignment with the `dsh-claude-style` theme language** (approved A1–A11/B1–B8/C):
+  round headers use 14px/500 pure tertiary text with tabular numbers (no custom pill/bold); the
+  process box adapts to the theme's `processRows` mode (flat rows with dividers in the verified
+  profile; the theme's column box with border, inline divider and 400px/50vh cap when column mode is
+  active); the outer status row follows the official structure (label left, chevron right, no custom
+  dot; waiting uses the theme awaiting color and running uses the theme shimmer/sweep); cumulative
+  statistics are low-weight theme footnote text near the toggle (`Output` stays in cumulative stats,
+  not in the round header); narrow 390px layouts fit with ellipsis, dark-mode hierarchy is aligned,
+  and forced plain turns keep a non-clickable static header.
+- **Running internal rounds auto-expand.** While an internal round is running its event list opens
+  automatically; when the round ends it collapses automatically, and the next running round opens
+  again. Completed rounds are collapsed by default (manual expand still works). Collapsing the outer
+  process still hides all rounds; state survives outer/round toggles and node identity changes.
+- **Live-DSH active-round grouping fix (t101).** Real DSH injects non-trigger context entries at step
+  start; those context members were previously used as a group anchor and caused the whole running
+  round to leak into the native `[data-step-process]` group. Node-level exclusion now applies only
+  to `entry.kind === 'node'`; group ownership follows real process content, non-trigger context
+  members are filtered out in round-events mode, and empty groups render nothing. Running-round
+  events stay inside the round block, and completion collapse is preserved. New
+  `suite-live-context-group` (5 checks); UI suite **186/186**.
+- **Round-header marquee and aligned meta columns.** When the source/trigger text overflows one line
+  it shows an ellipsis at rest; hover or keyboard focus cancels the ellipsis and smoothly scrolls the
+  hidden tail into view, restoring on leave. It only triggers when overflowing and respects
+  `prefers-reduced-motion`. Source text uses `flex: min-width: 0` truncation while the right-hand
+  meta columns (time/status/duration) are aligned and fixed-width so long sources no longer push
+  them around, including on narrow screens.
+- **Removed inter-event divider lines and equalized event row widths.** The `.5px` border between
+  adjacent thinking/tool/context rows (flat and column modes) is removed; all event rows, including
+  rows nested in native groups, use the same full-width box model, padding and margins, with DOM
+  width assertions.
+- **Animation parity with the theme.** 120ms feedback, the 3s title-shine sweep, 1.2s waiting
+  breathe, 0.16s count roll, running sweep/shimmer, expand/collapse, hover/focus, glyph/pulse and
+  fade masks are aligned to theme timings/keyframes and respect reduced motion, with computed-style
+  and keyframe assertions; the already-approved expand/collapse motion is unchanged.
+- **UI-only patch.** Host core remains v0.0.5's `ecd3ba4a…`; kernel/watcher unchanged; no
+  round-report-style prompt is included (that belongs to v0.0.6).
+
+### Verification (released; offline + real 3080)
+
+- WebUI suite **186/186 PASS** on DSH 0.3.0-rc.4 (real profile unchanged), including visual
+  alignment, active-round auto-expand, header marquee/right-meta columns, removed event dividers,
+  equal event-row widths, animation/keyframe parity and live-DSH context-group ownership
+  (`suite-live-context-group`).
+- Host suite **550/550 PASS** (unchanged v0.0.5 Host), watcher **142/142 PASS**.
+- Package checks: Plugins visibility/switching **8/8**; joint smoke **22/22 shadow + 22/22 profile**;
+  manifests 0 mismatch; public sanitized UI rebuild; `after-turn-upgrade.sh --dry-run` preflight OK.
+- **Real 3080 same-session re-verification (t103): 27/27 PASS** on the installed v0.0.5.1 build
+  reusing an existing session (no new session created): running round header open/aria true;
+  `[data-resident-round-events-content]` visible with 2 tool rows + context rows inside,
+  outsideCount=0, no visible native step-process leak; steady samples 5/5 clean; after completion
+  the round auto-collapsed with rows still mounted; border-top=0; equal widths (742.39 px at
+  x=339.61); no horizontal overflow; header/meta/duration/final intact; no resident console or
+  page errors. The initial live smoke (t100) passed 19/21 and exposed the running-round native
+  leak; t101 fixed live-context group ownership.
+- v0.0.5 is the previous release and is not rewritten; v0.0.5.1 is the latest release. v0.0.5.1
+  does not include the v0.0.6 round-report-style prompt changes (t96/t98).
+- Known limitations: the A10 count roll is per-count, not per-digit; the marquee is a single pass;
+  column-mode process boxes were verified in shadow mode (the real profile uses `processRows=flat`);
+  minor transient — during roughly the first 3 frames of a turn, 2 context rows can briefly appear
+  outside the round events content / in 1 native wrapper before settling (steady 5/5 clean).
+
 ## [0.0.5] — 2026-12-19 (released)
 
 This release continues the `0.0.x` line from released v0.0.3 and is the **latest release** (v0.0.3 is

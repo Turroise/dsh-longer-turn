@@ -67,11 +67,11 @@ for dirpath, dirnames, filenames in os.walk(root):
 bundle_pkg = os.path.join(root, BUNDLE_DIR, 'package.json')
 manifest = {
     'package': BUNDLE_NAME,
-    'packageVersion': ver(bundle_pkg) or '0.0.5',
+    'packageVersion': ver(bundle_pkg) or '0.0.5.1',
     'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     'pins': {
         'dsh': DSH_VERSION,
-        'dsh-longer-turn': ver(bundle_pkg) or '0.0.5',
+        'dsh-longer-turn': ver(bundle_pkg) or '0.0.5.1',
         'dsh-claude-style': '0.23.4',
         'dsh-client-ui-chat': DSH_VERSION,
         'dsh-agent-loop': DSH_VERSION,
@@ -81,7 +81,7 @@ manifest = {
     },
     'bundle': {
         'name': BUNDLE_NAME,
-        'version': ver(bundle_pkg) or '0.0.5',
+        'version': ver(bundle_pkg) or '0.0.5.1',
         'dir': BUNDLE_DIR,
         'declares': 'dsh.bundle.patch -> ./cordis.patch.yml',
     },

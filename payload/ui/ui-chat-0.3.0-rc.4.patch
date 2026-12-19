@@ -381,7 +381,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))
 diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 --- a/src/client/chat/ChatFlow.tsx	2026-12-18 11:05:38.009583644 +0800
-+++ b/src/client/chat/ChatFlow.tsx	2026-12-18 23:39:09.516780483 +0800
++++ b/src/client/chat/ChatFlow.tsx	2026-12-19 15:23:30.994365106 +0800
 @@ -1,10 +1,16 @@
  /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
 -import { memo, type ReactElement } from 'react'
@@ -409,7 +409,7 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
    const running = useSession(snapshot => snapshot.running)
    const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
    const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
-@@ -49,18 +57,238 @@
+@@ -49,18 +57,264 @@
      useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
      cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
    }
@@ -463,16 +463,42 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
 +      // single-round turns) uses the resident round block + event rows, so
 +      // native step-process headers / theme process summaries never appear
 +      // inside the ON presentation.
-+      const round = step === undefined ? undefined : rounds.find(candidate =>
++      const isGroup = entry.kind === 'group'
++      const anchorSourceKind = (node.data as { source?: { kind?: string } } | undefined)?.source?.kind
++      // Non-trigger context injections are never event rows themselves. When
++      // one anchors a process group, the group's round membership is decided by
++      // the live members below, not by the anchor.
++      const contextAnchoredGroup = isGroup && node.kind === 'context' && !isTriggerSourceKind(anchorSourceKind)
++      let round = step === undefined ? undefined : rounds.find(candidate =>
 +        step >= candidate.firstStep && step <= candidate.lastStep)
-+      const excluded = node.kind === 'user' || node.kind === 'steering'
-+        || node.kind === 'resident-process' || node.kind === 'resident-entry'
-+        || node.kind === 'turn-process' || node.kind === 'turn-tail'
-+        || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
-+        || node.kind === 'inherited-history'
-+        || (node.kind === 'context' && !isTriggerSourceKind((node.data as { source?: { kind?: string } } | undefined)?.source?.kind))
-+        || (node.kind === 'assistant-step' && entry.kind === 'node' && entry.groupPart === 'response'
-+          && residentData.finalStep === step)
++      // t101: a live step's process group is anchored on its FIRST member. In
++      // a real streaming turn the first member is a non-trigger context
++      // injection (agent-instructions / runtime-context / ...) whose own node
++      // is excluded from event rows; while the step is running that context is
++      // grouped together with the step's reasoning and tool rows. Resolving the
++      // round only from the anchor node and then applying the anchor's
++      // node-level exclusion dropped the whole group onto the native process
++      // path (native summary/header leak outside the round). For a live round
++      // with real process content (thinking/tool), assign such a group to that
++      // running round (also covering turn-level anchors with no step yet).
++      // Completed context-only groups keep the old exclusion so a plain-answer
++      // turn stays a header-only static round. ChatGroupSeat filters the
++      // non-trigger context members when it renders in round-events mode.
++      const roundHasProcessContent = round !== undefined && (round.thoughtCount > 0 || round.toolCallCount > 0)
++      if (round === undefined && contextAnchoredGroup) {
++        round = rounds.find(candidate => candidate.phase === 'running' && (candidate.thoughtCount > 0 || candidate.toolCallCount > 0))
++      }
++      const processRound = round !== undefined && (round.thoughtCount > 0 || round.toolCallCount > 0)
++      const excluded = isGroup
++        ? contextAnchoredGroup && !(roundHasProcessContent || processRound)
++        : (node.kind === 'user' || node.kind === 'steering'
++          || node.kind === 'resident-process' || node.kind === 'resident-entry'
++          || node.kind === 'turn-process' || node.kind === 'turn-tail'
++          || node.kind === 'turn-error' || node.kind === 'turn-max-tokens'
++          || node.kind === 'inherited-history'
++          || (node.kind === 'context' && !isTriggerSourceKind(anchorSourceKind))
++          || (node.kind === 'assistant-step' && entry.groupPart === 'response'
++            && residentData.finalStep === step))
 +      if (round === undefined || excluded) return { skip: false, showHeader: false, showFooter: false, turn }
 +      return {
 +        skip: false, turn, round, showHeader: false, showFooter: false,
@@ -656,8 +682,19 @@ diff -ruN a/src/client/chat/ChatFlow.tsx b/src/client/chat/ChatFlow.tsx
    // The first transcript echo opens the next Turn, whose first claim takes the
 diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.tsx
 --- a/src/client/chat/ChatGroupSeat.tsx	2026-12-18 11:05:38.009583644 +0800
-+++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-18 19:20:59.926339768 +0800
-@@ -10,7 +10,11 @@
++++ b/src/client/chat/ChatGroupSeat.tsx	2026-12-19 15:22:31.129864633 +0800
+@@ -1,5 +1,5 @@
+ /** Stable process container; display policy changes visibility, never member parents. */
+-import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
++import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+ import {
+   IconAgentsOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular, IconChevronDownOutlineRegular,
+   IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconContextInjectionOutlineRegular, IconEditOutlineRegular,
+@@ -7,10 +7,15 @@
+   IconThinkOutlineRegular, TextShimmer,
+ } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ import type { GroupKey, NodeReference } from '@deepseek-ai/dsh-client-ui-conversation/client'
++import type { ChatNode } from '../contract/chat-nodes.ts'
  import type { ProcessActivity, RunningProcessActivity } from '../contract/process-groups.ts'
  import type { ChatStoreState } from '../contract/store.ts'
  import type { ChatFlowSlotProps } from '../contract/slots.ts'
@@ -666,11 +703,11 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +import {
 +  residentOuterEligible, residentOuterFoldable, residentOuterKey, residentPresentationActive, useResidentNodeGate,
 +} from '../resident/resident-turn.ts'
-+import type { InternalRoundRef } from './internal-rounds.ts'
++import { isTriggerSourceKind, type InternalRoundRef } from './internal-rounds.ts'
  import { ChatNodeSeat } from './ChatNodeSeat.tsx'
  import { hiddenOrCollapsing } from './flow-motion.ts'
  import { chatRenderKey } from './render-entry.ts'
-@@ -18,12 +22,17 @@
+@@ -18,12 +23,17 @@
  import { useDisclosure } from './use-disclosure.ts'
  import { useProcessScroll } from './use-process-scroll.ts'
  import css from './ChatGroupSeat.module.css'
@@ -688,7 +725,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
  }
  const PROCESS_TITLE_MINIMUM_MS = 150
  
-@@ -90,6 +99,7 @@
+@@ -90,6 +100,7 @@
    readonly members: readonly NodeReference[]
  }) {
    return members.map(member => <ChatNodeSeat {...props} key={chatRenderKey(member)} nodeKey={member.key}
@@ -696,7 +733,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
      {...member.groupPart === undefined ? {} : { groupPart: member.groupPart }} />)
  })
  
-@@ -135,6 +145,7 @@
+@@ -135,6 +146,7 @@
  
  /** Render a process group with local disclosure and the existing outer-Turn visibility. */
  export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGroup, useGroupHeaderAction, ...props }: ChatGroupSeatProps) {
@@ -704,7 +741,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const members = useChatGroup(groupKey, group => group?.members)
    const turn = useChatGroup(groupKey, group => group?.data.turn)
    const closed = useChatGroup(groupKey, group => group?.data.closed)
-@@ -144,13 +155,45 @@
+@@ -144,13 +156,60 @@
    const bottom = props.useChatNodeBottom(firstKey)
    const deferCollapse = bottom === true && props.deferCollapse
    const presentation = props.useChatNodeProcess(firstKey)
@@ -720,6 +757,21 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
 +  const residentOuterOpenValue = outerKey === 0 ? true : residentOuterStored
 +  const residentOuterCollapsed = residentActive && outerFoldable && !residentOuterOpenValue
 +  const eventsMode = props.residentRoundEvents === true
++  // In round-events mode the group body is the single event list. A live group
++  // can be anchored on a non-trigger context injection and therefore carry
++  // those context nodes as members; they are not round records (the round
++  // entry list excludes them and only counts trigger context), so filter them
++  // here instead of rendering system-context rows inside the event box. Trigger
++  // contexts (team-message / sentinel / ...) stay visible as records.
++  const visibleMembers = useMemo(() => {
++    if (!eventsMode || members === undefined) return members
++    return members.filter(member => {
++      const node = props.nodeStore.get(member.key) as ChatNode | undefined
++      if (node?.kind !== 'context') return true
++      const source = (node.data as { source?: { kind?: string } } | undefined)?.source
++      return isTriggerSourceKind(source?.kind)
++    })
++  }, [eventsMode, members, props.nodeStore])
 +  const roundMode = residentActive && props.internalRound !== undefined
 +  const roundIndex = props.internalRound?.index
 +  const roundOpen = props.useStore(state => residentActive && turn !== undefined && roundIndex !== undefined
@@ -751,7 +803,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const reason = turnLocation?.end?.data.reason.kind
    const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
      || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
-@@ -158,11 +201,24 @@
+@@ -158,11 +217,24 @@
    const selectOpen = useCallback((state: Readonly<ChatStoreState>) => spec !== undefined
      && turnProcessOpen(state, spec, deferCollapse), [spec, deferCollapse])
    const storedOpen = props.useStore(selectOpen)
@@ -779,7 +831,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const rootRef = props.useGroupAction(outerHidden, revealOuter)
    // The header appears when a flat latest Turn becomes historical; it grows on the fold clock while the
    // body closes. A group whose whole Turn is folding never shows one in the frame it starts closing.
-@@ -173,10 +229,16 @@
+@@ -173,10 +245,16 @@
      if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
    }, [outerHidden, rootRef, setOpen])
    const reveal = useCallback(() => { setOpen(true) }, [setOpen])
@@ -798,7 +850,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    const toggle = useCallback(() => {
      if (!open) initialize(closed === false ? 'bottom' : 'top')
      setOpen(!open)
-@@ -184,23 +246,39 @@
+@@ -184,27 +262,44 @@
    // With next-input timing the height cap applies only to a group the reader opened. A closing body keeps
    // the cap it was last shown with, so the transition starts from what is on screen: a reader-opened group
    // closes from its cap, and a flat latest Turn becoming historical closes from its flat height.
@@ -809,6 +861,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
    if (members === undefined) return null
 -  const capped = grouped && (!deferCompletedTurns || (shownCap ?? closingCap))
 -  const classes = [css.body, !capped ? css.expandedBody : '',
++  if (eventsMode && (visibleMembers === undefined || visibleMembers.length === 0)) return null
 +  // Native/OFF groups stay bounded whenever they are open (theme-native scroll
 +  // box + fades); only the resident round-event groups (eventsMode) are
 +  // uncapped because the round block owns its single event scroll box.
@@ -847,6 +900,11 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
          data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
          {...events}>
          <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
+-          <GroupMembers {...props} members={members} />
++          <GroupMembers {...props} members={visibleMembers ?? members} />
+         </div>
+       </div>
+     </div>
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 --- a/src/client/chat/ChatNodeSeat.tsx	2026-12-18 11:05:38.010583669 +0800
 +++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-18 23:42:56.129458780 +0800
@@ -1192,11 +1250,14 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
          entryKey: routedNode.kind,
 diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRoundViews.tsx
 --- a/src/client/chat/InternalRoundViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/InternalRoundViews.tsx	2026-12-18 21:39:17.103030454 +0800
-@@ -0,0 +1,197 @@
++++ b/src/client/chat/InternalRoundViews.tsx	2026-12-19 14:05:35.432170501 +0800
+@@ -0,0 +1,283 @@
 +/** Internal-round blocks: header/event indicators, default-expanded scrollable events, stats footer. */
-+import { memo, useCallback, useRef, type ReactNode } from 'react'
-+import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
++import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
++import {
++  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconContextInjectionOutlineRegular,
++  IconSparkleRegular, IconThinkOutlineRegular,
++} from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import type { ChatFlowSlotProps } from '../contract/slots.ts'
 +import { residentOuterOpen, residentRoundOpen } from '../stores.ts'
 +import {
@@ -1204,7 +1265,7 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +} from '../resident/resident-turn.ts'
 +import type { InternalRoundData } from './internal-rounds.ts'
 +import { useProcessScroll } from './use-process-scroll.ts'
-+import { sourceLabel, triggerSummaryText } from './ResidentViews.tsx'
++import { isSystemTriggerKind, sourceLabel, triggerSummaryText } from './ResidentViews.tsx'
 +import css from './Resident.module.css'
 +
 +function roundDurationText(ms: number): string {
@@ -1230,6 +1291,92 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +  if (key === 'thinking') return round.thoughtCount
 +  if (key === 'tool') return round.toolCallCount
 +  return round.recordCount
++}
++
++/** Source/trigger column: single-line ellipsis at rest; overflow-only marquee on hover/focus. */
++function RoundSource({ round, t, triggerSummary, systemTrigger }: {
++  readonly round: InternalRoundData
++  readonly t: ChatFlowSlotProps['t']
++  readonly triggerSummary: string
++  readonly systemTrigger: boolean
++}) {
++  const text = `${sourceLabel(t, round.triggerKind)}${triggerSummary !== '' ? `[${triggerSummary}]` : ''}`
++  const outerRef = useRef<HTMLSpanElement | null>(null)
++  const innerRef = useRef<HTMLSpanElement | null>(null)
++  const [distance, setDistance] = useState(0)
++  useLayoutEffect(() => {
++    const outer = outerRef.current
++    const inner = innerRef.current
++    if (outer === null || inner === null) return
++    const measure = (): void => {
++      const next = Math.max(0, Math.ceil(inner.scrollWidth - outer.clientWidth))
++      setDistance(prev => prev === next ? prev : next)
++    }
++    measure()
++    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
++    observer?.observe(outer)
++    observer?.observe(inner)
++    window.addEventListener('resize', measure)
++    return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
++  }, [text])
++  const overflow = distance > 1
++  const duration = Math.max(1.2, Math.min(9, distance / 38))
++  const style = {
++    '--resident-marquee-distance': `-${distance}px`,
++    '--resident-marquee-duration': `${duration.toFixed(2)}s`,
++  } as CSSProperties
++  return (
++    <span
++      ref={outerRef}
++      className={css.roundSource}
++      data-internal-round-source={round.triggerKind}
++      data-internal-round-source-label
++      data-internal-round-trigger="true"
++      data-internal-round-trigger-text={triggerSummary || undefined}
++      data-marquee-overflow={overflow ? 'true' : 'false'}
++      data-marquee-distance={distance}
++      style={style}
++    >
++      {systemTrigger && (
++        <span className={css.triggerIcon} data-internal-round-system-icon="true" aria-hidden="true"><IconContextInjectionOutlineRegular size={12} /></span>
++      )}
++      <span ref={innerRef} className={css.roundTriggerText} data-resident-marquee-text="true">{text}</span>
++    </span>
++  )
++}
++
++function RoundHeaderTokens({ round, t, triggerSummary, systemTrigger, durationMs }: {
++  readonly round: InternalRoundData
++  readonly t: ChatFlowSlotProps['t']
++  readonly triggerSummary: string
++  readonly systemTrigger: boolean
++  readonly durationMs: number
++}) {
++  return (
++    <>
++      <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
++      <span className={css.roundEventsIndicators} data-internal-round-event-indicators="true">
++        {EVENT_KEYS.map((key) => {
++          const count = roundEventCount(round, key)
++          if (count <= 0) return null
++          return (
++            <span
++              key={key}
++              className={css.roundEventIndicator}
++              data-round-event-indicator={key}
++              data-round-event-count={count}
++            >
++              <span key={count} className={css.rollValue} data-round-event-roll="true">{t(`resident.stats.${key}`, { count })}</span>{' '}
++            </span>
++          )
++        })}
++      </span>
++      <RoundSource round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} />
++      {round.triggerTime > 0 && <span className={css.roundTime} data-internal-round-time="true">{formatClock(round.triggerTime)}</span>}
++      <span className={css.roundStatus} data-status={round.phase} data-internal-round-status-token="true">{t(phaseKey(round.phase))}</span>
++      <span className={css.roundDuration} data-internal-round-duration={durationMs}>{roundDurationText(durationMs)}</span>
++    </>
++  )
 +}
 +
 +export interface ResidentRoundBlockProps {
@@ -1267,10 +1414,13 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +    ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
 +  const open = outerKey === 0 ? true : storedOpen
 +  const collapsed = active && foldable && !open
-+  // v0.0.5: when the long turn is expanded, each round's thinking/tool event
-+  // list starts collapsed; the round's visible output report stays visible.
++  // v0.0.5+ (t95): completed/waiting rounds default collapsed; the currently
++  // executing round is auto-expanded while running and auto-collapses once it
++  // ends (next running round auto-expands). A manual toggle on a completed
++  // round is stored and respected; outer collapse still hides everything.
++  const roundDefaultOpen = round.phase === 'running'
 +  const roundOpen = useStore(state => active && data !== undefined
-+    ? residentRoundOpen(state, data.turn, round.index, false) : false)
++    ? residentRoundOpen(state, data.turn, round.index, roundDefaultOpen) : roundDefaultOpen)
 +  const roundCollapsed = active && !roundOpen
 +
 +  const revealOuter = useCallback(() => {
@@ -1292,6 +1442,11 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +  const toggleRound = (): void => { actions.setResidentRoundOpen(data.turn, round.index, !roundOpen) }
 +  const steps = round.steps.join(',')
 +  const hasProcess = Array.isArray(processRows) ? processRows.length > 0 : processRows !== undefined && processRows !== null && processRows !== false
++  const triggerSummary = triggerSummaryText(t, round.triggerKind, round.triggerSummary)
++  const systemTrigger = isSystemTriggerKind(round.triggerKind)
++  const activityIcon = round.thoughtCount > 0
++    ? <IconThinkOutlineRegular />
++    : round.toolCallCount > 0 ? <IconSparkleRegular size={14} /> : <IconContextInjectionOutlineRegular size={14} />
 +  const roundTimes = (data.entries ?? [])
 +    .filter(entry => round.steps.includes(entry.step))
 +    .map(entry => entry.time)
@@ -1328,41 +1483,30 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +        data-chat-flow-kind="internal-round-header"
 +        data-chat-turn={round.turn}
 +      >
-+        <button
-+          type="button"
-+          className={css.roundToggle}
-+          aria-expanded={roundOpen}
-+          data-turn-trigger=""
-+          onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
-+        >
-+          <span className={css.roundChevron} aria-hidden="true"><IconChevronDownOutlineRegular size={12} /></span>
-+          <span className={css.roundTitle} data-internal-round-title>{t('resident.round.title', { index: round.index })}</span>
-+          <span className={css.roundEventsIndicators} data-internal-round-event-indicators="true">
-+            {EVENT_KEYS.map((key) => {
-+              const count = roundEventCount(round, key)
-+              if (count <= 0) return null
-+              return (
-+                <span
-+                  key={key}
-+                  className={css.roundEventIndicator}
-+                  data-round-event-indicator={key}
-+                  data-round-event-count={count}
-+                >
-+                  {t(`resident.stats.${key}`, { count })}
-+                </span>
-+              )
-+            })}
-+          </span>
-+          <span className={css.roundSource} data-internal-round-source-label data-internal-round-trigger="true" data-internal-round-trigger-text={triggerSummaryText(t, round.triggerKind, round.triggerSummary) || undefined}>
-+            {(() => {
-+              const summaryText = triggerSummaryText(t, round.triggerKind, round.triggerSummary)
-+              return <>{sourceLabel(t, round.triggerKind)}{summaryText !== '' ? `[${summaryText}]` : ''}</>
-+            })()}
-+          </span>
-+          {round.triggerTime > 0 && <span className={css.roundTime} data-internal-round-time="true">{formatClock(round.triggerTime)}</span>}
-+          <span className={css.roundStatus} data-status={round.phase} data-internal-round-status-token="true">{t(phaseKey(round.phase))}</span>
-+          <span className={css.roundDuration} data-internal-round-duration={durationMs}>{roundDurationText(durationMs)}</span>
-+        </button>
++        {hasProcess ? (
++          <button
++            type="button"
++            className={css.roundToggle}
++            aria-expanded={roundOpen}
++            data-turn-trigger=""
++            onClick={(event) => { event.currentTarget.focus(); toggleRound() }}
++          >
++            <span className={css.roundLeading} aria-hidden="true">
++              <span className={css.roundActivityIcon} data-internal-round-activity-icon="true">{activityIcon}</span>
++              <span className={css.roundChevron} data-internal-round-chevron="true">
++                {roundOpen ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
++              </span>
++            </span>
++            <RoundHeaderTokens round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} durationMs={durationMs} />
++          </button>
++        ) : (
++          <div className={css.roundStatic} data-internal-round-static="true">
++            <span className={css.roundLeading} aria-hidden="true">
++              <span className={css.roundActivityIcon} data-internal-round-activity-icon="true">{activityIcon}</span>
++            </span>
++            <RoundHeaderTokens round={round} t={t} triggerSummary={triggerSummary} systemTrigger={systemTrigger} durationMs={durationMs} />
++          </div>
++        )}
 +      </div>
 +      {hasProcess && (
 +        <div
@@ -1415,28 +1559,35 @@ diff -ruN a/src/client/chat/MessageItem.tsx b/src/client/chat/MessageItem.tsx
        content={data.content}
 diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.module.css
 --- a/src/client/chat/Resident.module.css	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/Resident.module.css	2026-12-18 21:39:17.103030454 +0800
-@@ -0,0 +1,629 @@
-+/* No extra rail left of the user prompt / final report: keep official alignment. */
++++ b/src/client/chat/Resident.module.css	2026-12-19 14:13:19.230796940 +0800
+@@ -0,0 +1,838 @@
++/* t95: theme-aligned process language (dsh-claude-style 0.23.4 + official baseline).
++   - feedback 120ms; hover is text-only (hover-bg only where a fill is truly needed);
++   - focus ring uses --dsw-focus-ring-color (never the brand lockup length token);
++   - headers use the native 14px/500/label-tertiary process-row scale;
++   - process boxes adapt to theme processRows: flat/official = transparent no-box rows,
++     column = transparent border-l1 8px box with 12px row padding and .5px dividers. */
++
 +.member {
 +  box-sizing: border-box;
 +}
 +
 +.entry,
 +.process {
-+  --resident-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
 +  --resident-ink: var(--dsw-alias-label-primary, inherit);
 +  --resident-mute: var(--dsw-alias-label-secondary, var(--resident-ink));
 +  --resident-faint: var(--dsw-alias-label-tertiary, var(--resident-mute));
-+  --resident-rule: var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
-+  --resident-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-+  --resident-step: var(--dsh-claude-duration-step, 160ms);
-+  --resident-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
++  --resident-rule: var(--dsh-claude-divider, var(--dsw-alias-border-l1, transparent));
++  --resident-hover: var(--dsh-claude-hover-bg, var(--dsw-alias-interactive-bg-hover, transparent));
++  --resident-focus: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, currentColor)));
++  --resident-feedback: var(--dsh-claude-timing-feedback, 120ms ease);
++  --resident-status-awaiting: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-secondary)));
++  --resident-status-running: var(--dsh-claude-status-running, var(--dsw-alias-label-tertiary));
 +  font: inherit;
 +  font-size: var(--dsh-content-font-size-secondary, 13px);
 +  line-height: 20px;
 +  text-align: left;
-+  color: var(--resident-mute);
++  color: var(--resident-faint);
 +}
 +
 +.entry {
@@ -1451,9 +1602,7 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  border-radius: 7px;
 +  background: none;
 +  cursor: pointer;
-+  transition:
-+    background-color var(--resident-step) var(--resident-ease),
-+    color var(--resident-step) var(--resident-ease);
++  transition: color var(--resident-feedback);
 +}
 +
 +.entry:disabled {
@@ -1462,13 +1611,12 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +
 +.entry:hover:not(:disabled),
 +.process:hover:not(:disabled) {
-+  background: var(--resident-chip);
-+  color: var(--resident-ink);
++  color: var(--resident-mute);
 +}
 +
 +.entry:focus-visible,
 +.process:focus-visible {
-+  outline: 2px solid var(--resident-accent);
++  outline: 2px solid var(--resident-focus);
 +  outline-offset: 1px;
 +}
 +
@@ -1479,19 +1627,11 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  width: 14px;
 +  height: 14px;
 +  color: inherit;
-+  opacity: 0.72;
-+  transition:
-+    transform var(--resident-step) var(--resident-ease),
-+    opacity var(--resident-step) var(--resident-ease);
-+}
-+
-+.entry:hover .chevron,
-+.process:hover .chevron {
-+  opacity: 1;
++  transition: transform var(--resident-feedback);
 +}
 +
 +.entry[data-resident-entry-open="true"] .chevron,
-+.process[data-resident-process-open="true"] .chevron {
++.process[data-resident-process-open="true"] > .processRow > .chevron {
 +  transform: rotate(180deg);
 +}
 +
@@ -1523,105 +1663,142 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +}
 +
 +.status[data-status="running"] {
-+  display: inline-flex;
-+  align-items: center;
-+  gap: 5px;
-+  color: var(--resident-mute);
-+}
-+
-+.status[data-status="running"]::before {
-+  content: "";
-+  width: 5px;
-+  height: 5px;
-+  border-radius: 50%;
-+  background: currentColor;
-+  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
++  color: var(--resident-status-running);
 +}
 +
 +.status[data-status="interrupted"] {
 +  color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary, inherit));
 +}
 +
++/* Outer status row: official structure — label/status first, chevron on the right,
++   no custom status dot; 33px row + 0.5px bottom rule like TurnProcessNodeView. */
 +.process {
++  box-sizing: border-box;
 +  display: flex;
-+  align-items: center;
-+  gap: 8px;
-+  width: auto;
++  flex-direction: column;
++  align-items: stretch;
++  gap: 0;
++  width: 100%;
 +  min-width: 0;
-+  margin: 0 -8px;
-+  padding: 6px 8px;
++  min-height: calc(33px + var(--dsh-content-font-delta, 0px));
++  margin: 0;
++  padding: 0 0 8px;
 +  border: 0;
-+  border-bottom: 0.5px solid var(--resident-rule);
-+  border-radius: 7px 7px 0 0;
++  border-bottom: 0.5px solid var(--dsw-alias-border-l2, transparent);
++  border-radius: 0;
 +  background: none;
 +  color: var(--resident-faint);
++  font-size: var(--dsh-content-font-size, 14px);
++  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
 +  cursor: pointer;
-+  transition:
-+    background-color var(--resident-step) var(--resident-ease),
-+    color var(--resident-step) var(--resident-ease);
++  transition: color var(--resident-feedback);
 +}
 +
 +.process:disabled {
 +  cursor: default;
 +}
 +
++.processRow {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  width: 100%;
++  min-width: 0;
++}
++
 +.processLabel {
++  flex: 0 1 auto;
 +  min-width: 0;
 +  overflow: hidden;
 +  text-overflow: ellipsis;
 +  white-space: nowrap;
 +  font-weight: 500;
-+  color: var(--resident-mute);
++  font-size: inherit;
++  line-height: inherit;
++  color: inherit;
 +}
 +
 +.count {
 +  flex: none;
 +  color: var(--resident-faint);
 +  font-size: var(--dsh-content-font-size-secondary, 13px);
++  font-variant-numeric: tabular-nums;
 +}
 +
-+@keyframes resident-breathe {
-+  0%,
-+  100% {
-+    opacity: 0.32;
-+    transform: scale(0.84);
-+  }
-+
-+  50% {
-+    opacity: 0.88;
-+    transform: scale(1);
-+  }
++.process[data-resident-status="waiting"] .processLabel {
++  color: var(--resident-status-awaiting);
 +}
 +
-+@media (max-width: 767px) {
-+  .member {
-+    padding-left: 10px;
-+    margin-left: 2px;
-+  }
-+
-+  .preview {
-+    display: none;
-+  }
++.process[data-resident-status="running"] .processLabel {
++  color: var(--resident-status-running);
 +}
 +
-+:global(body[data-dsh-claude-motion="reduced"]) .chevron,
-+:global(body[data-dsh-claude-motion="reduced"]) .entry,
-+:global(body[data-dsh-claude-motion="reduced"]) .process,
-+:global(body[data-dsh-claude-motion="reduced"]) .status[data-status="running"]::before {
-+  transition: none !important;
-+  animation: none !important;
++/* Theme running-status title-shine language: left-to-right sweep over a 400%
++   gradient using the theme's status-title tokens/keyframes timing (3s,
++   cubic-bezier(.45,0,.55,1), 0/15%→83.333%, 85/100%→16.667%). Official
++   baseline (no theme) stays the plain status color above. */
++:global(body[data-dsh-claude-style]) .process[data-resident-status="running"] .processLabel,
++:global(body[data-dsh-claude-style]) .roundStatus[data-status="running"] {
++  background-image: linear-gradient(
++    var(--dsh-claude-title-angle, 120deg),
++    var(--dsw-alias-label-primary) 37.5%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 16%, var(--dsw-alias-label-primary)) 41%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 46%, var(--dsw-alias-label-primary)) 44%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 83%, var(--dsw-alias-label-primary)) 47%,
++    var(--dsh-claude-status-title-peak) 50%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 83%, var(--dsw-alias-label-primary)) 53%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 46%, var(--dsw-alias-label-primary)) 56%,
++    color-mix(in srgb, var(--dsh-claude-status-title-peak) 16%, var(--dsw-alias-label-primary)) 59%,
++    var(--dsw-alias-label-primary) 62.5%
++  );
++  background-size: 400% 100%;
++  background-repeat: no-repeat;
++  -webkit-background-clip: text;
++  background-clip: text;
++  color: transparent;
++  -webkit-text-fill-color: transparent;
++  animation: resident-title-shine var(--dsh-claude-period-status-title, 3s) var(--dsh-claude-ease-status-title, cubic-bezier(.45, 0, .55, 1)) infinite;
 +}
 +
-+@media (prefers-reduced-motion: reduce) {
-+  .chevron,
-+  .entry,
-+  .process,
-+  .status[data-status="running"]::before {
-+    transition: none !important;
-+    animation: none !important;
-+  }
++@keyframes resident-title-shine {
++  0%, 15% { background-position: 83.333% 0; }
++  85%, to { background-position: 16.667% 0; }
 +}
 +
++.waitDetail {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  min-width: 0;
++  margin-top: 2px;
++  color: var(--resident-mute);
++  font-size: var(--dsh-content-font-size-secondary, 13px);
++  line-height: 20px;
++  white-space: nowrap;
++  overflow: hidden;
++}
++
++.waitGlyph {
++  flex: none;
++  width: 5px;
++  height: 5px;
++  border-radius: 50%;
++  background: var(--resident-status-awaiting);
++  animation: resident-status-breathe var(--dsh-claude-period-status-breathe, 1.2s) var(--dsh-claude-ease-in-out, ease-in-out) infinite;
++}
++
++@keyframes resident-status-breathe {
++  0%, to { opacity: 0.3; }
++  50% { opacity: 1; }
++}
++
++.waitText {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: inherit;
++}
 +
 +.degraded {
 +  box-sizing: border-box;
@@ -1638,7 +1815,7 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +}
 +
 +.degradedTitle {
-+  font-weight: 600;
++  font-weight: 500;
 +  color: var(--dsw-alias-label-primary, inherit);
 +}
 +
@@ -1655,248 +1832,266 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  color: var(--dsw-alias-label-secondary, inherit);
 +}
 +
-+.roundMember,
++.roundMember {
++  box-sizing: border-box;
++  min-width: 0;
++  margin-left: 0;
++  margin-right: 0;
++}
++
++/* Event-row groups are full-width wrappers; leaf rows below get one shared
++   inline padding (24px flat / 12px inside the theme process-column box), so
++   think/tool/record/context rows and nested native groups share the exact
++   same left/right box edges and padding. */
 +.roundNested {
 +  box-sizing: border-box;
-+  padding-left: 12px;
-+  margin-left: 0;
-+}
-+
-+.roundNested {
++  width: 100%;
 +  min-width: 0;
++  margin-left: 0;
++  margin-right: 0;
++  padding-left: 0;
++  padding-right: 0;
 +}
 +
++/* Internal round header: pure-text process-summary language
++   (14px / 500 / label-tertiary, tabular numbers, no pills/chips). */
 +.roundHeader {
-+  --round-chip: var(--dsh-claude-chip, var(--dsw-alias-bg-layer-2, transparent));
 +  --round-ink: var(--dsw-alias-label-primary, inherit);
 +  --round-mute: var(--dsw-alias-label-secondary, var(--round-ink));
 +  --round-faint: var(--dsw-alias-label-tertiary, var(--round-mute));
-+  --round-accent: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-+  --round-step: var(--dsh-claude-duration-step, 160ms);
-+  --round-ease: var(--dsh-claude-ease-standard, cubic-bezier(0.2, 0, 0, 1));
++  --round-rule: var(--dsh-claude-divider, var(--dsw-alias-border-l1, transparent));
++  --round-focus: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, currentColor)));
++  --round-feedback: var(--dsh-claude-timing-feedback, 120ms ease);
++  --round-status-awaiting: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, var(--round-mute)));
++  --round-status-running: var(--dsh-claude-status-running, var(--round-faint));
 +  box-sizing: border-box;
 +  display: flex;
++  width: 100%;
 +  min-width: 0;
-+  margin-top: 6px;
++  margin-top: 4px;
 +  font: inherit;
-+  font-size: var(--dsh-content-font-size-secondary, 13px);
-+  line-height: 20px;
-+  color: var(--round-mute);
++  font-size: var(--dsh-content-font-size, 14px);
++  font-weight: 500;
++  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
++  color: var(--round-faint);
 +  text-align: left;
 +}
 +
-+.roundToggle {
++.roundToggle,
++.roundStatic {
 +  box-sizing: border-box;
 +  display: flex;
 +  flex: 1 1 auto;
 +  align-items: center;
-+  gap: 8px;
++  gap: 6px;
++  width: 100%;
 +  min-width: 0;
-+  padding: 6px 8px 4px;
++  padding: 4px 0;
 +  border: 0;
-+  border-radius: 7px;
++  border-radius: 0;
 +  background: none;
 +  color: inherit;
 +  font: inherit;
++  font-size: inherit;
++  line-height: inherit;
 +  text-align: left;
++  overflow: hidden;
++}
++
++.roundToggle {
 +  cursor: pointer;
-+  transition:
-+    background-color var(--round-step) var(--round-ease),
-+    color var(--round-step) var(--round-ease);
++  transition: color var(--round-feedback);
 +}
 +
 +.roundToggle:hover {
-+  background: var(--round-chip);
-+  color: var(--round-ink);
++  color: var(--round-mute);
 +}
 +
 +.roundToggle:focus-visible {
-+  outline: 2px solid var(--round-accent);
++  outline: 2px solid var(--round-focus);
 +  outline-offset: 1px;
 +}
 +
-+.roundChevron {
++.roundStatic {
++  cursor: default;
++}
++
++.roundLeading {
++  position: relative;
 +  flex: none;
 +  display: inline-flex;
 +  align-items: center;
-+  color: var(--round-faint);
-+  transition: transform var(--round-step) var(--round-ease);
++  justify-content: center;
++  width: calc(16px + var(--dsh-content-font-delta, 0px));
++  height: calc(16px + var(--dsh-content-font-delta, 0px));
++  color: inherit;
 +}
 +
-+.roundToggle[aria-expanded="false"] .roundChevron {
-+  transform: rotate(-90deg);
++.roundLeading svg {
++  width: calc(14px + var(--dsh-content-font-delta, 0px));
++  height: calc(14px + var(--dsh-content-font-delta, 0px));
++}
++
++.roundActivityIcon,
++.roundChevron {
++  position: absolute;
++  inset: 0;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  color: inherit;
++  transition: opacity 100ms ease;
++}
++
++.roundActivityIcon {
++  opacity: 1;
++}
++
++.roundChevron {
++  opacity: 0;
++}
++
++.roundToggle:hover .roundActivityIcon,
++.roundToggle:focus-visible .roundActivityIcon,
++.roundToggle[aria-expanded="true"] .roundActivityIcon {
++  opacity: 0;
++}
++
++.roundToggle:hover .roundChevron,
++.roundToggle:focus-visible .roundChevron,
++.roundToggle[aria-expanded="true"] .roundChevron {
++  opacity: 1;
 +}
 +
 +.roundTitle {
 +  flex: none;
-+  font-weight: 600;
-+  color: var(--round-ink);
++  font-weight: 500;
++  font-size: inherit;
++  line-height: inherit;
++  color: inherit;
++}
++
++.roundEventsIndicators {
++  flex: none;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  color: inherit;
++  font-variant-numeric: tabular-nums;
++}
++
++.roundEventIndicator {
++  display: inline;
++  margin-right: 6px;
++  padding: 0;
++  border-radius: 0;
++  background: none;
++  color: inherit;
++  font-size: inherit;
++  line-height: inherit;
++  font-variant-numeric: tabular-nums;
++  white-space: nowrap;
++}
++
++.roundEventIndicator:last-child {
++  margin-right: 0;
 +}
 +
 +.roundSource {
-+  flex: none;
-+  padding: 0 6px;
-+  border-radius: 5px;
-+  background: var(--round-chip);
-+  color: var(--round-mute);
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+}
-+
-+.roundDetail {
-+  flex: 0 1 auto;
++  flex: 1 1 0;
++  display: inline-flex;
++  align-items: center;
++  gap: 4px;
 +  min-width: 0;
++  max-width: none;
 +  overflow: hidden;
-+  text-overflow: ellipsis;
++  padding: 0;
++  border-radius: 0;
++  background: none;
++  color: inherit;
++  font-size: inherit;
++  line-height: inherit;
 +  white-space: nowrap;
-+  color: var(--round-faint);
 +}
 +
-+.roundLastText {
-+  flex: 1 1 auto;
-+  min-width: 0;
-+  overflow: hidden;
-+  text-overflow: ellipsis;
-+  white-space: nowrap;
-+  color: var(--round-mute);
-+}
-+
-+.roundMeta {
-+  flex: none;
-+  margin-left: auto;
-+  color: var(--round-faint);
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+  font-variant-numeric: tabular-nums;
-+}
-+
-+.roundTime {
-+  flex: none;
-+  color: var(--round-faint);
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+  font-variant-numeric: tabular-nums;
-+}
-+
-+.roundStatus {
++.triggerIcon {
 +  flex: none;
 +  display: inline-flex;
 +  align-items: center;
-+  gap: 5px;
-+  color: var(--round-faint);
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
++  color: var(--dsh-claude-status-running, currentColor);
++  opacity: 0.85;
 +}
 +
-+.roundStatus[data-status="running"],
++.roundTriggerText {
++  display: inline-block;
++  min-width: 0;
++  max-width: 100%;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  vertical-align: bottom;
++}
++
++/* Overflow-only text marquee: rest = single-line ellipsis; hover/keyboard focus
++   removes the ellipsis and scrolls left to reveal the hidden tail; leaving
++   restores the ellipsis. Only overflowing sources (data-marquee-overflow) animate. */
++.roundToggle:hover .roundSource[data-marquee-overflow="true"] .roundTriggerText,
++.roundToggle:focus-visible .roundSource[data-marquee-overflow="true"] .roundTriggerText {
++  max-width: none;
++  overflow: visible;
++  text-overflow: clip;
++  animation: resident-marquee var(--resident-marquee-duration, 2s) linear 120ms 1 forwards;
++}
++
++@keyframes resident-marquee {
++  from { transform: translateX(0); }
++  to { transform: translateX(var(--resident-marquee-distance, 0px)); }
++}
++
++.roundTime,
++.roundStatus,
++.roundDuration {
++  flex: 0 0 auto;
++  color: inherit;
++  font-size: inherit;
++  line-height: inherit;
++  font-variant-numeric: tabular-nums;
++  white-space: nowrap;
++}
++
++/* Fixed right-hand meta columns keep clock/status/duration aligned across
++   rounds regardless of source/trigger length (390 narrow re-bases below). */
++.roundTime {
++  flex-basis: 40px;
++  text-align: right;
++}
++
++.roundStatus {
++  flex-basis: 76px;
++}
++
++.roundDuration {
++  flex-basis: 44px;
++  text-align: right;
++}
++
++.roundStatus[data-status="running"] {
++  color: var(--round-status-running);
++}
++
 +.roundStatus[data-status="waiting"] {
-+  color: var(--round-mute);
-+}
-+
-+.roundStatus[data-status="running"]::before,
-+.roundStatus[data-status="waiting"]::before {
-+  content: "";
-+  width: 5px;
-+  height: 5px;
-+  border-radius: 50%;
-+  background: currentColor;
-+}
-+
-+.roundStatus[data-status="running"]::before {
-+  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
++  color: var(--round-status-awaiting);
 +}
 +
 +.roundStatus[data-status="interrupted"] {
 +  color: var(--dsw-alias-state-error-primary, var(--round-mute));
 +}
 +
-+.roundFooter {
-+  box-sizing: border-box;
-+  display: flex;
-+  align-items: center;
-+  flex-wrap: wrap;
-+  gap: 6px 10px;
-+  padding: 4px 8px 6px 8px;
-+  margin-left: 0;
-+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-+  font: inherit;
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+  line-height: 20px;
-+}
-+
-+.roundFooterTitle {
-+  font-weight: 500;
-+  color: var(--dsw-alias-label-secondary, inherit);
-+}
-+
-+.roundFooterMeta {
-+  font-variant-numeric: tabular-nums;
-+}
-+
-+.roundFooterText {
-+  flex: 1 1 auto;
-+  min-width: 0;
-+  overflow: hidden;
-+  text-overflow: ellipsis;
-+  white-space: nowrap;
-+  color: var(--dsw-alias-label-secondary, inherit);
-+}
-+
-+.roundFooterNote[data-status="waiting"] {
-+  color: var(--dsw-alias-label-secondary, inherit);
-+}
-+
-+@media (max-width: 767px) {
-+  .roundDetail {
-+    display: none;
-+  }
-+
-+  .roundMeta {
-+    margin-left: 0;
-+  }
-+}
-+
-+:global(body[data-dsh-claude-motion="reduced"]) .roundStatus[data-status="running"]::before,
-+:global(body[data-dsh-claude-motion="reduced"]) .roundHeader,
-+:global(body[data-dsh-claude-motion="reduced"]) .roundToggle,
-+:global(body[data-dsh-claude-motion="reduced"]) .roundChevron,
-+:global(body[data-dsh-claude-motion="reduced"]) .roundFooter {
-+  transition: none !important;
-+  animation: none !important;
-+}
-+
-+@media (prefers-reduced-motion: reduce) {
-+  .roundStatus[data-status="running"]::before {
-+    animation: none !important;
-+  }
-+}
-+
-+
-+/* vNext outer task header: status + total duration, round-labeled collapsed state. */
-+.statusDot {
-+  flex: none;
-+  width: 6px;
-+  height: 6px;
-+  border-radius: 50%;
-+  background: currentColor;
-+  opacity: 0.6;
-+}
-+
-+.statusDot[data-status="running"] {
-+  opacity: 0.9;
-+  animation: resident-breathe var(--dsh-claude-period-breathe, 2.4s) ease-in-out infinite;
-+}
-+
-+.statusDot[data-status="waiting"] {
-+  background: var(--dsh-claude-brand-action, var(--dsw-alias-brand-primary, currentColor));
-+  opacity: 0.9;
-+}
-+
-+.statusDot[data-status="failed"],
-+.statusDot[data-status="stopped"] {
-+  background: var(--dsw-alias-state-error-primary, currentColor);
-+  opacity: 0.9;
-+}
-+
++/* Cumulative stats: low-weight theme stats footnote attached to the toggle cluster. */
 +.statsRowClip {
 +  box-sizing: border-box;
-+  margin: 0 -8px;
++  margin: 0;
 +  overflow: visible;
 +}
 +
@@ -1909,33 +2104,26 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  display: flex;
 +  align-items: center;
 +  flex-wrap: wrap;
-+  gap: 4px 10px;
++  gap: 2px 8px;
 +  margin: 0;
-+  padding: 4px 8px 6px 8px;
-+  border-bottom: 0.5px solid var(--dsw-alias-separator-primary, var(--dsw-alias-border-l2, transparent));
++  padding: 2px 0 4px;
++  border-bottom: 0;
 +  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-+  font-size: var(--dsh-content-font-size-secondary, 12px);
-+  line-height: 20px;
++  font-size: 11px;
++  line-height: 18px;
 +  font-variant-numeric: tabular-nums;
 +}
 +
 +.statsTitle {
-+  color: var(--dsw-alias-label-secondary, inherit);
-+  font-weight: 500;
++  color: inherit;
++  font-weight: 400;
 +}
 +
 +.statItem {
 +  flex: none;
 +}
 +
-+.roundFooterStats {
-+  display: inline-flex;
-+  align-items: center;
-+  flex-wrap: wrap;
-+  gap: 2px 10px;
-+}
-+
-+/* Resident process bodies stay bounded with a scrollbar and native top/bottom fades. */
++/* Resident process bodies stay bounded with a scrollbar and native fades. */
 +[data-resident-scroll="step"] {
 +  max-height: min(400px, 50vh);
 +  overflow-y: auto;
@@ -1944,9 +2132,6 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  scrollbar-width: thin;
 +}
 +
-+
-+/* v0.0.4: one animated block per internal round, with a bounded event scroll
-+   box holding one row per event (no aggregate summary row). */
 +.roundBlock {
 +  display: flex;
 +  flex-direction: column;
@@ -1960,17 +2145,21 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  box-sizing: border-box;
 +}
 +
++/* Flat / official baseline: transparent no-box rows with .5px dividers.
++   Column mode (theme processRows=column) opts into the theme box below. */
 +.roundScrollBody {
++  --resident-row-pad: 24px;
 +  box-sizing: border-box;
-+  max-height: min(360px, 45vh);
++  max-height: min(400px, 50vh);
 +  overflow-y: auto;
 +  overscroll-behavior: contain;
-+  scrollbar-gutter: stable;
++  scrollbar-gutter: auto;
 +  scrollbar-width: thin;
-+  margin: 2px 0 2px 2px;
-+  padding: 2px 6px 2px 4px;
-+  border-radius: 8px;
-+  background: var(--dsw-alias-bg-layer-2, transparent);
++  margin: 2px 0 2px 0;
++  padding: 2px 0;
++  border: 0;
++  border-radius: 0;
++  background: transparent;
 +  color: var(--dsw-alias-label-secondary, inherit);
 +}
 +
@@ -1980,8 +2169,46 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  min-width: 0;
 +}
 +
-+.roundScrollContent > :not([hidden]):not(:empty) ~ [data-chat-flow-key]:not([hidden]):not(:empty) {
++/* v0.0.5+ t97: every event row is full-width with one shared inline padding;
++   no separators are drawn between individual events (outer/column box border
++   remains the only structural boundary). */
++.roundScrollContent > *,
++[data-resident-round-events-content] > * {
++  box-sizing: border-box;
++  width: 100%;
++  min-width: 0;
++  margin-left: 0;
++  margin-right: 0;
++  padding-left: 0;
++  padding-right: 0;
++}
++
++[data-resident-round-events-content] [data-resident-round-event-group] {
++  box-sizing: border-box;
++  width: 100%;
++  min-width: 0;
++  margin: 0;
++  padding-left: 0;
++  padding-right: 0;
++  border-left: 0;
++  border-right: 0;
++}
++
++[data-resident-round-events-content] [data-chat-flow-key]:not([data-resident-round-event-group]) {
++  box-sizing: border-box;
++  width: 100%;
++  min-width: 0;
++  margin-left: 0;
++  margin-right: 0;
++  padding-left: var(--resident-row-pad, 24px);
++  padding-right: 0;
++}
++
++/* Small inter-row gap only; deliberately no border-top/padding-top line. */
++.roundScrollContent > :not([hidden]):not(:empty) ~ :not([hidden]):not(:empty) {
 +  margin-top: 4px;
++  padding-top: 0;
++  border-top: 0;
 +}
 +
 +.roundScrollBody[data-scroll-up] {
@@ -2002,26 +2229,35 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  );
 +}
 +
-+.roundEventsIndicators {
-+  display: inline-flex;
-+  align-items: center;
-+  flex-wrap: wrap;
-+  gap: 4px 6px;
-+  flex: none;
-+  min-width: 0;
++/* Theme process-column mode: transparent box, 1px border-l1, 8px radius,
++   12px row padding, .5px divider rows, 400px/50vh cap. */
++:global(body[data-dsh-claude-process-column]) .roundScrollBody {
++  --resident-row-pad: 12px;
++  border: 1px solid var(--dsw-alias-border-l1, transparent);
++  border-radius: 8px;
++  background: transparent;
++  padding: 0;
++  max-height: min(400px, 50vh);
++  scrollbar-gutter: auto;
 +}
 +
-+.roundEventIndicator {
-+  display: inline-flex;
-+  align-items: center;
-+  padding: 0 6px;
-+  border-radius: 999px;
-+  background: var(--dsw-alias-bg-layer-2, transparent);
-+  color: var(--dsw-alias-label-secondary, inherit);
-+  font-size: 11px;
-+  line-height: 18px;
-+  font-variant-numeric: tabular-nums;
-+  white-space: nowrap;
++:global(body[data-dsh-claude-process-column]) .roundScrollContent > :not([hidden]):not(:empty) ~ :not([hidden]):not(:empty) {
++  margin-top: 0;
++  padding-top: 0;
++  border-top: 0;
++}
++
++/* A10-style count roll: changed counts animate in with the theme roll timing
++   token/short keyframes; initial render is a subtle one-shot. Reduced motion
++   disables it. */
++.rollValue {
++  display: inline-block;
++  animation: resident-roll-in var(--dsh-claude-duration-roll, 0.16s) var(--dsh-claude-ease-roll, cubic-bezier(0.4, 0, 0.2, 1)) both;
++}
++
++@keyframes resident-roll-in {
++  0% { transform: translateY(100%); opacity: 0; }
++  to { transform: translateY(0); opacity: 1; }
 +}
 +
 +/* Event rows inside the scroll box are always expanded: no separate cap or
@@ -2032,19 +2268,136 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +  scrollbar-gutter: auto;
 +}
 +
++/* t97: the theme's process-column rules also match the nested native
++   step-process groups inside a round event box (border/radius/padding and
++   per-row border-top). Neutralize them there so the only box border is our
++   outer roundScrollBody, rows keep identical full-width edges/padding, and no
++   separator lines appear between events. */
++[data-resident-round-events-content] [data-resident-round-event-group] [data-step-process-body] {
++  border: 0 !important;
++  border-radius: 0 !important;
++  padding: 0 !important;
++  margin: 0 !important;
++  max-height: none !important;
++  overflow: visible !important;
++  background: transparent !important;
++  box-shadow: none !important;
++}
 +
-+/* v0.0.5 wait intent: readable bound-source / user / checkpoint summary inside
-+   the outer toggle row, truncated with ellipsis on narrow viewports. */
-+.waitDetail {
-+  flex: 0 1 auto;
-+  min-width: 0;
-+  margin-left: 2px;
-+  overflow: hidden;
-+  text-overflow: ellipsis;
-+  white-space: nowrap;
-+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, inherit));
-+  font-size: 12px;
-+  line-height: 18px;
++[data-resident-round-events-content] [data-resident-round-event-group] [data-step-process-content] > [data-chat-flow-key] {
++  margin-top: 0 !important;
++  padding-left: var(--resident-row-pad, 24px) !important;
++  padding-right: 0 !important;
++  border-top: 0 !important;
++}
++
++[data-resident-round-events-content] [data-chat-flow-key]:not([data-resident-round-event-group]) {
++  border-top: 0 !important;
++}
++
++@media (max-width: 767px) {
++  .member {
++    padding-left: 10px;
++    margin-left: 2px;
++  }
++
++  .preview {
++    display: none;
++  }
++
++  /* Narrow: keep title + trigger (ellipsis/marquee) + fixed clock/status/duration
++     columns; indicators move out so the source keeps usable width and the right
++     meta columns stay aligned across rounds. */
++  .roundEventsIndicators {
++    display: none;
++  }
++
++  .roundSource {
++    flex: 1 1 0;
++    max-width: none;
++  }
++
++  .roundTime {
++    flex-basis: 34px;
++  }
++
++  .roundStatus {
++    flex-basis: 62px;
++  }
++
++  .roundDuration {
++    flex-basis: 36px;
++  }
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .chevron,
++:global(body[data-dsh-claude-motion="reduced"]) .entry,
++:global(body[data-dsh-claude-motion="reduced"]) .process,
++:global(body[data-dsh-claude-motion="reduced"]) .roundToggle,
++:global(body[data-dsh-claude-motion="reduced"]) .roundActivityIcon,
++:global(body[data-dsh-claude-motion="reduced"]) .roundChevron {
++  transition: none !important;
++  animation: none !important;
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .process[data-resident-status="running"] .processLabel,
++:global(body[data-dsh-claude-motion="reduced"]) .roundStatus[data-status="running"] {
++  animation: none !important;
++  background-image: none !important;
++  color: var(--resident-status-running) !important;
++  -webkit-text-fill-color: currentColor;
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .waitGlyph,
++:global(body[data-dsh-claude-motion="reduced"]) .rollValue {
++  animation: none !important;
++}
++
++/* Reduced motion for the source marquee: no scrolling; show the full text
++   wrapped inside the source column (all header rows stay aligned). */
++:global(body[data-dsh-claude-motion="reduced"]) .roundSource,
++:global(body[data-dsh-claude-motion="reduced"]) .roundTriggerText {
++  max-width: none !important;
++  overflow: visible !important;
++  text-overflow: clip !important;
++  white-space: normal !important;
++  animation: none !important;
++  overflow-wrap: anywhere;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .chevron,
++  .entry,
++  .process,
++  .roundToggle,
++  .roundActivityIcon,
++  .roundChevron {
++    transition: none !important;
++    animation: none !important;
++  }
++
++  .process[data-resident-status="running"] .processLabel,
++  .roundStatus[data-status="running"] {
++    animation: none !important;
++    background-image: none !important;
++    color: var(--resident-status-running) !important;
++    -webkit-text-fill-color: currentColor;
++  }
++
++  .waitGlyph,
++  .rollValue {
++    animation: none !important;
++  }
++
++  .roundSource,
++  .roundTriggerText {
++    max-width: none !important;
++    overflow: visible !important;
++    text-overflow: clip !important;
++    white-space: normal !important;
++    animation: none !important;
++    overflow-wrap: anywhere;
++  }
 +}
 diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/ResidentSessionSwitch.module.css
 --- a/src/client/chat/ResidentSessionSwitch.module.css	1970-01-01 08:00:00.000000000 +0800
@@ -2163,8 +2516,8 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-18 21:40:40.541124480 +0800
-@@ -0,0 +1,349 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-19 14:05:48.697503038 +0800
+@@ -0,0 +1,360 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
 +import { memo, useCallback, useEffect, useState } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -2216,10 +2569,17 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  return `${hh}:${mm}`
 +}
 +
++export function isSystemTriggerKind(kind: string): boolean {
++  return /^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind)
++    || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)
++    || /^(?:wait|wait-timeout|wait-lost|lost-holds|turn-resident-wait|turn-resident\/wait-timeout)\b/.test(kind)
++    || kind === 'runtime-context' || kind === 'system'
++}
++
 +export function sourceLabel(t: any, kind: string): string {
 +  const key = SOURCE_KEYS[kind]
 +  if (key !== undefined) return t(key)
-+  if (/^(?:turn-resident\/|turn-resident-)?wait(?:$|[-/])/.test(kind) || /^(?:holds|sources?)[-_ ]?gone$/.test(kind)) return t('resident.source.system')
++  if (isSystemTriggerKind(kind)) return t('resident.source.system')
 +  return t('resident.source.other')
 +}
 +
@@ -2381,7 +2741,7 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +          <span className={css.statsTitle}>{t('resident.stats.title')}</span>
 +          {STAT_KEYS.map(key => (
 +            <span key={key} className={css.statItem} data-resident-stat={key} data-resident-stat-value={stats[key]}>
-+              {t(`resident.stats.${key}`, { count: stats[key] })}
++              <span key={stats[key]} className={css.rollValue} data-resident-stat-roll="true">{t(`resident.stats.${key}`, { count: stats[key] })}</span>
 +            </span>
 +          ))}
 +        </div>
@@ -2424,16 +2784,20 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +          resident.setOuterOpen(!open)
 +        }}
 +      >
-+        <span className={css.chevron}><IconChevronDownOutlineRegular /></span>
-+        <span className={css.statusDot} data-status={status} aria-hidden="true" />
-+        <span className={css.processLabel} data-resident-header-label>{headerText}</span>
-+        {roundCount > 1 && (
-+          <span className={css.count} data-resident-header-rounds>
-+            {t('resident.process.rounds', { count: roundCount })}
-+          </span>
-+        )}
++        <span className={css.processRow} data-resident-process-row="true">
++          <span className={css.processLabel} data-resident-header-label>{headerText}</span>
++          {roundCount > 1 && (
++            <span className={css.count} data-resident-header-rounds>
++              {t('resident.process.rounds', { count: roundCount })}
++            </span>
++          )}
++          <span className={css.chevron} data-resident-process-chevron="true" aria-hidden="true"><IconChevronDownOutlineRegular size={14} /></span>
++        </span>
 +        {waitingActive && waitText !== '' && (
-+          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>{waitText}</span>
++          <span className={css.waitDetail} data-resident-wait-detail="true" data-resident-wait-text={waitText}>
++            <span className={css.waitGlyph} data-resident-wait-glyph="true" aria-hidden="true" />
++            <span className={css.waitText}>{waitText}</span>
++          </span>
 +        )}
 +      </button>
 +    </>
