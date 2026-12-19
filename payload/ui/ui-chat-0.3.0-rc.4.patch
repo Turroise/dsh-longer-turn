@@ -39,7 +39,7 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
    // Missing and unrecognized modes defer to the client's default.
 diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 --- a/src/client/apply.ts	2026-12-18 11:05:37.679575414 +0800
-+++ b/src/client/apply.ts	2026-12-18 21:40:40.541124480 +0800
++++ b/src/client/apply.ts	2026-12-19 22:55:46.939873927 +0800
 @@ -23,6 +23,7 @@
  import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
  import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -48,15 +48,16 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
  import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
  import type {
-@@ -41,6 +42,7 @@
+@@ -41,6 +42,8 @@
  import { registerConversationNodes } from './conversation-nodes/register.ts'
  import { registerFenceLayers } from './fence/register.ts'
  import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
 +import { ResidentSessionSwitch } from './chat/ResidentSessionSwitch.tsx'
++import { ResidentSettings } from './settings/ResidentSettings.tsx'
  import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
  import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
  import { createChatStore } from './stores.ts'
-@@ -53,6 +55,7 @@
+@@ -53,6 +56,7 @@
  import { useTurnDataValue } from './chat/use-turn-data.ts'
  import { bindDisclosure } from './chat/use-disclosure.ts'
  import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
@@ -64,7 +65,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  
  /** Bind group and header visibility to the viewport of one flow render. */
  export const CHAT_FLOW_INJECT: ChatFlowInjected = {
-@@ -66,6 +69,37 @@
+@@ -66,6 +70,37 @@
    },
  }
  
@@ -102,13 +103,15 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  /** Bind node-local sources and forward the flow's existing visibility hook. */
  export const CHAT_NODE_INJECT: ChatNodeInjected = {
    hooks: {
-@@ -91,6 +125,208 @@
+@@ -91,6 +126,239 @@
  export function apply(ctx: Context): void {
    const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
    let quotaNoticeSeq = 0
 +  // Session-level longer-turn switch: Host setting record + RPC, default ON.
 +  interface ResidentSwitchEntry {
 +    readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
++    /** Host status mainSession (root/main true; child/subagent false). */
++    readonly mainSession: ReturnType<typeof createSnapshotStore<boolean>>
 +    binding?: SessionBinding | undefined
 +    stop?: (() => void) | undefined
 +    refresh: () => Promise<void>
@@ -119,6 +122,18 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    /** Monotonic request sequence for status polls (latest response wins). */
 +    statusSeq: number
 +  }
++  // v0.0.7 global configuration namespace served by the Host plugin entry `turn-resident`.
++  interface ResidentGlobalConfig { readonly globalLongTurnEnabled: boolean; readonly subagentDecisionProtocol: boolean }
++  const RESIDENT_CONFIG_NAMESPACE = 'turn-resident'
++  const residentConfigForm = ctx.configForms.get<{ globalLongTurnEnabled?: boolean; subagentDecisionProtocol?: boolean }>(RESIDENT_CONFIG_NAMESPACE)
++  const readResidentConfig = (): ResidentGlobalConfig => {
++    const value = residentConfigForm.getSnapshot().value
++    return {
++      globalLongTurnEnabled: value?.globalLongTurnEnabled !== false,
++      subagentDecisionProtocol: value?.subagentDecisionProtocol !== false,
++    }
++  }
++  const residentGlobal = createSnapshotStore<ResidentGlobalConfig>(readResidentConfig())
 +  const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
 +  const residentNodeStoreFor = (sessionId: SessionId): object | undefined => {
 +    try {
@@ -127,6 +142,11 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      return ctx.uiConversation.binding(binding).target('chat').getSnapshot()?.nodes
 +    } catch { return undefined }
 +  }
++  const residentEffective = (entry: ResidentSwitchEntry): boolean =>
++    entry.enabled.getSnapshot() && entry.mainSession.getSnapshot() && residentGlobal.getSnapshot().globalLongTurnEnabled
++  const syncResidentGate = (sessionId: SessionId, entry: ResidentSwitchEntry): void => {
++    setResidentNodeGate(residentNodeStoreFor(sessionId), residentEffective(entry))
++  }
 +  const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
 +    const id = String(sessionId)
 +    const existing = residentSwitchStores.get(id)
@@ -134,8 +154,10 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      existing.enabledEpoch += 1
 +      existing.enabledInitialized = true
 +      if (existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
++      syncResidentGate(sessionId, existing)
++    } else {
++      setResidentNodeGate(residentNodeStoreFor(sessionId), enabled && residentGlobal.getSnapshot().globalLongTurnEnabled)
 +    }
-+    setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
 +  }
 +  const parseLiveStatus = (value: any): ResidentLiveStatus => {
 +    const wait = value?.wait !== null && typeof value?.wait === 'object' ? value.wait : {}
@@ -182,6 +204,8 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      : firstString(wake.label, wake.kind)
 +    const emptyWakeCount = Number.isFinite(value?.emptyWakeCount) ? Math.max(0, Number(value.emptyWakeCount)) : 0
 +    const finishDetach = value?.finishDetach === true || wait.finishDetach === true
++    const finishOutcome = value?.finishOutcome === 'complete' || value?.finishOutcome === 'gate' ? value.finishOutcome as 'complete' | 'gate' : null
++    const finishReminderCount = Number.isFinite(value?.finishReminderCount) ? Math.max(0, Number(value.finishReminderCount)) : 0
 +    return {
 +      mode,
 +      pendingHolds,
@@ -195,6 +219,8 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      recentWake,
 +      emptyWakeCount,
 +      finishDetach,
++      finishOutcome,
++      finishReminderCount,
 +    }
 +  }
 +  const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
@@ -220,8 +246,14 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      if (typeof enabled === 'boolean' && enabledFresh) {
 +        if (!current.enabledInitialized) current.enabledInitialized = true
 +        if (current.enabled.getSnapshot() !== enabled) current.enabled.set(enabled)
-+        setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
 +      }
++      // mainSession is a stable identity hint from the Host: child/subagent
++      // sessions never present active long-turn mode or the composer switch.
++      if (latest && current !== undefined && typeof value?.mainSession === 'boolean'
++        && current.mainSession.getSnapshot() !== value.mainSession) {
++        current.mainSession.set(value.mainSession)
++      }
++      if (latest && current !== undefined) syncResidentGate(sessionId, current)
 +      // Auto-mode live hints for the outer header (display only; events remain authoritative).
 +      if (latest && value !== null && typeof value === 'object') {
 +        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
@@ -262,9 +294,9 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    try {
 +      const chat = chatSource(binding)
 +      stops.push(chat.subscribe(() => {
-+        setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
++        setResidentNodeGate(chat.getSnapshot().nodes, residentEffective(entry))
 +      }))
-+      setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
++      setResidentNodeGate(chat.getSnapshot().nodes, residentEffective(entry))
 +    } catch { /* binding not loaded yet */ }
 +    // Host status hints (auto mode / pending holds) are RPC-pushed only to
 +    // active sessions; poll gently while this session entry is alive.
@@ -283,7 +315,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    const id = String(sessionId)
 +    let entry = residentSwitchStores.get(id)
 +    if (entry === undefined) {
-+      entry = { enabled: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
++      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
 +      residentSwitchStores.set(id, entry)
 +    }
 +    bindResidentSwitchSubscriptions(sessionId, entry)
@@ -291,7 +323,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +  }
 +  const activateResidentSwitch = (sessionId: SessionId): void => {
 +    const entry = ensureResidentSwitch(sessionId)
-+    setResidentNodeGate(residentNodeStoreFor(sessionId), entry.enabled.getSnapshot())
++    syncResidentGate(sessionId, entry)
 +    void entry.refresh()
 +  }
 +  const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
@@ -311,7 +343,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    // Each hold is its own token, so a release can only drop the hold it was
    // issued for: one arriving after a dismissal or a later acquisition leaves
    // that newer hold alone.
-@@ -160,7 +396,7 @@
+@@ -160,12 +428,46 @@
    const t = ctx.locale.bind(NS)
    const chatStore = createChatStore()
    const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
@@ -320,7 +352,46 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
    ctx.effect(() => chatSettings.subscribe(() => {
      const accepted = chatSettings.getSnapshot().value?.linkOpening
-@@ -189,7 +425,7 @@
+     if (accepted !== undefined) linkOpening.set(accepted)
+   }))
++  // v0.0.7 global switches: changes apply live to every mounted session; a
++  // global OFF flips the resident node gate off immediately (native OFF view),
++  // and a global ON restores the stored per-session opt-out state.
++  ctx.effect(() => residentConfigForm.subscribe(() => {
++    const next = readResidentConfig()
++    const prev = residentGlobal.getSnapshot()
++    if (prev.globalLongTurnEnabled === next.globalLongTurnEnabled && prev.subagentDecisionProtocol === next.subagentDecisionProtocol) return
++    residentGlobal.set(next)
++    if (prev.globalLongTurnEnabled !== next.globalLongTurnEnabled) {
++      for (const [id, entry] of residentSwitchStores) {
++        syncResidentGate(id as SessionId, entry)
++        void entry.refresh()
++      }
++    }
++  }), 'ui-chat: resident global config')
++  // The settings page follows the Host-served `turn-resident` namespace, so it
++  // exists only while the bundle's Host plugin is active/served. The bundle
++  // page registers under the bundle name; the Settings section mirrors the same
++  // component for direct access and shadow verification.
++  ctx.effect(() => ctx.configForms.whileServed([RESIDENT_CONFIG_NAMESPACE], () => {
++    const settings = {
++      getSnapshot: () => residentConfigForm.getSnapshot(),
++      subscribe: (listener: () => void) => residentConfigForm.subscribe(listener),
++      set: (field: string, value: unknown) => residentConfigForm.set(field, value),
++    }
++    const inject = () => ({ residentSettings: settings })
++    const disposeBundle = ctx.slots.register({
++      name: 'plugins.bundle.config', key: 'dsh-longer-turn', locale: NS, inject,
++    } as any, ResidentSettings as any)
++    const disposeSection = ctx.slots.register({
++      name: 'settings.section', id: 'dsh-longer-turn', order: 95, label: () => t('resident.settings.title'), locale: NS, inject,
++    } as any, ResidentSettings as any)
++    return () => { disposeBundle(); disposeSection() }
++  }), 'ui-chat: resident settings page')
+   ctx.inject(['sidebarRightTabs'], (scope) => {
+     const tabs = scope.sidebarRightTabs
+     const browserAvailable: ObservableSnapshot<boolean> = {
+@@ -189,7 +491,7 @@
      }, LinkOpeningRow))
    })
    const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
@@ -329,7 +400,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const performancePolicy = new PerformanceUsagePolicy(chatSettings)
    ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
    const performanceUsage = performancePolicy.mode
-@@ -220,10 +456,12 @@
+@@ -220,10 +522,12 @@
          transcriptView: transcriptView.mode,
          collapseTiming: transcriptView.collapseTiming,
          foldedReplies: transcriptView.foldedReplies,
@@ -342,7 +413,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      }),
    }, TranscriptViewRow))
  
-@@ -249,6 +487,7 @@
+@@ -249,6 +553,7 @@
      inject: (sessionId: SessionId): ChatFlowDataInjected => {
        const binding = ctx.sessions.binding(sessionId)
        if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -350,7 +421,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
        return { ...nodeSources(binding), hooks: { presentation, connectionState } }
      },
    }, ChatFlow))
-@@ -270,6 +509,7 @@
+@@ -270,6 +575,7 @@
        inject: (sessionId: SessionId): ChatViewInjected => {
          const binding = ctx.sessions.binding(sessionId)
          if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -358,7 +429,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
          const session = binding.session
          const chat = chatSource(binding)
          return {
-@@ -366,6 +606,20 @@
+@@ -366,6 +672,22 @@
        name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
      }, UsagePill)
    })
@@ -371,6 +442,8 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      return {
 +        residentSwitch: {
 +          enabled: entry.enabled,
++          mainSession: entry.mainSession,
++          globalEnabled: residentGlobal,
 +          setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
 +        },
 +      }
@@ -2463,8 +2536,8 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/R
 +}
 diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/ResidentSessionSwitch.tsx
 --- a/src/client/chat/ResidentSessionSwitch.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentSessionSwitch.tsx	2026-12-17 13:12:30.405315535 +0800
-@@ -0,0 +1,49 @@
++++ b/src/client/chat/ResidentSessionSwitch.tsx	2026-12-19 23:13:21.157263572 +0800
+@@ -0,0 +1,73 @@
 +/** Session-scoped on/off switch for the longer-turn presentation (composer dock, right aligned). */
 +import { useSyncExternalStore, useState } from 'react'
 +import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -2473,16 +2546,31 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +export interface ResidentSessionSwitchInjected {
 +  readonly residentSwitch: {
 +    readonly enabled: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
++    readonly mainSession?: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
++    readonly globalEnabled?: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
 +    setEnabled(enabled: boolean): Promise<void>
 +  }
 +}
 +
++const TRUE_STORE = { getSnapshot: () => true, subscribe: () => () => {} }
++
 +export function ResidentSessionSwitch({ residentSwitch, t }: any) {
 +  const enabled = useSyncExternalStore(residentSwitch.enabled.subscribe, residentSwitch.enabled.getSnapshot) as boolean
++  const mainStore = residentSwitch.mainSession ?? TRUE_STORE
++  const globalStore = residentSwitch.globalEnabled ?? TRUE_STORE
++  const mainSession = useSyncExternalStore(mainStore.subscribe, mainStore.getSnapshot) as boolean
++  const globalState = useSyncExternalStore(globalStore.subscribe, globalStore.getSnapshot) as boolean | { globalLongTurnEnabled?: boolean } | undefined
++  const globalEnabled = typeof globalState === 'boolean' ? globalState : globalState?.globalLongTurnEnabled !== false
++  const effective = enabled && globalEnabled
 +  const [pending, setPending] = useState(false)
 +  const [error, setError] = useState<string | null>(null)
++  // Child/subagent sessions never present active long-turn mode; the Host
++  // reports mainSession=false for them (origin subagent / delegation depth /
++  // parent chain) and the per-session switch is hidden entirely. Keep this
++  // after every hook so mainSession flips never change the hook order.
++  if (!mainSession) return null
 +  const toggle = async (next: boolean): Promise<void> => {
-+    if (pending) return
++    if (pending || !globalEnabled) return
 +    setPending(true)
 +    setError(null)
 +    try {
@@ -2494,20 +2582,29 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +    }
 +  }
 +  const label = t('resident.switch.label')
++  const globalOff = !globalEnabled
 +  return (
-+    <div className={css.entry} data-resident-switch-row="true">
++    <div
++      className={css.entry}
++      data-resident-switch-row="true"
++      data-resident-main-session="true"
++      data-resident-global-enabled={globalEnabled ? 'true' : 'false'}
++    >
 +      <span className={css.label} data-resident-switch-label>{label}</span>
 +      <span
 +        className={css.control}
 +        data-resident-session-switch="true"
-+        data-resident-session-enabled={enabled ? 'true' : 'false'}
++        data-resident-session-enabled={effective ? 'true' : 'false'}
++        data-resident-session-setting={enabled ? 'true' : 'false'}
++        data-resident-global-enabled={globalEnabled ? 'true' : 'false'}
++        data-resident-switch-disabled-reason={globalOff ? 'global-off' : pending ? 'pending' : undefined}
 +      >
 +        <Switch
-+          checked={enabled}
++          checked={effective}
 +          onChange={(next) => { void toggle(next) }}
 +          label={label}
-+          title={t('resident.switch.hint')}
-+          disabled={pending}
++          title={globalOff ? t('resident.settings.globalOffHint') : t('resident.switch.hint')}
++          disabled={pending || globalOff}
 +        />
 +      </span>
 +      {error !== null && <span className={css.error} role="status" data-resident-switch-error>{error}</span>}
@@ -2516,8 +2613,8 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-19 14:05:48.697503038 +0800
-@@ -0,0 +1,360 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-19 22:56:30.680968874 +0800
+@@ -0,0 +1,362 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
 +import { memo, useCallback, useEffect, useState } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -2775,6 +2872,8 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +        aria-expanded={resident.outerFoldable ? open : true}
 +        disabled={!resident.outerFoldable}
 +        data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
++        data-resident-finish-outcome={resident.finishOutcome ?? undefined}
++        data-resident-finish-reminders={resident.finishReminderCount > 0 ? String(resident.finishReminderCount) : undefined}
 +        {...waitAttrs}
 +        title={waitingActive && waitText !== ''
 +          ? `${headerText} — ${waitText}`
@@ -3586,8 +3685,8 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 --- a/src/client/locale.ts	2026-12-18 11:05:37.824579031 +0800
-+++ b/src/client/locale.ts	2026-12-18 21:40:40.540124455 +0800
-@@ -5,6 +5,72 @@
++++ b/src/client/locale.ts	2026-12-19 22:54:24.720815783 +0800
+@@ -5,6 +5,85 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
  export const zh = {
@@ -3622,6 +3721,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} 轮',
 +  'resident.switch.label': '长轮次模式',
 +  'resident.switch.hint': '按会话开启/关闭长轮次过程展示；默认开启',
++  'resident.settings.title': '长轮次模式',
++  'resident.settings.description': '控制主代理会话的长轮次生命周期与过程收纳，以及子代理的自主决策协议。',
++  'resident.settings.global.label': '全局长轮次',
++  'resident.settings.global.description': '开启：所有主代理会话自动启用长轮次；仍可在每个会话输入框下方单独关闭（opt-out）。关闭：全局停用本插件功能，所有会话立即还原 DSH 原生表现；输入框开关与 /long-turn 均不可用。',
++  'resident.settings.subagent.label': '子代理决策协议',
++  'resident.settings.subagent.description': '开启：子代理/子会话接收 Lead/Executor 决策协议提示，并可用 turn_resident_lead_decision 批量上报重大闸门（[NEED_LEAD_DECISION]）。关闭：不注入提示，工具返回 disabled。仅作用于子代理，不影响主代理会话。',
++  'resident.settings.loading': '正在加载配置…',
++  'resident.settings.unavailable': '配置不可用（插件未提供配置或 Host 未启用）。',
++  'resident.settings.readonly': '当前配置为只读，无法保存。',
++  'resident.settings.saved': '已保存，立即生效。',
++  'resident.settings.saveError': '保存失败或配置已被其他页面修改；已重新读取，请重试。',
++  'resident.settings.globalOffHint': '全局长轮次已关闭；请在 插件 → dsh-longer-turn 中开启',
++  'resident.settings.roamingNote': '长轮次模式会自动应用到之后的所有主代理会话；会话级开关只影响当前会话。',
 +  'resident.status.label.running': '运行中',
 +  'resident.status.label.waiting': '等待中',
 +  'resident.status.label.completed': '已完成',
@@ -3660,7 +3772,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
-@@ -234,6 +300,72 @@
+@@ -234,6 +313,85 @@
  
  /** English dictionary, checked against the Chinese key set. */
  export const en = {
@@ -3695,6 +3807,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -3733,7 +3858,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
-@@ -460,6 +592,61 @@
+@@ -460,6 +618,74 @@
  
  /** Japanese copy, checked against the English keys. */
  export const ja = {
@@ -3758,6 +3883,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'ロングターンモード',
 +  'resident.switch.hint': 'セッションごとのロングターン表示；既定でオン',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': '実行中',
 +  'resident.status.label.waiting': '待機中',
 +  'resident.status.label.completed': '完了',
@@ -3795,7 +3933,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
-@@ -686,6 +873,61 @@
+@@ -686,6 +912,74 @@
  
  /** Spanish dictionary, checked against the English keys. */
  export const es = {
@@ -3820,6 +3958,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -3857,7 +4008,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
-@@ -912,6 +1154,61 @@
+@@ -912,6 +1206,74 @@
  
  /** French dictionary, checked against the English keys. */
  export const fr = {
@@ -3882,6 +4033,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -3919,7 +4083,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
-@@ -1138,6 +1435,61 @@
+@@ -1138,6 +1500,74 @@
  
  /** German dictionary, checked against the English keys. */
  export const de = {
@@ -3944,6 +4108,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -3981,7 +4158,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
-@@ -1364,6 +1716,61 @@
+@@ -1364,6 +1794,74 @@
  
  /** Russian dictionary, checked against the English keys. */
  export const ru = {
@@ -4006,6 +4183,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -4043,7 +4233,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
-@@ -1590,6 +1997,61 @@
+@@ -1590,6 +2088,74 @@
  
  /** Portuguese dictionary, checked against the English keys. */
  export const pt = {
@@ -4068,6 +4258,19 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.settings.title': 'Long-turn mode',
++  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
++  'resident.settings.global.label': 'Global long-turn',
++  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
++  'resident.settings.subagent.label': 'Subagent decision protocol',
++  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.loading': 'Loading configuration…',
++  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
++  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
++  'resident.settings.saved': 'Saved. Applies immediately.',
++  'resident.settings.saveError': 'Save failed or the configuration changed elsewhere; reloaded — please retry.',
++  'resident.settings.globalOffHint': 'Global long-turn is off; enable it in Plugins → dsh-longer-turn',
++  'resident.settings.roamingNote': 'Global long-turn applies automatically to all main sessions; the per-session switch only affects this session.',
 +  'resident.status.label.running': 'Running',
 +  'resident.status.label.waiting': 'Waiting',
 +  'resident.status.label.completed': 'Completed',
@@ -4188,8 +4391,8 @@ diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.t
  }
 diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
 --- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/resident/resident-turn.ts	2026-12-18 23:39:09.516780483 +0800
-@@ -0,0 +1,763 @@
++++ b/src/client/resident/resident-turn.ts	2026-12-19 22:56:11.305483858 +0800
+@@ -0,0 +1,769 @@
 +/**
 + * Turn-resident two-level process projection (DSH 0.3.0-rc.4 contract v1).
 + * Reads only durable session events: standard interaction events plus
@@ -4917,6 +5120,9 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  readonly recentWake: string | null
 +  readonly emptyWakeCount: number
 +  readonly finishDetach: boolean
++  /** v0.0.7 explicit finish declaration (complete/gate) and reminder count. */
++  readonly finishOutcome?: 'complete' | 'gate' | null
++  readonly finishReminderCount?: number
 +}
 +
 +const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
@@ -4924,6 +5130,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  mode: 'off', pendingHolds: [], turnAuto: false,
 +  waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
 +  waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
++  finishOutcome: null, finishReminderCount: 0,
 +}
 +
 +function residentLiveStore(nodeStore: object) {
@@ -4945,6 +5152,8 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    && prev.awaitUser === status.awaitUser && prev.waitDeadline === status.waitDeadline
 +    && prev.waitMode === status.waitMode && prev.recentWake === status.recentWake
 +    && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
++    && (prev.finishOutcome ?? null) === (status.finishOutcome ?? null)
++    && (prev.finishReminderCount ?? 0) === (status.finishReminderCount ?? 0)
 +    && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
 +  store.set(status)
 +}
@@ -4952,6 +5161,225 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +export function useResidentLiveStatus(nodeStore: object): ResidentLiveStatus {
 +  const store = residentLiveStore(nodeStore)
 +  return useSyncExternalStore(store.subscribe, store.getSnapshot)
++}
+diff -ruN a/src/client/settings/ResidentSettings.module.css b/src/client/settings/ResidentSettings.module.css
+--- a/src/client/settings/ResidentSettings.module.css	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/settings/ResidentSettings.module.css	2026-12-19 22:55:13.359033317 +0800
+@@ -0,0 +1,103 @@
++/* Settings rows follow the official ConfigField / bundle config typography and
++   divider tokens so the page sits in Plugins and Settings without a custom skin. */
++.page {
++  display: flex;
++  flex-direction: column;
++  gap: 10px;
++  min-width: 0;
++  font-size: 13px;
++  color: var(--dsw-alias-label-primary);
++}
++
++.head {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  min-width: 0;
++}
++
++.title {
++  margin: 0;
++  font-size: 14px;
++  font-weight: 500;
++  line-height: 20px;
++  color: var(--dsw-alias-label-primary);
++}
++
++.description {
++  margin: 0;
++  font-size: 13px;
++  line-height: 20px;
++  color: var(--dsw-alias-label-secondary);
++}
++
++.rows {
++  display: flex;
++  flex-direction: column;
++  min-width: 0;
++}
++
++.row {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 20px;
++  min-width: 0;
++  padding: 12px 0;
++  border-top: 0.5px solid var(--dsw-alias-border-l2);
++}
++
++.row:last-child {
++  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
++}
++
++.text {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  min-width: 0;
++}
++
++.label {
++  font-size: 13px;
++  font-weight: 500;
++  line-height: 20px;
++  color: var(--dsw-alias-label-primary);
++}
++
++.desc {
++  margin: 0;
++  max-width: 62ch;
++  font-size: 12px;
++  line-height: 19px;
++  color: var(--dsw-alias-label-secondary);
++  overflow-wrap: anywhere;
++}
++
++.control {
++  display: inline-flex;
++  flex: none;
++  align-items: center;
++  margin-top: 1px;
++}
++
++.note {
++  margin: 0;
++  font-size: 12px;
++  line-height: 19px;
++  color: var(--dsw-alias-label-tertiary);
++}
++
++.saved {
++  margin: 0;
++  font-size: 12px;
++  line-height: 19px;
++  color: var(--dsw-alias-label-secondary);
++}
++
++.error {
++  margin: 0;
++  font-size: 12px;
++  line-height: 19px;
++  color: var(--dsw-alias-state-error-primary);
++}
+diff -ruN a/src/client/settings/ResidentSettings.tsx b/src/client/settings/ResidentSettings.tsx
+--- a/src/client/settings/ResidentSettings.tsx	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/settings/ResidentSettings.tsx	2026-12-19 22:55:13.355033216 +0800
+@@ -0,0 +1,108 @@
++/** Long-turn plugin settings page: global master switch + subagent decision protocol.
++ *  Shared by the Plugins bundle page (plugins.bundle.config keyed dsh-longer-turn)
++ *  and the guarded Settings section; writes only these two volatile fields through
++ *  the Host configForms namespace `turn-resident` (merge-safe field sets). */
++import { useSyncExternalStore, useState } from 'react'
++import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
++import css from './ResidentSettings.module.css'
++
++const DEFAULTS = { globalLongTurnEnabled: true, subagentDecisionProtocol: true } as const
++type ResidentField = keyof typeof DEFAULTS
++
++interface SettingsFeedback {
++  readonly kind: 'saved' | 'error'
++  readonly conflict?: boolean
++}
++
++/** Render the two long-turn settings switches and their save state. */
++export function ResidentSettings({ residentSettings, t }: any) {
++  const snapshot = useSyncExternalStore(residentSettings.subscribe, residentSettings.getSnapshot) as any
++  const [pendingField, setPendingField] = useState<ResidentField | null>(null)
++  const [feedback, setFeedback] = useState<SettingsFeedback | null>(null)
++  const status = snapshot?.status ?? 'loading'
++  const ready = status === 'ready' && snapshot?.value !== null && typeof snapshot?.value === 'object'
++  const writable = snapshot?.writable !== false
++  const value = ready ? snapshot.value : {}
++  const read = (field: ResidentField): boolean => value[field] !== false
++  const startRevision = snapshot?.revision
++  const toggle = async (field: ResidentField, next: boolean): Promise<void> => {
++    if (pendingField !== null || !ready || !writable) return
++    setPendingField(field)
++    setFeedback(null)
++    let ok = false
++    try {
++      ok = (await residentSettings.set(field, next)) === true
++    } catch {
++      ok = false
++    }
++    const latest = residentSettings.getSnapshot?.() as any
++    if (ok) {
++      setFeedback({ kind: 'saved' })
++    } else {
++      const conflict = latest?.revision !== undefined && startRevision !== undefined && latest.revision !== startRevision
++      setFeedback({ kind: 'error', conflict })
++    }
++    setPendingField(null)
++  }
++  const rows: Array<{ field: ResidentField; label: string; desc: string }> = [
++    { field: 'globalLongTurnEnabled', label: t('resident.settings.global.label'), desc: t('resident.settings.global.description') },
++    { field: 'subagentDecisionProtocol', label: t('resident.settings.subagent.label'), desc: t('resident.settings.subagent.description') },
++  ]
++  return (
++    <div
++      className={css.page}
++      data-resident-settings-page="true"
++      data-resident-settings-status={status}
++      data-resident-settings-writable={writable ? 'true' : 'false'}
++      data-resident-settings-feedback={feedback?.kind ?? 'idle'}
++      data-resident-settings-conflict={feedback?.kind === 'error' ? (feedback.conflict === true ? 'true' : 'false') : undefined}
++    >
++      <div className={css.head}>
++        <p className={css.title}>{t('resident.settings.title')}</p>
++        <p className={css.description}>{t('resident.settings.description')}</p>
++      </div>
++      {status === 'loading' && <p className={css.note} role="status" data-resident-settings-note="loading">{t('resident.settings.loading')}</p>}
++      {status === 'unavailable' && <p className={css.note} role="status" data-resident-settings-note="unavailable">{t('resident.settings.unavailable')}</p>}
++      {ready && !writable && <p className={css.note} role="status" data-resident-settings-note="readonly">{t('resident.settings.readonly')}</p>}
++      <div className={css.rows}>
++        {rows.map(({ field, label, desc }) => {
++          const checked = read(field)
++          const disabled = !ready || !writable || pendingField !== null
++          return (
++            <div
++              key={field}
++              className={css.row}
++              data-resident-settings-field={field}
++              data-resident-settings-value={checked ? 'true' : 'false'}
++              data-resident-settings-pending={pendingField === field ? 'true' : undefined}
++            >
++              <div className={css.text}>
++                <span className={css.label}>{label}</span>
++                <p className={css.desc}>{desc}</p>
++              </div>
++              <span className={css.control} data-resident-settings-switch={field}>
++                <Switch
++                  checked={checked}
++                  onChange={(next) => { void toggle(field, next) }}
++                  label={label}
++                  title={desc}
++                  disabled={disabled}
++                />
++              </span>
++            </div>
++          )
++        })}
++      </div>
++      <p className={css.note}>{t('resident.settings.roamingNote')}</p>
++      {feedback !== null && (
++        <p
++          className={feedback.kind === 'error' ? css.error : css.saved}
++          role="status"
++          data-resident-settings-message={feedback.kind}
++        >
++          {t(feedback.kind === 'error' ? 'resident.settings.saveError' : 'resident.settings.saved')}
++        </p>
++      )}
++    </div>
++  )
 +}
 diff -ruN a/src/client/settings/TranscriptViewRow.tsx b/src/client/settings/TranscriptViewRow.tsx
 --- a/src/client/settings/TranscriptViewRow.tsx	2026-12-18 11:05:38.029584143 +0800

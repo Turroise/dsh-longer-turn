@@ -1,18 +1,27 @@
 /**
- * dsh-turn-resident Host core (DSH 0.3.0-rc.3).
+ * dsh-longer-turn Host core (DSH 0.3.0-rc.4; v0.0.7 main-agent finish-only lifecycle).
  *
  * Pairs with the minimal agent-loop park patch (work/core/kernel). Keeps one
  * turn open across event-driven waits, records durable plugin:turn-resident/*
- * receipts, and runs the explicit finish -> final report protocol.
+ * receipts, and runs the explicit finish -> pure-text final summary protocol
+ * for main sessions (manual resident keeps the two-step report protocol).
+ * Volatile Host Config: globalLongTurnEnabled + subagentDecisionProtocol.
  *
- * Contract: work/shared/CONTRACT.md (v1).
+ * Contracts: work/shared/CONTRACT.md (v1),
+ * work/shared/V0.0.7-LIFECYCLE-ADDENDUM.md.
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import Schema from '@deepseek-ai/schemastery'
 
-export const name = 'dsh-turn-resident'
+export const name = 'dsh-longer-turn'
 export const inject = ['agents', 'tools', 'sessions']
+/** Volatile Host settings (entry id `turn-resident`; settings/configForms live values). */
+export const Config = Schema.object({
+  globalLongTurnEnabled: Schema.boolean().default(true).volatile(),
+  subagentDecisionProtocol: Schema.boolean().default(true).volatile(),
+})
 
 const RECORD_TURN = 'plugin:turn-resident/turn'
 const RECORD_REPORT = 'plugin:turn-resident/final-report'
@@ -27,12 +36,24 @@ const DEFAULT_WAIT_RECHECK_MS = 30000
 const ROUND_REPORT_STYLE_SECTION = 'turn-resident:round-report-style'
 const ROUND_REPORT_STYLE_MARKER = '[turn-resident round-report-style]'
 const ROUND_REPORT_STYLE_MARKER_V2 = '[turn-resident round-report-style:v2]'
+const ROUND_REPORT_STYLE_MARKER_V3 = '[turn-resident finish-only-lifecycle:v3]'
 const ROUND_REPORT_STYLE_PROMPT = [
-  `${ROUND_REPORT_STYLE_MARKER} ${ROUND_REPORT_STYLE_MARKER_V2} This session is in long-turn mode. During an active long turn, treat every intermediate/internal-round visible reply as a substantive phase report, not a bare one-liner: a few sentences or 3-5 concise bullets covering what was done, the key results/findings/decisions, important outputs, and the next step or blockers. Do not dump the complete final solution, full plan/analysis, or final deliverable in an intermediate round.`,
+  `${ROUND_REPORT_STYLE_MARKER} ${ROUND_REPORT_STYLE_MARKER_V2} ${ROUND_REPORT_STYLE_MARKER_V3} This main session is in long-turn mode. During an active long turn, treat every intermediate/internal-round visible reply as a substantive phase report, not a bare one-liner: a few sentences or 3-5 concise bullets covering what was done, the key results/findings/decisions, important outputs, and the next step or blockers. Do not dump the complete final solution, full plan/analysis, or final deliverable in an intermediate round.`,
   'Keep using whatever tools the task needs in every round: do not suppress or skip tool calls, genUI cards, tables, or other rich outputs when they are useful; this style guidance limits only visible prose verbosity, not tool usage or rich UI. Rich outputs produced in an intermediate round remain part of that internal round output.',
   'Only the final report when the turn concludes should synthesize the results of ALL internal rounds and present the complete, self-contained user-facing report: full results, details, deliverables, and anything unresolved (not merely a repeat of the last intermediate round or a pointer to earlier rounds). Intermediate rounds may say details will be consolidated at the end; do not duplicate the whole deliverable early.',
-  'This style contract does not change tool, waiting, ownership, or final-report validation semantics, and it does not apply when long-turn mode is off or to ordinary non-forced turns.',
+  'Long-turn ending is explicit: an ordinary assistant stop does not end this main long turn. Only `turn_resident_finish` ends it: call it with `outcome:"complete"` when the user request is fully done, or `outcome:"gate"` for a major gate needing user sign-off; the next assistant response must be the pure-text final summary (no tool calls). For an initial major gate/ambiguity, use the official `ask_user_question` card first and continue the same long turn after the answer. Small decisions are made locally or by subagents. Never use `/goal`. When delegating to subagents, tell them to follow the subagent decision protocol (small decisions autonomously; one batched [NEED_LEAD_DECISION] message only for a genuine major gate; otherwise one final handoff).',
+  'This style contract does not change tool, waiting, ownership, or final-report validation semantics, and it does not apply when long-turn mode is off, to non-forced turns, or to child/subagent sessions.',
 ].join(' ')
+const SUBAGENT_PROTOCOL_SECTION = 'turn-resident:subagent-decision-protocol'
+const SUBAGENT_PROTOCOL_MARKER = '[turn-resident subagent-decision-protocol]'
+const SUBAGENT_PROTOCOL_PROMPT = [
+  `${SUBAGENT_PROTOCOL_MARKER} You are a child/subagent session. Make small decisions autonomously and record the options considered, the chosen path, and the reason in your handoff/final report. Do NOT send one message per question or per-status pings to the lead.`,
+  'Only for a genuine major gate (destructive/irreversible action, conflicting requirements, budget/scope/architecture choice that needs user sign-off, or a blocker the lead must resolve) send ONE batched message to the lead, prefixed `[NEED_LEAD_DECISION]`, containing: context, options, your recommendation, and the small decisions you already made. Use the `turn_resident_lead_decision` tool when available.',
+  'If there is no major gate, finish the delegated work and send one final handoff summary (results, deliverables, decisions/reasons, unresolved items); do not send intermediate status pings.',
+].join(' ')
+const MAX_FINISH_REMINDERS = 3
+const MAX_FINISH_REJECTIONS = 3
+const RECORD_FINISH = 'plugin:turn-resident/finish'
 
 function previewOf(content) {
   const texts = []
@@ -88,6 +109,19 @@ export function sessionHeader(session) {
     if (session && typeof session.headerSnapshot === 'function') return session.headerSnapshot()
   } catch { /* contained */ }
   return undefined
+}
+
+/** Whether a session header belongs to a root/main session (not a subagent/child). */
+export function isMainSessionHeader(header) {
+  if (!header || typeof header !== 'object') return true
+  if (header.origin === 'subagent') return false
+  if (Number(header.delegationDepth) > 0) return false
+  if (typeof header.parentSession === 'string' && header.parentSession.length > 0) return false
+  return true
+}
+
+export function isMainSession(session) {
+  return isMainSessionHeader(sessionHeader(session))
 }
 
 /** Whether a running agent belongs to a descendant session of sessionId (subagent / AgentTeams members). */
@@ -185,6 +219,71 @@ export function apply(ctx, config = {}) {
     if (Number.isFinite(cfg) && cfg > 0) return cfg
     return DEFAULT_WAIT_RECHECK_MS
   }
+  function readConfigBoolean(field, fallback) {
+    const raw = config?.[field]
+    if (typeof raw === 'boolean') return raw
+    if (raw && typeof raw.get === 'function') {
+      try {
+        const value = raw.get()
+        if (typeof value === 'boolean') return value
+      } catch { /* fallback */ }
+    }
+    return fallback
+  }
+  function globalLongTurnEnabled() {
+    return readConfigBoolean('globalLongTurnEnabled', true)
+  }
+  function subagentDecisionProtocolEnabled() {
+    return readConfigBoolean('subagentDecisionProtocol', true)
+  }
+
+  /**
+   * Apply a live global settings change to all attached sessions.
+   * Global OFF suspends every main session (parked turns resolve fail-open);
+   * global ON restores only sessions that were suspended by the global gate
+   * (a session-level opt-out stays disabled).
+   */
+  function applyConfigChange(paths) {
+    const globalChanged = !Array.isArray(paths) || paths.length === 0
+      || paths.some(path => Array.isArray(path) && path[0] === 'globalLongTurnEnabled')
+    const globalOn = globalLongTurnEnabled()
+    for (const state of byAgent.values()) {
+      if (!state.mainSession) continue
+      if (globalChanged && !globalOn) {
+        if (state.mode === 'off' && state.phase === 'off' && state.lastExit === 'global-disabled') continue
+        clearWaitTimers(state)
+        state.waitIntent = null
+        state.activeWait = null
+        state.pendingHolds = []
+        clearWaitFields(state)
+        state.finishDetach = false
+        state.finishOutcome = null
+        state.finishDeclaredAt = null
+        state.finishDetached = false
+        state.finishReminderCount = 0
+        state.finishRejectCount = 0
+        state.pendingArmed = null
+        state.turnAuto = false
+        state.turnResident = false
+        state.turnForced = false
+        state.forcedTurn = null
+        try { state.agent.disableTurnResidency?.('global-disabled') } catch { /* fail-open */ }
+        state.mode = 'off'
+        state.turnOpen = false
+        setPhase(state, 'off', { lastExit: 'global-disabled', reason: 'global-disabled' })
+      } else if (globalChanged && globalOn) {
+        if (state.mode === 'off' && state.lastExit === 'global-disabled' && state.enabled !== false) {
+          state.lastExit = null
+          enterAutoState(state, 'auto-setting')
+        } else if (state.enabled === false && state.lastExit === 'global-disabled') {
+          state.lastExit = null
+          emitState(state)
+        }
+      }
+    }
+    // Config values are visible in every state snapshot.
+    for (const state of byAgent.values()) emitState(state)
+  }
   /** @type {Map<string, (ctxArg: any) => any>} */
   const holdProbes = new Map()
 
@@ -214,6 +313,10 @@ export function apply(ctx, config = {}) {
         ...(state.turnEndedAt != null ? { turnEndedAt: state.turnEndedAt } : {}),
         ...(state.turnEndReason != null ? { turnEndReason: state.turnEndReason } : {}),
         ...(durationOf(state) != null ? { durationMs: durationOf(state) } : {}),
+        globalLongTurnEnabled: globalLongTurnEnabled(),
+        subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+        mainSession: state.mainSession === true,
+        effectiveEnabled: effectiveEnabledOf(state),
         ...waitStatusFields(state),
       })
     } catch (error) {
@@ -234,7 +337,11 @@ export function apply(ctx, config = {}) {
       waitId: state.waitId ?? null,
       recentWake: state.recentWake ? { ...state.recentWake } : null,
       emptyWakeCount: state.emptyWakeCount ?? 0,
-      finishDetach: state.finishDetach === true,
+      finishDetach: state.finishDetached === true || state.finishDetach === true,
+      finishDetached: state.finishDetached === true || state.finishDetach === true,
+      finishOutcome: state.finishOutcome ?? null,
+      finishDeclaredAt: state.finishDeclaredAt ?? null,
+      finishReminderCount: state.finishReminderCount ?? 0,
     }
   }
 
@@ -365,6 +472,12 @@ export function apply(ctx, config = {}) {
     state.waitId = null
     state.emptyWakeCount = 0
     state.finishDetach = false
+    state.finishOutcome = null
+    state.finishDeclaredAt = null
+    state.finishDetached = false
+    state.finishReminderCount = 0
+    state.finishRejectCount = 0
+    state.postFinishToolCalls = false
     state.turnBaseline = null
     state.lastStep = null
     state.turnAuto = false
@@ -476,7 +589,7 @@ export function apply(ctx, config = {}) {
           state.turnAuto = true
         }
       }
-      if (source === 'resume' && lastResidentTurn !== null && state.enabled !== false) {
+      if (state.mainSession === true && source === 'resume' && lastResidentTurn !== null && state.enabled !== false && globalLongTurnEnabled()) {
         const ended = endByTurn.get(lastResidentTurn)
         const report = reportByTurn.get(lastResidentTurn)
         const lost = ended === undefined || ended?.kind === 'interrupted'
@@ -568,6 +681,7 @@ export function apply(ctx, config = {}) {
       agent,
       session,
       sessionId: session.id,
+      mainSession: isMainSession(session),
       mode: 'off',
       phase: 'off',
       turn: null,
@@ -618,6 +732,12 @@ export function apply(ctx, config = {}) {
       recentWake: null,
       emptyWakeCount: 0,
       finishDetach: false,
+      finishOutcome: null,
+      finishDeclaredAt: null,
+      finishDetached: false,
+      finishReminderCount: 0,
+      finishRejectCount: 0,
+      postFinishToolCalls: false,
       waitCounter: 0,
       waitTimer: null,
       recheckTimer: null,
@@ -629,11 +749,26 @@ export function apply(ctx, config = {}) {
     bySession.set(state.sessionId, state)
     resumeScan(state, source)
 
-    if (state.enabled !== false && state.mode === 'off') enterAutoState(state, 'auto')
+    if (state.mainSession && globalLongTurnEnabled() && state.enabled !== false && state.mode === 'off') {
+      enterAutoState(state, 'auto')
+    }
     return state
   }
 
+  function effectiveEnabledOf(state) {
+    if (!state || state.mainSession !== true) return false
+    if (!globalLongTurnEnabled()) return false
+    return state.enabled !== false
+  }
+
+  function mainLifecycleAllowed(state) {
+    if (!state || state.mainSession !== true) return false
+    if (!globalLongTurnEnabled()) return false
+    return state.enabled !== false || isForcedTurn(state)
+  }
+
   function enterAutoState(state, reason = 'auto') {
+    if (!state.mainSession || !globalLongTurnEnabled()) return false
     if (state.enabled === false) return false
     if (state.mode === 'resident' || state.mode === 'degraded') return false
     state.mode = 'auto'
@@ -668,6 +803,7 @@ export function apply(ctx, config = {}) {
   }
 
   function isAutoLike(state) {
+    if (!mainLifecycleAllowed(state)) return false
     return state.mode === 'auto' || isForcedTurn(state)
   }
 
@@ -698,6 +834,12 @@ export function apply(ctx, config = {}) {
     state.recentWake = null
     state.emptyWakeCount = 0
     state.finishDetach = false
+    state.finishOutcome = null
+    state.finishDeclaredAt = null
+    state.finishDetached = false
+    state.finishReminderCount = 0
+    state.finishRejectCount = 0
+    state.postFinishToolCalls = false
     state.lastStep = null
     state.turnBaseline = null
   }
@@ -741,6 +883,7 @@ export function apply(ctx, config = {}) {
    * persistent setting record or the session-level switch.
    */
   function applyLongTurnForce(state, event, cause) {
+    if (state.mainSession !== true || !globalLongTurnEnabled()) return false
     const { message, source, kind } = messageSource(event)
     let detail = null
     if (kind === 'long-turn-command') {
@@ -824,6 +967,16 @@ export function apply(ctx, config = {}) {
   function enableAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return false
+    if (state.mainSession !== true) {
+      state.mode = 'off'
+      setPhase(state, 'off', { lastExit: 'not-main-session', reason: 'not-main-session' })
+      return false
+    }
+    if (!globalLongTurnEnabled()) {
+      state.mode = 'off'
+      setPhase(state, 'off', { lastExit: 'global-disabled', reason: 'global-disabled' })
+      return false
+    }
     if (state.enabled === false) {
       state.mode = 'off'
       setPhase(state, 'off', { lastExit: 'disabled', reason: 'session-disabled' })
@@ -922,41 +1075,87 @@ export function apply(ctx, config = {}) {
   function finishAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
+    if (state.mainSession !== true) return { accepted: false, turn: state.turn, reason: 'not-main-session' }
+    if (!globalLongTurnEnabled()) return { accepted: false, turn: state.turn, reason: 'global-disabled' }
     if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
     if (state.mode !== 'resident' && state.mode !== 'auto' && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'not-resident' }
     if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
     if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
-    // v0.0.5 explicit finish/detach override (auto/forced turns only): the
-    // model declares the task complete even while owned holds are still live.
-    // It skips the two-step report (auto turns already complete natively),
-    // never mutates the persistent switch, and never kills background holds.
-    if (opts.detach === true && isAutoLike(state)) {
-      const reason = typeof opts.reason === 'string' && opts.reason.length > 0 ? opts.reason : 'explicit-detach'
-      state.finishDetach = true
+    const outcomeRaw = opts.outcome
+    const outcome = outcomeRaw === 'gate' ? 'gate' : (outcomeRaw === 'complete' || outcomeRaw === undefined || outcomeRaw === null ? 'complete' : null)
+    if (outcome === null) return { accepted: false, turn: state.turn, reason: 'invalid-outcome' }
+    const detach = opts.detach === true
+    const reason = typeof opts.reason === 'string' && opts.reason.length > 0
+      ? opts.reason
+      : (outcome === 'gate' ? 'explicit-gate' : 'explicit-finish')
+    // v0.0.7 main-agent finish-only lifecycle: auto/forced turns always enter
+    // finalizing and require a pure-text final summary next. `detach` only
+    // records that remaining live holds should be ignored; it never skips the
+    // final summary. Manual resident keeps the existing two-step report path.
+    if (isAutoLike(state)) {
+      state.finishOutcome = outcome
+      state.finishDeclaredAt = Date.now()
+      state.finishDetached = detach
+      state.finishDetach = detach
+      state.finishReminderCount = 0
+      state.finishRejectCount = 0
+      state.postFinishToolCalls = false
       state.waitIntent = null
-      state.reason = reason
-      state.pendingHolds = []
       clearActiveWait(state, 'disarm', { emit: false })
-      state.finishDetach = true
-      try { agent.disableTurnResidency?.('explicit-detach') } catch { /* fail-open */ }
-      appendWaitRecord(state, {
+      state.pendingHolds = []
+      state.reason = reason
+      state.finalizingLedger = currentLedger(state)
+      state.pendingSubmission = null
+      state.reportDraft = null
+      state.attempts = 0
+      setPhase(state, 'finalizing')
+      armKernelResidency(state, { auto: true })
+      appendFinishRecord(state, {
         v: 1,
         kind: 'finish',
-        phase: 'detach',
+        phase: 'declared',
         turn: state.turn,
+        outcome,
+        detach,
         reason,
         source: 'tool',
-        time: Date.now(),
+        time: state.finishDeclaredAt,
       })
-      emitState(state)
-      return { accepted: true, turn: state.turn, detach: true, reason: 'explicit-detach', protocol: 'auto-detach' }
+      return {
+        accepted: true,
+        turn: state.turn,
+        outcome,
+        detach,
+        reason,
+        protocol: 'finish-summary',
+        instruction: outcome === 'gate'
+          ? 'Next assistant response: write the complete visible gate summary as PURE TEXT with NO tool calls (major gate, options, recommendation, small decisions already made). That text is validated and sealed as the final answer.'
+          : 'Next assistant response: write the complete visible final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds, results, deliverables and unresolved items. That text is validated and sealed as the final answer.',
+      }
     }
+    state.finishOutcome = outcome
+    state.finishDeclaredAt = Date.now()
+    state.finishDetached = detach
+    state.finishDetach = detach
+    state.finishReminderCount = 0
+    state.finishRejectCount = 0
+    appendFinishRecord(state, {
+      v: 1,
+      kind: 'finish',
+      phase: 'declared',
+      turn: state.turn,
+      outcome,
+      detach,
+      reason,
+      source: 'tool',
+      time: state.finishDeclaredAt,
+    })
     const ledger = currentLedger(state)
     state.finalizingLedger = ledger
     state.attempts = 0
     state.pendingSubmission = null
     state.reportDraft = null
-    state.reason = typeof opts.reason === 'string' ? opts.reason : 'explicit-finish'
+    state.reason = reason
     // Keep residency armed during finalizing: a rejected/leftover boundary can
     // continue in the same turn (including promoting queued next-turn input);
     // a qualified report calls sealTurn() to close the turn unconditionally.
@@ -976,11 +1175,99 @@ export function apply(ctx, config = {}) {
     return { accepted: true, turn: state.turn, ledgerSteps: instruction.steps, messageId: message.id, protocol: 'two-step' }
   }
 
+  function validateFinishSummary(state) {
+    if (!state || state.phase !== 'finalizing' || state.finishOutcome == null) return false
+    const draft = state.reportDraft
+    const visible = draft?.hasVisibleText === true
+    const pureText = draft != null && draft.toolCallCount === 0
+    const postFinishTools = state.postFinishToolCalls === true
+    const valid = draft != null && visible && pureText && !postFinishTools
+    if (valid) {
+      const record = {
+        v: 1,
+        kind: 'finish',
+        phase: 'sealed',
+        turn: state.turn,
+        outcome: state.finishOutcome,
+        detach: state.finishDetached === true,
+        reason: state.reason ?? undefined,
+        finalStep: draft.step,
+        finalSeq: draft.seq,
+        finalMessageId: draft.messageId,
+        time: Date.now(),
+      }
+      appendFinishRecord(state, record)
+      state.pendingHolds = []
+      state.postFinishToolCalls = false
+      state.waitIntent = null
+      clearWaitTimers(state)
+      state.activeWait = null
+      clearWaitFields(state)
+      state.reason = null
+      state.phase = 'completed'
+      try { state.agent.sealTurn?.('finish-sealed') } catch { /* fail-open */ }
+      emitState(state)
+      return true
+    }
+    state.finishRejectCount = (state.finishRejectCount ?? 0) + 1
+    const rejectReason = draft == null
+      ? 'missing-summary'
+      : (postFinishTools ? 'tool-calls-after-finish' : (!visible ? 'summary-not-visible' : 'tool-calls-in-summary'))
+    state.postFinishToolCalls = false
+    appendFinishRecord(state, {
+      v: 1,
+      kind: 'finish',
+      phase: 'rejected',
+      turn: state.turn,
+      outcome: state.finishOutcome,
+      detach: state.finishDetached === true,
+      reason: rejectReason,
+      rejectCount: state.finishRejectCount,
+      time: Date.now(),
+    })
+    if (state.finishRejectCount > MAX_FINISH_REJECTIONS) {
+      state.lastExit = 'finish-summary-rejected-limit'
+      state.reason = 'finish-summary-rejected-limit'
+      state.phase = 'active'
+      state.pendingHolds = []
+      state.finishOutcome = null
+      try { state.agent.disableTurnResidency?.('finish-summary-rejected-limit') } catch { /* fail-open */ }
+      emitState(state)
+      return false
+    }
+    const message = createUserMessage({
+      content: [{
+        type: 'text',
+        text: `[turn-resident] 上一响应不符合最终总结协议（${rejectReason}）。调用 turn_resident_finish 后，下一响应必须是纯文本最终总结（TextBlock，禁止任何工具调用/工具调用块），综合全部内部轮次的结果、交付物与未决项。请现在仅输出该纯文本最终总结，不要再调用任何工具。`,
+      }],
+      source: {
+        kind: 'turn-resident/finish-reminder',
+        form: 'notice',
+        label: 'final-summary-only',
+        summary: 'final-summary-only',
+        turn: state.turn,
+        rejectReason,
+      },
+    })
+    try {
+      state.agent.steer(message)
+    } catch (error) {
+      failOpen(state, 'error', { reason: `finish-reminder-inject-failed: ${String(error)}` })
+    }
+    emitState(state)
+    return false
+  }
+
   function submitReport(agent, args) {
     const state = byAgent.get(agent)
     if (!state) return { recorded: false, reason: 'unknown-agent' }
+    if (state.mainSession !== true) return { recorded: false, reason: 'not-main-session' }
+    if (!globalLongTurnEnabled()) return { recorded: false, reason: 'global-disabled' }
     if (state.enabled === false && !isForcedTurn(state)) return { recorded: false, reason: 'session-disabled' }
     if (state.phase !== 'finalizing') return { recorded: false, reason: 'not-finalizing' }
+    if (isAutoLike(state) && state.finishOutcome != null) {
+      return { recorded: false, reason: 'finish-summary-protocol', hint: 'This auto long turn seals a pure-text final summary after turn_resident_finish; report_submit is only used by manual resident mode.' }
+    }
     const coveredSteps = Array.isArray(args?.coveredSteps)
       ? [...new Set(args.coveredSteps.filter(value => Number.isInteger(value)))]
       : []
@@ -1023,6 +1310,7 @@ export function apply(ctx, config = {}) {
   function validateFinalReport(agent, signal) {
     const state = byAgent.get(agent)
     if (!state || state.phase !== 'finalizing') return
+    if (state.mainSession !== true || !globalLongTurnEnabled()) return
     if (state.enabled === false && !isForcedTurn(state)) return
     // A cancelled/aborted turn must never be recorded as qualified or rejected.
     if (signal?.aborted === true) return
@@ -1085,6 +1373,20 @@ export function apply(ctx, config = {}) {
       })
       appendRecordSafe(state, RECORD_REPORT, record)
       state.finalReport = record
+      appendFinishRecord(state, {
+        v: 1,
+        kind: 'finish',
+        phase: 'sealed',
+        turn: state.turn,
+        outcome: state.finishOutcome ?? 'complete',
+        detach: state.finishDetached === true,
+        reason: state.reason ?? undefined,
+        finalStep: draft.step,
+        finalSeq: draft.seq,
+        finalMessageId: draft.messageId,
+        report: 'qualified',
+        time: Date.now(),
+      })
       state.pendingSubmission = null
       state.reportDraft = null
       try { ctx.emit('turn-resident/final-report', { sessionId: state.sessionId, ...record }) } catch { /* contained */ }
@@ -1235,14 +1537,20 @@ export function apply(ctx, config = {}) {
     if (!state) {
       const session = ctx.sessions?.get?.(sessionId)
       const setting = readSetting(session)
+      const mainSession = isMainSession(session)
+      const globalOn = globalLongTurnEnabled()
       return jsonSafe({
         sessionId,
         enabled: setting.enabled,
         enabledSource: setting.enabledSource,
-        mode: setting.enabled ? 'auto' : 'off',
+        mode: mainSession && globalOn && setting.enabled ? 'auto' : 'off',
         phase: 'off',
         turn: null,
         pendingHolds: [],
+        globalLongTurnEnabled: globalOn,
+        subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+        mainSession,
+        effectiveEnabled: mainSession && globalOn && setting.enabled,
         ...waitStatusFields({}),
         ledger: [],
       })
@@ -1253,6 +1561,10 @@ export function apply(ctx, config = {}) {
       sessionId,
       enabled: state.enabled,
       enabledSource: state.enabledSource ?? 'default',
+      globalLongTurnEnabled: globalLongTurnEnabled(),
+      subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+      mainSession: state.mainSession === true,
+      effectiveEnabled: effectiveEnabledOf(state),
       mode: state.mode,
       phase: state.phase,
       turn: state.turn,
@@ -1298,6 +1610,16 @@ export function apply(ctx, config = {}) {
       }
       return
     }
+    if (state.mainSession !== true) {
+      state.mode = 'off'
+      setPhase(state, 'off', { lastExit: 'not-main-session', reason: 'not-main-session' })
+      return
+    }
+    if (!globalLongTurnEnabled()) {
+      state.mode = 'off'
+      setPhase(state, 'off', { lastExit: 'global-disabled', reason: 'global-disabled' })
+      return
+    }
     // ON selects auto long-turn mode: each stop boundary decides from holds;
     // it never parks unconditionally and never requires a model tool call.
     if (state.mode === 'off' || state.phase === 'off' || state.mode === 'degraded') enterAutoState(state, 'auto-setting')
@@ -1326,6 +1648,15 @@ export function apply(ctx, config = {}) {
     const session = state?.session ?? (sessionId ? ctx.sessions?.get?.(sessionId) : undefined)
     if (!session) {
       return jsonSafe({ ok: false, sessionId, enabled: DEFAULT_ENABLED, reason: 'session-not-live' })
+    }
+    const mainSession = state ? state.mainSession === true : isMainSession(session)
+    if (enabled === true) {
+      if (!mainSession) {
+        return jsonSafe({ ok: false, sessionId, enabled: state?.enabled ?? DEFAULT_ENABLED, reason: 'not-main-session', ...statusOf(sessionId) })
+      }
+      if (!globalLongTurnEnabled()) {
+        return jsonSafe({ ok: false, sessionId, enabled: state?.enabled ?? DEFAULT_ENABLED, reason: 'global-disabled', ...statusOf(sessionId) })
+      }
     }
     const current = state ? state.enabled : readSetting(session).enabled
     if (current === enabled) {
@@ -1397,6 +1728,15 @@ export function apply(ctx, config = {}) {
     },
     deliverEvent,
     listDelivered,
+    configRefs() {
+      return {
+        globalLongTurnEnabled: config?.globalLongTurnEnabled,
+        subagentDecisionProtocol: config?.subagentDecisionProtocol,
+      }
+    },
+    syncConfig() {
+      applyConfigChange([['globalLongTurnEnabled'], ['subagentDecisionProtocol']])
+    },
     /** Snapshot helper used by tests/diagnostics; unload uses the same cleanup. */
     shutdown() {
       cleanup()
@@ -1859,14 +2199,6 @@ export function apply(ctx, config = {}) {
 
   function evaluateAutoStop(state, payload) {
     const emptyWake = payload?.emptyWake === true
-    if (state.finishDetach) {
-      clearActiveWait(state, 'disarm', { emit: false })
-      state.waitIntent = null
-      state.waiting = false
-      try { state.agent.disableTurnResidency?.('explicit-detach') } catch { /* fail-open */ }
-      emitState(state)
-      return
-    }
     if (emptyWake) {
       handleEmptyWake(state)
       return
@@ -1919,8 +2251,91 @@ export function apply(ctx, config = {}) {
     clearActiveWait(state, 'disarm', { emit: false })
     state.waitIntent = null
     state.waiting = false
-    try { state.agent.disableTurnResidency?.('auto-no-holds') } catch { /* fail-open */ }
+    if (hasQueuedInput(state)) {
+      // New user/subagent input is already queued for the next step of this
+      // same turn; process it before nagging for finish.
+      emitState(state)
+      return
+    }
+    // v0.0.7 finish-only lifecycle: no owned holds and no explicit wait is
+    // NOT an end for a main long turn. Remind the model in the same turn to
+    // call turn_resident_finish (complete/gate) or continue/wait; bounded by
+    // MAX_FINISH_REMINDERS, then fail-open end.
+    injectFinishReminder(state)
+  }
+
+  function hasQueuedInput(state) {
+    try {
+      const inbox = state?.agent?.inbox
+      return (inbox?.nextStep?.length ?? 0) > 0 || (inbox?.nextTurn?.length ?? 0) > 0
+    } catch {
+      return false
+    }
+  }
+
+  function injectFinishReminder(state) {
+    if ((state.finishReminderCount ?? 0) >= MAX_FINISH_REMINDERS) {
+      state.lastExit = 'finish-reminder-limit'
+      state.reason = 'finish-reminder-limit'
+      state.finishDetach = false
+      state.finishOutcome = null
+      state.finishDeclaredAt = null
+      state.finishDetached = false
+      try { state.agent.disableTurnResidency?.('finish-reminder-limit') } catch { /* fail-open */ }
+      appendFinishRecord(state, {
+        v: 1,
+        kind: 'finish',
+        phase: 'limit',
+        turn: state.turn,
+        reason: 'finish-reminder-limit',
+        reminderCount: state.finishReminderCount ?? 0,
+        time: Date.now(),
+      })
+      emitState(state)
+      return false
+    }
+    state.finishReminderCount = (state.finishReminderCount ?? 0) + 1
+    const message = createUserMessage({
+      content: [{
+        type: 'text',
+        text: `[turn-resident] 长轮次仍在进行，且当前没有活跃等待源。普通回复不会结束本长轮次：如任务已完成，请调用 turn_resident_finish {"outcome":"complete"}；如遇到需要用户拍板的重大闸门，请调用 turn_resident_finish {"outcome":"gate"}；调用后下一响应必须是纯文本最终总结（禁止任何工具调用）。如仍需等待/继续，请调用 turn_resident_wait 绑定 live 来源/awaitUser/timeoutMs 或继续工作。不要使用 /goal。（提醒 ${state.finishReminderCount}/${MAX_FINISH_REMINDERS}）`,
+      }],
+      source: {
+        kind: 'turn-resident/reminder',
+        form: 'notice',
+        label: 'finish-required',
+        summary: 'finish-required',
+        turn: state.turn,
+        reminderCount: state.finishReminderCount,
+      },
+    })
+    appendFinishRecord(state, {
+      v: 1,
+      kind: 'finish',
+      phase: 'reminder',
+      turn: state.turn,
+      outcome: null,
+      detach: false,
+      reminderCount: state.finishReminderCount,
+      messageId: message.id,
+      time: Date.now(),
+    })
+    try {
+      state.agent.steer(message)
+    } catch (error) {
+      failOpen(state, 'error', { reason: `finish-reminder-inject-failed: ${String(error)}` })
+      return false
+    }
     emitState(state)
+    return true
+  }
+
+  function appendFinishRecord(state, data) {
+    try {
+      return appendRecordSafe(state, RECORD_FINISH, jsonSafe(data))
+    } catch {
+      return undefined
+    }
   }
 
   function handleEmptyWake(state) {
@@ -2016,8 +2431,11 @@ export function apply(ctx, config = {}) {
     clearActiveWait(state, 'disarm', { emit: false })
     state.waitIntent = null
     state.waiting = false
-    try { state.agent.disableTurnResidency?.('auto-no-holds') } catch { /* fail-open */ }
-    emitState(state)
+    if (hasQueuedInput(state)) {
+      emitState(state)
+      return
+    }
+    injectFinishReminder(state)
   }
 
   function declareWaitIntent(agent, args) {
@@ -2025,6 +2443,8 @@ export function apply(ctx, config = {}) {
     const availableHolds = state ? collectHolds(state) : []
     const availableActions = ['turn_resident_wait', 'turn_resident_finish']
     if (!state) return { accepted: false, reason: 'unknown-agent', availableHolds, availableActions }
+    if (state.mainSession !== true) return { accepted: false, reason: 'not-main-session', availableHolds, availableActions }
+    if (!globalLongTurnEnabled()) return { accepted: false, reason: 'global-disabled', availableHolds, availableActions }
     if (!state.turnOpen) return { accepted: false, reason: 'no-open-turn', availableHolds, availableActions }
     if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, reason: 'session-disabled', availableHolds, availableActions }
     if (!isAutoLike(state)) return { accepted: false, reason: 'not-auto-mode', availableHolds, availableActions }
@@ -2073,6 +2493,7 @@ export function apply(ctx, config = {}) {
       source: 'tool',
       declaredAt: now,
     }
+    state.finishReminderCount = 0
     return jsonSafe({
       accepted: true,
       waitId,
@@ -2086,7 +2507,105 @@ export function apply(ctx, config = {}) {
     })
   }
 
+  // ---- subagent lead-decision routing -------------------------------------
+  function findMainParent(agent) {
+    try {
+      let header = sessionHeader(agent?.session)
+      let parentId = typeof header?.parentSession === 'string' ? header.parentSession : undefined
+      const seen = new Set()
+      while (typeof parentId === 'string' && parentId.length > 0 && !seen.has(parentId)) {
+        seen.add(parentId)
+        const state = bySession.get(parentId)
+        const session = state?.session ?? ctx.sessions?.get?.(parentId)
+        const parentHeader = sessionHeader(session)
+        const isMain = state ? state.mainSession === true : isMainSessionHeader(parentHeader)
+        if (isMain) return { sessionId: parentId, state: state ?? null }
+        parentId = typeof parentHeader?.parentSession === 'string' ? parentHeader.parentSession : undefined
+      }
+    } catch { /* contained */ }
+    return null
+  }
+
+  function deliverLeadDecision(agent, args) {
+    const base = { delivered: false, reason: null }
+    if (!globalLongTurnEnabled() || !subagentDecisionProtocolEnabled()) {
+      return { ...base, reason: 'disabled', hint: 'The global long-turn or subagent decision protocol setting is off.' }
+    }
+    if (!agent || isMainSession(agent.session)) {
+      return { ...base, reason: 'not-subagent', hint: 'Only child/subagent sessions can send [NEED_LEAD_DECISION] to a main parent session.' }
+    }
+    const parent = findMainParent(agent)
+    if (!parent) {
+      return { ...base, reason: 'no-parent', hint: 'No live parent/main session exists for this child session; finish the delegated work with a normal final handoff instead.' }
+    }
+    const context = typeof args?.context === 'string' && args.context.trim() !== '' ? args.context.trim() : ''
+    if (context === '') {
+      return { ...base, reason: 'missing-context', hint: 'Provide the gate context, options, recommendation and small decisions already made.' }
+    }
+    const lines = ['[NEED_LEAD_DECISION]', context]
+    if (Array.isArray(args?.options) && args.options.length > 0) {
+      lines.push(`Options: ${args.options.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join(' | ')}`)
+    }
+    if (typeof args?.recommendation === 'string' && args.recommendation.trim() !== '') {
+      lines.push(`Recommendation: ${args.recommendation.trim()}`)
+    }
+    if (Array.isArray(args?.smallDecisions) && args.smallDecisions.length > 0) {
+      lines.push(`Small decisions already made: ${args.smallDecisions.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join(' | ')}`)
+    }
+    if (typeof args?.reason === 'string' && args.reason.trim() !== '') {
+      lines.push(`Reason: ${args.reason.trim()}`)
+    }
+    const text = lines.join('\n')
+    const message = createUserMessage({
+      content: [{ type: 'text', text }],
+      source: {
+        kind: 'turn-resident-lead-decision',
+        form: 'relay',
+        senderSessionId: agent.session.id,
+        label: 'need-lead-decision',
+        summary: 'NEED_LEAD_DECISION',
+        batch: true,
+      },
+    })
+    let targetAgent = parent.state?.agent ?? null
+    if (targetAgent === null) {
+      try {
+        const raw = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : []
+        const list = Array.isArray(raw) ? raw : [...raw]
+        targetAgent = list.find(item => item?.session?.id === parent.sessionId) ?? null
+      } catch { /* contained */ }
+    }
+    if (targetAgent === null) {
+      return { ...base, reason: 'parent-not-live', parentSession: parent.sessionId }
+    }
+    const targetState = bySession.get(parent.sessionId) ?? null
+    const open = targetState ? targetState.turnOpen === true : targetAgent.status === 'running'
+    try {
+      if (open) targetAgent.steer(message)
+      else targetAgent.followup(message)
+    } catch (error) {
+      return { ...base, reason: `route-failed: ${String(error)}`, parentSession: parent.sessionId }
+    }
+    return {
+      delivered: true,
+      messageId: message.id,
+      targetSessionId: parent.sessionId,
+      targetTurn: targetState?.turn ?? null,
+      mode: open ? 'same-turn' : 'followup',
+      sourceKind: 'turn-resident-lead-decision',
+      batch: true,
+    }
+  }
+
   // ---- event wiring -------------------------------------------------------
+
+  offs.push(ctx.on('loader/volatile-update', (paths) => {
+    try {
+      applyConfigChange(paths)
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: volatile config update failed: ${String(error)}`)
+    }
+  }))
 
   offs.push(ctx.on('agent/created', ({ agent, source }) => {
     const existing = byAgent.get(agent)
@@ -2162,13 +2681,19 @@ export function apply(ctx, config = {}) {
   offs.push(ctx.on('agent/turn-stopping', (payload) => {
     try {
       const state = byAgent.get(payload.agent)
-      if (!state || (state.enabled === false && !isForcedTurn(state))) return
+      if (!state || state.mainSession !== true) return
+      if (!globalLongTurnEnabled()) return
+      if (state.enabled === false && !isForcedTurn(state)) return
       if (payload.signal?.aborted === true) return
       // Auto long-turn: decide synchronously at every stop boundary. Holds arm
       // the existing kernel park; zero holds disarm it so the turn ends
       // natively with turn/end completed. No await, no model call, no polling.
       if (isAutoLike(state) && state.phase !== 'finalizing') {
         evaluateAutoStop(state, payload)
+        return
+      }
+      if (state.phase === 'finalizing' && isAutoLike(state) && state.finishOutcome != null) {
+        validateFinishSummary(state)
         return
       }
       if ((state.mode === 'resident' || state.mode === 'auto' || isForcedTurn(state)) && state.phase === 'finalizing') {
@@ -2208,7 +2733,8 @@ export function apply(ctx, config = {}) {
       applyLongTurnForce(state, event, state.enabled === false ? 'off-forced' : 'auto-forced')
     }
     const forcedOffActive = state.enabled === false && isForcedTurn(state)
-    if (state.enabled === false && !forcedOffActive) {
+    const pluginAvailable = state.mainSession === true && globalLongTurnEnabled()
+    if (!pluginAvailable || (state.enabled === false && !forcedOffActive)) {
       // OFF is fail-open for the plugin: keep only minimal turn timing
       // bookkeeping for status/RPC readers; never build ledgers, write
       // resident records, arm parking, or run final-report validation.
@@ -2230,6 +2756,11 @@ export function apply(ctx, config = {}) {
         state.activeWait = null
         clearWaitFields(state)
         state.finishDetach = false
+        state.finishOutcome = null
+        state.finishDeclaredAt = null
+        state.finishDetached = false
+        state.finishReminderCount = 0
+        state.finishRejectCount = 0
         state.emptyWakeCount = 0
         state.lastStep = null
         state.turnBaseline = null
@@ -2239,6 +2770,8 @@ export function apply(ctx, config = {}) {
         if (state.activeWait) clearActiveWait(state, 'turn-end', { emit: false })
         clearWaitFields(state)
         state.finishDetach = false
+        state.finishReminderCount = 0
+        state.finishRejectCount = 0
         state.lastStep = null
         state.turnBaseline = null
         state.turn = event.data.turn
@@ -2270,6 +2803,11 @@ export function apply(ctx, config = {}) {
         state.activeWait = null
         clearWaitFields(state)
         state.finishDetach = false
+        state.finishOutcome = null
+        state.finishDeclaredAt = null
+        state.finishDetached = false
+        state.finishReminderCount = 0
+        state.finishRejectCount = 0
         state.emptyWakeCount = 0
         state.lastStep = null
         state.turnBaseline = null
@@ -2386,6 +2924,9 @@ export function apply(ctx, config = {}) {
         if (source?.kind && source.kind !== 'runtime-context' && source.kind !== 'turn-resident/wait') {
           state.emptyWakeCount = 0
         }
+        if (source?.kind && source.kind !== 'runtime-context' && source.kind !== 'turn-resident/reminder') {
+          state.finishReminderCount = 0
+        }
         if (source?.kind && source.kind !== 'runtime-context') state.waitIntent = null
         const turn = state.openTurn
         const step = state.openStep
@@ -2405,6 +2946,9 @@ export function apply(ctx, config = {}) {
         const hasVisibleText = content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0)
         const hasReasoning = content.some(block => block.type === 'reasoning')
         const toolCallCount = content.filter(block => block.type === 'tool-call').length
+        if (state.phase === 'finalizing' && state.finishOutcome != null && toolCallCount > 0 && isAutoLike(state)) {
+          state.postFinishToolCalls = true
+        }
         const ledgerEntry = {
           step: data.step,
           assistantSeq: event.seq,
@@ -2527,11 +3071,16 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish the turn-resident task. Call only when all work is truly complete. In auto long-turn mode, pass detach:true when you declare the task done even while owned background holds (jobs/subagents/watchers/sentinel) are still live: the Host records the detach, disarms waiting and lets this turn end without starting a two-step report; live background work is not killed. Without detach (or in manual resident mode), this enters finalizing in the same turn and starts the TWO-STEP final-report protocol: (1) in the next assistant response call turn_resident_report_submit with coveredSteps/unresolved (no report body); (2) in the assistant response AFTER the submit tool result write the complete visible final report as PURE TEXT with NO tool calls. Do not combine report text and report_submit in one step.',
+      description: 'Explicitly finish the main-agent long turn and produce its final summary. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end the long turn. In auto/forced long-turn mode this enters finalizing in the same turn: your VERY NEXT assistant response must be the complete visible final summary as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items; for gate, explain the major gate, options, recommendation, and small decisions already made. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final summary. Manual resident mode keeps the TWO-STEP report protocol: call turn_resident_report_submit with coveredSteps, then write the pure-text final report in the following response.',
       parameters: {
+        outcome: {
+          type: 'string',
+          enum: ['complete', 'gate'],
+          description: 'complete: user request fully done, deliver final results/deliverables. gate: major gate needing user decision, deliver gate/options/recommendation/small decisions.',
+        },
         detach: {
           type: 'boolean',
-          description: 'Auto/forced mode only: declare the task complete and detach from live owned holds without the two-step report (no persistent switch change; holds keep running).',
+          description: 'Optional: ignore remaining live owned holds when finishing; live background work keeps running and the pure-text final summary is still required.',
         },
         summary: {
           type: 'string',
@@ -2552,6 +3101,8 @@ export function apply(ctx, config = {}) {
             reason: { type: 'string' },
             protocol: { type: 'string' },
             detach: { type: 'boolean' },
+            outcome: { type: 'string' },
+            instruction: { type: 'string' },
           },
         },
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -2670,6 +3221,37 @@ export function apply(ctx, config = {}) {
       },
     })))
     toolDisposers.push(ctx.tools.register(defineTool({
+      name: 'turn_resident_lead_decision',
+      host: 'independent',
+      description: 'Child/subagent sessions only: send ONE batched [NEED_LEAD_DECISION] message to the parent/main session for a genuine major gate (context, options, recommendation, small decisions already made). Do not use for small decisions or status pings. Routes into the parent main long turn as a same-turn internal step when it is open/parked, or followup when idle; returns delivered:false with no-parent/not-subagent/disabled otherwise.',
+      parameters: {
+        context: { type: 'string', required: true, description: 'Gate context: what decision is needed and why.' },
+        options: { type: 'array', items: { type: 'string' }, description: 'Concrete options for the lead/user.' },
+        recommendation: { type: 'string', description: 'Your recommended option and why.' },
+        smallDecisions: { type: 'array', items: { type: 'string' }, description: 'Small decisions already made autonomously (choice + reason).' },
+        reason: { type: 'string', description: 'Optional short machine-readable reason.' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            delivered: { type: 'boolean', required: true },
+            reason: { type: 'string' },
+            messageId: { type: 'string' },
+            targetSessionId: { type: 'string' },
+            targetTurn: { type: 'number' },
+            mode: { type: 'string' },
+            hint: { type: 'string' },
+          },
+        },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      async execute(args, exec) {
+        return jsonSafe(deliverLeadDecision(exec?.agent, args ?? {}))
+      },
+    })))
+    toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_enable',
       host: 'independent',
       description: 'Enable turn-resident mode for this session: the current/next turn stays open and parks after it stops instead of ending, until an event wakes it or explicit finish completes it. Returns the updated resident status.',
@@ -2776,6 +3358,12 @@ export function apply(ctx, config = {}) {
         state = byAgent.get(agent)
       }
       if (!state) return { kind: 'error', text: '/long-turn could not attach to this session.' }
+      if (state.mainSession !== true) {
+        return { kind: 'error', text: '/long-turn is only available in main/root sessions; child/subagent sessions run normal turns.' }
+      }
+      if (!globalLongTurnEnabled()) {
+        return { kind: 'error', text: '/long-turn is disabled because the global long-turn setting is off.' }
+      }
       const text = typeof invocation.rawInput === 'string' ? invocation.rawInput.trim() : ''
       if (text.length === 0) {
         const result = armLongTurn(state, typeof invocation.commandId === 'string' ? invocation.commandId : undefined)
@@ -2850,17 +3438,38 @@ export function apply(ctx, config = {}) {
   // adds no user-visible message. System-prompt admission keeps the section
   // stable across steps of the same mode.
   let disposeRoundStyle = null
+  let disposeSubagentProtocol = null
 
   function roundStyleActiveForSession(session) {
     if (!session || typeof session.id !== 'string') return false
     const state = bySession.get(session.id)
     if (!state) return false
+    if (state.mainSession !== true || !globalLongTurnEnabled()) return false
     if (isForcedTurn(state)) return true
     if (state.pendingForcedHint && state.pendingForcedHint.turnAtHint !== state.turn) return true
     return state.mode === 'auto' || state.mode === 'resident'
   }
 
+  function subagentProtocolActiveForSession(session) {
+    if (!session || typeof session.id !== 'string') return false
+    if (!globalLongTurnEnabled() || !subagentDecisionProtocolEnabled()) return false
+    return !isMainSession(session)
+  }
+
   if (typeof ctx.inject === 'function') {
+    try {
+      // Keep the explicit plugins.bundle.config/settings page (configForms entry
+      // `turn-resident`) as the only settings surface: no auto-generated page.
+      ctx.inject(['settings'], (settingsCtx) => {
+        try {
+          settingsCtx.effect(() => settingsCtx.settings.configure({ auto: false }, ctx.fiber))
+        } catch (error) {
+          ctx.logger?.warn?.(`turn-resident: settings presentation registration failed: ${String(error)}`)
+        }
+      })
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: settings injection failed: ${String(error)}`)
+    }
     try {
       ctx.inject(['systemPrompt'], (promptCtx) => {
         try {
@@ -2872,6 +3481,16 @@ export function apply(ctx, config = {}) {
             text: (context) => {
               const session = context?.session ?? context?.agent?.session
               return roundStyleActiveForSession(session) ? ROUND_REPORT_STYLE_PROMPT : ''
+            },
+          })
+          disposeSubagentProtocol = promptCtx.systemPrompt.section({
+            name: SUBAGENT_PROTOCOL_SECTION,
+            order: promptCtx.systemPrompt.getSectionOrder('PLAN_POLICY') + 11,
+            replacement: '',
+            retirement: 'The turn-resident subagent decision protocol no longer applies.',
+            text: (context) => {
+              const session = context?.session ?? context?.agent?.session
+              return subagentProtocolActiveForSession(session) ? SUBAGENT_PROTOCOL_PROMPT : ''
             },
           })
         } catch (error) {
@@ -2887,6 +3506,10 @@ export function apply(ctx, config = {}) {
     if (typeof disposeRoundStyle === 'function') {
       try { disposeRoundStyle() } catch { /* contained */ }
       disposeRoundStyle = null
+    }
+    if (typeof disposeSubagentProtocol === 'function') {
+      try { disposeSubagentProtocol() } catch { /* contained */ }
+      disposeSubagentProtocol = null
     }
     for (const state of [...byAgent.values()]) {
       clearWaitTimers(state)

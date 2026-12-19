@@ -255,6 +255,8 @@ function ResidentProcessNodeContent(props: any) {
         aria-expanded={resident.outerFoldable ? open : true}
         disabled={!resident.outerFoldable}
         data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
+        data-resident-finish-outcome={resident.finishOutcome ?? undefined}
+        data-resident-finish-reminders={resident.finishReminderCount > 0 ? String(resident.finishReminderCount) : undefined}
         {...waitAttrs}
         title={waitingActive && waitText !== ''
           ? `${headerText} — ${waitText}`

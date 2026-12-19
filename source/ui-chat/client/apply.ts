@@ -43,6 +43,7 @@ import { registerConversationNodes } from './conversation-nodes/register.ts'
 import { registerFenceLayers } from './fence/register.ts'
 import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
 import { ResidentSessionSwitch } from './chat/ResidentSessionSwitch.tsx'
+import { ResidentSettings } from './settings/ResidentSettings.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
 import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
 import { createChatStore } from './stores.ts'
@@ -128,6 +129,8 @@ export function apply(ctx: Context): void {
   // Session-level longer-turn switch: Host setting record + RPC, default ON.
   interface ResidentSwitchEntry {
     readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
+    /** Host status mainSession (root/main true; child/subagent false). */
+    readonly mainSession: ReturnType<typeof createSnapshotStore<boolean>>
     binding?: SessionBinding | undefined
     stop?: (() => void) | undefined
     refresh: () => Promise<void>
@@ -138,6 +141,18 @@ export function apply(ctx: Context): void {
     /** Monotonic request sequence for status polls (latest response wins). */
     statusSeq: number
   }
+  // v0.0.7 global configuration namespace served by the Host plugin entry `turn-resident`.
+  interface ResidentGlobalConfig { readonly globalLongTurnEnabled: boolean; readonly subagentDecisionProtocol: boolean }
+  const RESIDENT_CONFIG_NAMESPACE = 'turn-resident'
+  const residentConfigForm = ctx.configForms.get<{ globalLongTurnEnabled?: boolean; subagentDecisionProtocol?: boolean }>(RESIDENT_CONFIG_NAMESPACE)
+  const readResidentConfig = (): ResidentGlobalConfig => {
+    const value = residentConfigForm.getSnapshot().value
+    return {
+      globalLongTurnEnabled: value?.globalLongTurnEnabled !== false,
+      subagentDecisionProtocol: value?.subagentDecisionProtocol !== false,
+    }
+  }
+  const residentGlobal = createSnapshotStore<ResidentGlobalConfig>(readResidentConfig())
   const residentSwitchStores = new Map<string, ResidentSwitchEntry>()
   const residentNodeStoreFor = (sessionId: SessionId): object | undefined => {
     try {
@@ -146,6 +161,11 @@ export function apply(ctx: Context): void {
       return ctx.uiConversation.binding(binding).target('chat').getSnapshot()?.nodes
     } catch { return undefined }
   }
+  const residentEffective = (entry: ResidentSwitchEntry): boolean =>
+    entry.enabled.getSnapshot() && entry.mainSession.getSnapshot() && residentGlobal.getSnapshot().globalLongTurnEnabled
+  const syncResidentGate = (sessionId: SessionId, entry: ResidentSwitchEntry): void => {
+    setResidentNodeGate(residentNodeStoreFor(sessionId), residentEffective(entry))
+  }
   const applyResidentSwitchValue = (sessionId: SessionId, enabled: boolean): void => {
     const id = String(sessionId)
     const existing = residentSwitchStores.get(id)
@@ -153,8 +173,10 @@ export function apply(ctx: Context): void {
       existing.enabledEpoch += 1
       existing.enabledInitialized = true
       if (existing.enabled.getSnapshot() !== enabled) existing.enabled.set(enabled)
+      syncResidentGate(sessionId, existing)
+    } else {
+      setResidentNodeGate(residentNodeStoreFor(sessionId), enabled && residentGlobal.getSnapshot().globalLongTurnEnabled)
     }
-    setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
   }
   const parseLiveStatus = (value: any): ResidentLiveStatus => {
     const wait = value?.wait !== null && typeof value?.wait === 'object' ? value.wait : {}
@@ -201,6 +223,8 @@ export function apply(ctx: Context): void {
       : firstString(wake.label, wake.kind)
     const emptyWakeCount = Number.isFinite(value?.emptyWakeCount) ? Math.max(0, Number(value.emptyWakeCount)) : 0
     const finishDetach = value?.finishDetach === true || wait.finishDetach === true
+    const finishOutcome = value?.finishOutcome === 'complete' || value?.finishOutcome === 'gate' ? value.finishOutcome as 'complete' | 'gate' : null
+    const finishReminderCount = Number.isFinite(value?.finishReminderCount) ? Math.max(0, Number(value.finishReminderCount)) : 0
     return {
       mode,
       pendingHolds,
@@ -214,6 +238,8 @@ export function apply(ctx: Context): void {
       recentWake,
       emptyWakeCount,
       finishDetach,
+      finishOutcome,
+      finishReminderCount,
     }
   }
   const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
@@ -239,8 +265,14 @@ export function apply(ctx: Context): void {
       if (typeof enabled === 'boolean' && enabledFresh) {
         if (!current.enabledInitialized) current.enabledInitialized = true
         if (current.enabled.getSnapshot() !== enabled) current.enabled.set(enabled)
-        setResidentNodeGate(residentNodeStoreFor(sessionId), enabled)
       }
+      // mainSession is a stable identity hint from the Host: child/subagent
+      // sessions never present active long-turn mode or the composer switch.
+      if (latest && current !== undefined && typeof value?.mainSession === 'boolean'
+        && current.mainSession.getSnapshot() !== value.mainSession) {
+        current.mainSession.set(value.mainSession)
+      }
+      if (latest && current !== undefined) syncResidentGate(sessionId, current)
       // Auto-mode live hints for the outer header (display only; events remain authoritative).
       if (latest && value !== null && typeof value === 'object') {
         setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
@@ -281,9 +313,9 @@ export function apply(ctx: Context): void {
     try {
       const chat = chatSource(binding)
       stops.push(chat.subscribe(() => {
-        setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
+        setResidentNodeGate(chat.getSnapshot().nodes, residentEffective(entry))
       }))
-      setResidentNodeGate(chat.getSnapshot().nodes, entry.enabled.getSnapshot())
+      setResidentNodeGate(chat.getSnapshot().nodes, residentEffective(entry))
     } catch { /* binding not loaded yet */ }
     // Host status hints (auto mode / pending holds) are RPC-pushed only to
     // active sessions; poll gently while this session entry is alive.
@@ -302,7 +334,7 @@ export function apply(ctx: Context): void {
     const id = String(sessionId)
     let entry = residentSwitchStores.get(id)
     if (entry === undefined) {
-      entry = { enabled: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
+      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
       residentSwitchStores.set(id, entry)
     }
     bindResidentSwitchSubscriptions(sessionId, entry)
@@ -310,7 +342,7 @@ export function apply(ctx: Context): void {
   }
   const activateResidentSwitch = (sessionId: SessionId): void => {
     const entry = ensureResidentSwitch(sessionId)
-    setResidentNodeGate(residentNodeStoreFor(sessionId), entry.enabled.getSnapshot())
+    syncResidentGate(sessionId, entry)
     void entry.refresh()
   }
   const setResidentSwitchEnabled = async (sessionId: SessionId, enabled: boolean): Promise<void> => {
@@ -402,6 +434,40 @@ export function apply(ctx: Context): void {
     const accepted = chatSettings.getSnapshot().value?.linkOpening
     if (accepted !== undefined) linkOpening.set(accepted)
   }))
+  // v0.0.7 global switches: changes apply live to every mounted session; a
+  // global OFF flips the resident node gate off immediately (native OFF view),
+  // and a global ON restores the stored per-session opt-out state.
+  ctx.effect(() => residentConfigForm.subscribe(() => {
+    const next = readResidentConfig()
+    const prev = residentGlobal.getSnapshot()
+    if (prev.globalLongTurnEnabled === next.globalLongTurnEnabled && prev.subagentDecisionProtocol === next.subagentDecisionProtocol) return
+    residentGlobal.set(next)
+    if (prev.globalLongTurnEnabled !== next.globalLongTurnEnabled) {
+      for (const [id, entry] of residentSwitchStores) {
+        syncResidentGate(id as SessionId, entry)
+        void entry.refresh()
+      }
+    }
+  }), 'ui-chat: resident global config')
+  // The settings page follows the Host-served `turn-resident` namespace, so it
+  // exists only while the bundle's Host plugin is active/served. The bundle
+  // page registers under the bundle name; the Settings section mirrors the same
+  // component for direct access and shadow verification.
+  ctx.effect(() => ctx.configForms.whileServed([RESIDENT_CONFIG_NAMESPACE], () => {
+    const settings = {
+      getSnapshot: () => residentConfigForm.getSnapshot(),
+      subscribe: (listener: () => void) => residentConfigForm.subscribe(listener),
+      set: (field: string, value: unknown) => residentConfigForm.set(field, value),
+    }
+    const inject = () => ({ residentSettings: settings })
+    const disposeBundle = ctx.slots.register({
+      name: 'plugins.bundle.config', key: 'dsh-longer-turn', locale: NS, inject,
+    } as any, ResidentSettings as any)
+    const disposeSection = ctx.slots.register({
+      name: 'settings.section', id: 'dsh-longer-turn', order: 95, label: () => t('resident.settings.title'), locale: NS, inject,
+    } as any, ResidentSettings as any)
+    return () => { disposeBundle(); disposeSection() }
+  }), 'ui-chat: resident settings page')
   ctx.inject(['sidebarRightTabs'], (scope) => {
     const tabs = scope.sidebarRightTabs
     const browserAvailable: ObservableSnapshot<boolean> = {
@@ -615,6 +681,8 @@ export function apply(ctx: Context): void {
       return {
         residentSwitch: {
           enabled: entry.enabled,
+          mainSession: entry.mainSession,
+          globalEnabled: residentGlobal,
           setEnabled: (enabled: boolean) => setResidentSwitchEnabled(sessionId, enabled),
         },
       }

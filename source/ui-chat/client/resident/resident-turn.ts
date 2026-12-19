@@ -725,6 +725,9 @@ export interface ResidentLiveStatus {
   readonly recentWake: string | null
   readonly emptyWakeCount: number
   readonly finishDetach: boolean
+  /** v0.0.7 explicit finish declaration (complete/gate) and reminder count. */
+  readonly finishOutcome?: 'complete' | 'gate' | null
+  readonly finishReminderCount?: number
 }
 
 const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
@@ -732,6 +735,7 @@ const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
   mode: 'off', pendingHolds: [], turnAuto: false,
   waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
   waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
+  finishOutcome: null, finishReminderCount: 0,
 }
 
 function residentLiveStore(nodeStore: object) {
@@ -753,6 +757,8 @@ export function setResidentLiveStatus(nodeStore: object | undefined, status: Res
     && prev.awaitUser === status.awaitUser && prev.waitDeadline === status.waitDeadline
     && prev.waitMode === status.waitMode && prev.recentWake === status.recentWake
     && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
+    && (prev.finishOutcome ?? null) === (status.finishOutcome ?? null)
+    && (prev.finishReminderCount ?? 0) === (status.finishReminderCount ?? 0)
     && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
   store.set(status)
 }

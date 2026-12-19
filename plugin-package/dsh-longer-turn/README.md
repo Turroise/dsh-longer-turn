@@ -1,45 +1,37 @@
 # dsh-longer-turn
 
-Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
+Event-driven resident single-turn execution and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
+
+This README describes the **v0.0.7 release (2026-12-20)**; v0.0.6 is the previous release.
+
+Verified: UI **195/195**, Host **595/595** (report-structure 31/31), watcher **142/142**; real 3080 acceptance **70/70** + real settings-page acceptance **18/18** in the same existing session (no new session). Not live-verified (covered offline/core/fixtures): global-OFF `/long-turn` rejection, real child prompt with protocol OFF, `turn_resident_lead_decision` in AgentTeams member tool schema (prompt says when available; members use their own messaging; plain child verified headlessly), and the initial `ask_user_question` gate live.
+
+## Why this plugin
+
+When external messages arrive in DSH (subagent reports, background jobs, watcher/sentinel events, human input), the current turn has usually already ended, splitting one long task across many turns. Reviewing the work then requires stitching the story together across turns.
+
+This bundle nests turns triggered by external messages for the same user goal as **internal rounds of one long turn**. Waiting is event-driven (no polling, no injected heartbeats, no frozen session). When the goal is complete, the main agent calls **`turn_resident_finish`**, then writes the final pure-text report; the report synthesizes all internal rounds, and the process is collapsed leaving the final report visible. Expanding shows every intermediate record again — reasoning, text, tool output, genUI cards and tables — with nodes kept mounted so interactive state survives.
+
+## Scope
+
+- Focused on reducing human reading/review cost and improving the main-agent workflow.
+- Switches are provided for the user to choose; turning the plugin/session switch off restores native DSH behavior.
+- Does **not** claim improved task completion rate, deliverable quality or cost savings; it changes how long tasks are organized and presented across rounds.
+
+## What you get
 
 - One DSH turn across subagent messages, background jobs, human input, watchers and sentinel events; waiting makes zero model requests.
-- Explicit finish protocol: call `turn_resident_report_submit` for coverage, then write the final report as a separate pure-text, tool-free assistant response; it must cover every output-producing step of the turn. This two-step report also stays outside the collapsed process on dsh-Go mobile clients (behavioral compatibility only; no dsh-Go code copied).
+- **Finish-only main-agent lifecycle:** in a main/root session, a plain text-only stop no longer ends a long turn; call `turn_resident_finish` (`outcome: complete` or `gate`) and then write the final pure-text, tool-free summary synthesizing all internal rounds. Stops without finish get same-turn reminders (3-reminder limit, then fail-open); a major gate can end the round with `outcome: gate`. Manual resident mode keeps the two-step `turn_resident_report_submit` coverage protocol; the final report stays outside the collapsed process on dsh-Go mobile clients (behavioral compatibility only; no dsh-Go code copied).
+- **Plugins settings page:** two switches (`globalLongTurnEnabled`, `subagentDecisionProtocol`, both default on) via configForms entry `turn-resident`; global OFF disables all main sessions (master gate, parked turns fail open), ON restores main sessions with per-session opt-out. Do not add `config:` on the `turn-resident` patch row; defaults come from the Host Config schema.
+- **Subagent decision protocol:** child sessions do not enter the main finish-only lifecycle; they get a lightweight prompt to decide small matters locally and send only a major gate as one batched `[NEED_LEAD_DECISION]` message via `turn_resident_lead_decision`, delivered into the parent main long turn as a same-turn step.
 - Two-level WebUI folding built into a rebuilt `ui-chat`: per-response process entries collapse as they settle, and the outer process collapses after a qualified report. Collapsed nodes stay mounted so GenUI state survives.
+- Plugins-page bundle entry with component rows and switches; turning the bundle off restores the built-in `agent-loop` and `ui-chat` rows.
 
-Install into a DSH profile as a bundle (`dsh-longer-turn` in `dsh.profile.bundles`) via the package installer in this repository. The Plugins page lists it under Installed plugins with its component rows and switches; turning the bundle off restores the built-in `agent-loop` and `ui-chat` rows.
+## Install and manage
 
-See [`docs/DETAIL.md`](docs/DETAIL.md) for the full description.
-## v0.0.6 (released 2026-12-19)
+Install into a DSH profile as a bundle (`dsh-longer-turn` in `dsh.profile.bundles`) via the package installer in the repository (`scripts/install.sh`); `scripts/rollback.sh` restores the backed-up profile. The Plugins page lists it under Installed plugins with its component rows and switches.
 
-- **Host brief-report style (round-report-style v2):** dynamic system-prompt section `turn-resident:round-report-style` (primary + `:v2` markers) tells the model each intermediate/internal-round visible reply should be a substantive phase report (a few sentences or 3–5 concise bullets: what was done, key results/findings/decisions, important outputs, next step/blockers) rather than a bare one-liner or the complete final deliverable.
-- **Tools and rich output stay first-class:** the guidance limits only visible prose verbosity; intermediate rounds keep calling needed tools and may produce genUI cards, tables and rich outputs, which remain part of that internal round's output.
-- **Final report synthesizes ALL internal rounds:** the concluding final report is the complete self-contained user report with full results, details, deliverables and unresolved items.
-- **When it applies:** ON/auto sessions, manual resident and `/long-turn` forced turns (forced OFF first step included via pending hint); absent for ordinary OFF turns. Present exactly once with stable length; no extra user-visible message/tool result/session record; structurally model-guided (two-step report validation unchanged). UI, kernel and watcher unchanged from v0.0.5.1; offline checks UI 186/186, Host 564/564, watcher 142/142. **Real 3080 t106 acceptance passed 39/39 in the same existing session (no new session): 2 internal rounds (phase report 310 chars/3 bullets + ```dsh-ui status table with genUI preserved; final synthesis 1179 chars covering both stages), single turn, 2 job wakes, no console/page errors.** v0.0.5.1 is the previous release (not rewritten; v0.0.5 prior); v0.0.6 is the latest release.
+## Links
 
-## v0.0.5.1 (released 2026-12-19)
-
-- **Visual alignment with `dsh-claude-style`:** 14px/500 tertiary headers with tabular numbers; adaptive flat/column process box; official outer row (label left, chevron right, no dot) with theme waiting/running colors and sweep/shimmer; low-weight stats footnote near the toggle (Output stays in cumulative stats); 390px fit, dark hierarchy and forced-plain static header.
-- **Running internal rounds auto-expand:** the event list opens while a round runs, auto-collapses when it ends, and the next running round re-opens; completed rounds default collapsed; manual expansion, outer collapse and state identity preserved.
-- **Header marquee and aligned meta:** overflowing source/trigger text shows an ellipsis at rest, hover/keyboard focus smoothly reveals the hidden tail (single pass, reduced-motion respected); source flexes with min-width:0 while time/status/duration columns stay aligned.
-- **Cleaner rows and animation parity:** inter-event divider lines removed, all event rows equal full-width box model (including nested groups); 120ms feedback, 3s title-shine, 1.2s waiting breathe, 0.16s count roll, sweep/shimmer, hover/focus and fade masks aligned with theme timing/keyframes and reduced motion.
-- **Live-DSH active-round grouping fix (t101):** non-trigger context injected at step start is excluded at node level only; group ownership follows real process content, non-trigger context members are filtered in round-events mode and empty groups render nothing, so running-round events stay inside the round block with no native `[data-step-process]` leak (completion collapse preserved).
-- **UI-only patch and release verification:** Host (`ecd3ba4a…`), kernel and watcher are unchanged from v0.0.5; no v0.0.6 round-report-style prompt is included. Offline checks: UI 186/186, Host 550/550, watcher 142/142. Real 3080 same-session re-verification (t103) passed 27/27 on the installed v0.0.5.1 build (running-round events inside the round block, outsideCount=0, no native step-process leak, steady samples 5/5 clean, completion auto-collapse with rows retained; the t100 initial 19/21 smoke exposed the leak fixed by t101). Known limits: A10 count roll is per-count, marquee single pass, column box shadow-verified (profile is flat), minor transient ~first 3 frames can show 2 context rows briefly outside before settling. v0.0.5 is the previous release (not rewritten); v0.0.5.1 is the latest release.
-
-## v0.0.5
-
-- Session switch renamed **Long-turn mode** (Chinese: 长轮次模式) and placed inline in the composer bottom control row, immediately left of the model/effort/context stats (normal flow, zero overlap at 1440/1280/390 in both themes; accessible track retained at ≤520px).
-- Per-session OFF/ON takes effect immediately for all turns including already-rendered history, without reload; other sessions are unaffected (durable `plugin:turn-resident/setting` + RPC remain the source of truth). After the initial load the 2.5s state poll only refreshes display hints and never overwrites a user OFF/ON; hidden tabs pause polling (stale-poll regression covered).
-- Internal rounds show one event row per thinking/tool/record (no aggregate summary rows, collapsed by default behind the round header and one row per event when opened) with per-round event indicators between the round title and the trigger instruction; all events of a round live in one bounded scroll box with fade masks. Round headers show title → indicators → trigger → HH:MM → status → duration (duration after status, no parentheses). Closed unqualified turns have no fabricated final answer, so manual outer collapse hides their last assistant output with the process.
-- Outer expand/collapse moves the stats row (now a clip wrapper `[data-resident-stats="true"]` around `.statsRow`) and round blocks on one 200ms ease-out clock (no 50ms delay; native rows unchanged; reduced motion respected); outer button carries `data-turn-trigger` (theme-private guard in `dsh-claude-style` 0.23.4) to avoid its generic handler. Final theme benchmark: max final-answer step 80.6→35.3px expand / 52.0→35.4px collapse, normal-frame max step 13.4–13.5% in both themes (theme native 13.4–13.6%), motion window 367→183ms, worst frame 16.8ms, >20ms frames 0, TaskDuration 124.3→112.1ms; clickMs raw medians (expand/collapse, includes Playwright overhead, not a frame metric): before-theme 78/40ms, after-theme 68/78ms, after-default 58/73ms. The flow-motion mixed closing+revealing batch TDZ is fixed and a dual-theme rapid-toggle regression (70ms interrupt + four 55ms toggles) passes.
-- AgentTeams auto long-turn hold fix: an empty pre-step decision (e.g. a redundant `subagent-settled` notice filtered by AgentTeams mailbox admission) re-runs the stop/hold boundary — re-park while holds remain, consume `followup`/`nextTurn` in the same turn, claim new `nextStep` messages; auto `turn/end` only when no holds remain.
-- Long-turn lifecycle: the model declares finish/wait/continue intent at each stop; auto waits by default only for turn-owned live holds (unrelated historical holds ignored); `turn_resident_wait` binds live sources/`awaitUser`/one-shot `timeoutMs` and rejects sources with no wake path; `turn_resident_finish({detach:true})` completes explicitly while holds remain without killing them; empty park wakes and all-gone/timeout/lost-holds conditions inject same-turn synthetic system steps; over 3 consecutive empty wakes fails open; no arbitrary short wall-clock cap. Waiting state/source/deadline surface in RPC/durable records and the outer waiting UI; synthetic triggers render readable labels (e.g. `System[wait sources ended]`).
-- DSH 0.3.0-rc.4 pin and two-step dsh-Go final report are unchanged. **v0.0.5 is released and verified:** offline checks UI 160/160, Host 550/550, watcher 142/142, Plugins 8/8, joint smoke 22/22+22/22; final-build real 3080 acceptance passed watcher-min 123/123, job 133/133, `/long-turn` OFF+ON 13/13, lifecycle 5/5, the 1-hour multi-event auto long-run 11/11 (single turn, 3,773s, 6 wakes = 4 jobs + 2 sentinel, 5 adapter requests, 0 idle requests, qualified final report), and AgentTeams multi-member windows 7/7 (including the final post-deploy captain turn with 6 same-turn completion notifications and 4 idle members at turn end). Known limitation: the all-gone live path was NOT_RUN in the fresh live lifecycle run (the harness lacks a silent-disappear source); all-gone semantics are covered by headless Host 550/550 and the lifecycle self-test. ON renders per-event rounds for all turns; stopped/failed turns can be folded manually; with the switch ON the Host runs auto mode with pending holds from jobs/subagents/watchers/`SentinelCompat.pendingFor` and ends natively when no holds remain. The former 12-hour requirement is cancelled; v0.0.4 was never released.
-
-## v0.0.3
-
-- Outer task container header with accurate status and total duration from real turn events.
-- Cumulative and per-round statistics (rounds, thinking, output, tool calls, records) derived from real session entries; totals equal the sum of rounds.
-- Bounded scrolling process body per internal round with scrollbar and fade masks; round collapse hides only process, keeping visible output text and footer stats.
-- Per-session plugin switch below the composer (default on, persisted in `plugin:turn-resident/setting`; ON does not auto-enable resident mode; OFF fail-opens the session).
-- Removed extra vertical rails; `dsh-claude-style` 0.23.2/0.23.3/0.23.4 used as a behavioral/visual reference and via public CSS custom properties only (MIT, Copyright (c) 2026 Nwflower; no theme source or Sodium/PolyForm Shield code is copied).
-
+- Full description and technical details: [`docs/DETAIL.md`](docs/DETAIL.md) (English) / [`docs/DETAIL.zh.md`](docs/DETAIL.zh.md) (中文).
+- Release notes and version history: [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases).

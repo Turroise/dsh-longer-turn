@@ -136,7 +136,7 @@ if (!outFile) throw new Error('esbuild produced no client.js')
 // carries no local absolute paths.
 const js = outFile.text.split('\n').filter(line => {
   const t = line.trimStart()
-  return !(t.startsWith('//') && (t.includes('cssmodule:') || /\/(?:mnt|workspace|Users|home)\//.test(t)))
+  return !(t.startsWith('//') && (t.includes('cssmodule:') || /\/source\/ui-chat\//.test(t) || /\/(?:mnt|workspace|Users|home)\//.test(t)))
 }).join('\n')
 function stylesheetExpression(css) {
   const parts = css.split(/(__DSH_ASSET_\d+__)/g).filter(part => part !== '')
