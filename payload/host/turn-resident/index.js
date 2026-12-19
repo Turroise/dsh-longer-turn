@@ -24,6 +24,15 @@ const RECORD_WAIT = 'plugin:turn-resident/wait'
 const DEFAULT_ENABLED = true
 const MAX_EMPTY_WAKES = 3
 const DEFAULT_WAIT_RECHECK_MS = 30000
+const ROUND_REPORT_STYLE_SECTION = 'turn-resident:round-report-style'
+const ROUND_REPORT_STYLE_MARKER = '[turn-resident round-report-style]'
+const ROUND_REPORT_STYLE_MARKER_V2 = '[turn-resident round-report-style:v2]'
+const ROUND_REPORT_STYLE_PROMPT = [
+  `${ROUND_REPORT_STYLE_MARKER} ${ROUND_REPORT_STYLE_MARKER_V2} This session is in long-turn mode. During an active long turn, treat every intermediate/internal-round visible reply as a substantive phase report, not a bare one-liner: a few sentences or 3-5 concise bullets covering what was done, the key results/findings/decisions, important outputs, and the next step or blockers. Do not dump the complete final solution, full plan/analysis, or final deliverable in an intermediate round.`,
+  'Keep using whatever tools the task needs in every round: do not suppress or skip tool calls, genUI cards, tables, or other rich outputs when they are useful; this style guidance limits only visible prose verbosity, not tool usage or rich UI. Rich outputs produced in an intermediate round remain part of that internal round output.',
+  'Only the final report when the turn concludes should synthesize the results of ALL internal rounds and present the complete, self-contained user-facing report: full results, details, deliverables, and anything unresolved (not merely a repeat of the last intermediate round or a pointer to earlier rounds). Intermediate rounds may say details will be consolidated at the end; do not duplicate the whole deliverable early.',
+  'This style contract does not change tool, waiting, ownership, or final-report validation semantics, and it does not apply when long-turn mode is off or to ordinary non-forced turns.',
+].join(' ')
 
 function previewOf(content) {
   const texts = []
@@ -591,6 +600,7 @@ export function apply(ctx, config = {}) {
       turnForced: false,
       forcedTurn: null,
       pendingArmed: null,
+      pendingForcedHint: null,
       forceCounter: 0,
       pendingHolds: [],
       turnBaseline: null,
@@ -719,6 +729,7 @@ export function apply(ctx, config = {}) {
     const seq = appendRecordSafe(state, RECORD_COMMAND, record)
     if (seq === undefined) return { armed: false, reason: 'persist-failed' }
     state.pendingArmed = { armId, commandId: record.commandId, time: record.time, seq }
+    state.pendingForcedHint = { kind: 'arm', armId, turnAtHint: state.turn }
     emitState(state)
     return { armed: true, already: false, armId, seq }
   }
@@ -751,6 +762,7 @@ export function apply(ctx, config = {}) {
     if (detail === null) return false
     if (state.turn === null || typeof state.turn !== 'number' || !state.turnOpen) return false
     const turn = state.turn
+    state.pendingForcedHint = null
     const already = isForcedTurn(state)
     state.forcedTurn = turn
     state.turnForced = true
@@ -2787,6 +2799,16 @@ export function apply(ctx, config = {}) {
         },
       })
       const busy = state.turnOpen === true || agent.status === 'running'
+      // Prompt-layer hint: the forced turn's system prompt must already carry
+      // the round-report style contract before the first step's system prompt
+      // is assembled (force is confirmed later on user/message). Active only
+      // after the hinted turn ends/starts a new turn number.
+      state.pendingForcedHint = {
+        kind: 'task',
+        messageId: message.id,
+        ...(typeof invocation.commandId === 'string' ? { commandId: invocation.commandId } : {}),
+        turnAtHint: state.turn,
+      }
       try {
         agent.followup(message)
       } catch (error) {
@@ -2820,7 +2842,52 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  // ---- round-report style contract (system-level, dynamic) ----------------
+  // A single dynamic system-prompt section is visible to the model only while
+  // a long-turn mode is active (auto/resident, or a forced OFF/ON turn). OFF
+  // sessions get an empty section (withdrawn), so nothing leaks into native
+  // turns. The text is a constant: it never grows per step or per wake and
+  // adds no user-visible message. System-prompt admission keeps the section
+  // stable across steps of the same mode.
+  let disposeRoundStyle = null
+
+  function roundStyleActiveForSession(session) {
+    if (!session || typeof session.id !== 'string') return false
+    const state = bySession.get(session.id)
+    if (!state) return false
+    if (isForcedTurn(state)) return true
+    if (state.pendingForcedHint && state.pendingForcedHint.turnAtHint !== state.turn) return true
+    return state.mode === 'auto' || state.mode === 'resident'
+  }
+
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['systemPrompt'], (promptCtx) => {
+        try {
+          disposeRoundStyle = promptCtx.systemPrompt.section({
+            name: ROUND_REPORT_STYLE_SECTION,
+            order: promptCtx.systemPrompt.getSectionOrder('PLAN_POLICY') + 10,
+            replacement: '',
+            retirement: 'The turn-resident round-report style contract no longer applies.',
+            text: (context) => {
+              const session = context?.session ?? context?.agent?.session
+              return roundStyleActiveForSession(session) ? ROUND_REPORT_STYLE_PROMPT : ''
+            },
+          })
+        } catch (error) {
+          ctx.logger?.warn?.(`turn-resident: round-report style section failed: ${String(error)}`)
+        }
+      })
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: systemPrompt injection failed: ${String(error)}`)
+    }
+  }
+
   function cleanup() {
+    if (typeof disposeRoundStyle === 'function') {
+      try { disposeRoundStyle() } catch { /* contained */ }
+      disposeRoundStyle = null
+    }
     for (const state of [...byAgent.values()]) {
       clearWaitTimers(state)
       if (typeof state.agent.disableTurnResidency === 'function') {

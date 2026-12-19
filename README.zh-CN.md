@@ -2,15 +2,23 @@
 
 # DSH Longer Turn（长任务常驻）
 
-**v0.0.5.1**（2026-12-19 已发布）— 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+**v0.0.6**（2026-12-19 已发布）— 面向 DeepSeek Harness（DSH）的事件驱动常驻单轮与可折叠任务容器呈现。更新日志：[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
-**版本线：** **v0.0.5.1** 是 **v0.0.5** 之上的 UI 对齐补丁发布；v0.0.5 为前一发布，其 tag/release/commit `226dc92` 不重写。v0.0.5 接续 v0.0.3 的 `0.0.x` 版本线（v0.0.3 为前一发布）；中间的 v0.0.4 候选从未发布，已并入 v0.0.5。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
+**版本线：** **v0.0.6** 是最新发布——在已发布 **v0.0.5.1**（前一发布；其 tag/release/commit `1ee7e16` 不重写）之上的 Host-only brief-report 风格功能。v0.0.5.1 是 v0.0.5 之上的 UI 对齐补丁（v0.0.5 为更早发布，commit `226dc92` 不重写）。v0.0.5 接续 v0.0.3 的 `0.0.x` 版本线（v0.0.3 为前一发布）；中间的 v0.0.4 候选从未发布，已并入 v0.0.5。此前 `v1.0.0` tag/release 属于误跳版本，已撤回（release 与 tag 已删除；提交 `85c02cf` 保留在历史中）；其功能并入 v0.0.3（见更新日志）。
 
 这个项目让长任务始终停留在**同一个 DSH turn** 中，同时持续接收子代理、后台 job、人工、自建 watcher 和 sentinel 事件。等待由宿主事件驱动：不轮询、不注入模型心跳、不冻结会话、也不靠一个悬置的 tool call 维持 turn。WebUI 把中间思维链、文本、工具产出、GenUI 交互卡片和文本化表格收进两级可折叠过程区：每个响应输出完毕后收起，整轮取得合格最终报告后外层收起，只留下最终报告。
 
 项目原名 **dsh-turn-resident**（v0.0.2）。旧 v0.0.2 安装可通过 `scripts/install.sh --upgrade` 就地迁移；见[从 dsh-turn-resident / 旧版本升级](#从-dsh-turn-resident--旧版本升级)。
 
 固定基线：**DSH 0.3.0-rc.4**，其中 `@deepseek-ai/dsh-agent-loop` 与 `@deepseek-ai/dsh-client-ui-chat` 均锁定 **0.3.0-rc.4**。可选视觉适配：**dsh-claude-style 0.23.2/0.23.3/0.23.4**。可选测试集成：**@changfenhuang/dsh-genui 0.18.2**。
+
+## v0.0.6 变更（已发布）
+
+- **简要但有实质内容的中间轮报告**：在长轮次模式（ON/auto、`/long-turn` 强制轮与 manual resident）下，动态系统提示词 section `turn-resident:round-report-style`（主标记 + `:v2` 标记，order `PLAN_POLICY + 10`）要求模型把每个中间/内部轮次的可见回复写成有实质内容的阶段报告——几句话或 3–5 条简洁要点，覆盖做了什么、关键结果/发现/决定、重要产出、下一步或阻塞——但不要在中途倾倒完整最终方案、完整计划/分析或最终交付物。
+- **工具与富输出保持一等优先**：该指引只约束可见正文的篇幅，不抑制工具调用或 genUI 卡片、表格等富输出；中间轮仍可按需调用工具，富输出仍属该内部轮次的产出。
+- **最终报告综合全部内部轮次**：turn 结束时，最终报告给出完整、自包含的用户报告（完整结果、细节、交付物与未决事项），综合所有内部轮次，而不是仅重复最后一个中间轮或让用户回看前面轮次。
+- **启用与机制**：该 section 通过 `ctx.inject(['systemPrompt'])` 按每一步动态求值；在 `auto`、`resident` 以及 forced OFF 轮（含 `/long-turn` 强制轮的第一步 pending hint）中恰好出现一次（常量文本、长度稳定、不随步骤增长），OFF 普通轮则不出现。它不增加用户可见消息、tool 结果、会话记录或额外模型调用；模式不变期间只作为标准 `system/message` admission 出现。该风格契约由模型遵循；manual resident 的结构化两步式最终报告校验/ledger 覆盖保持不变。
+- **仅 Host 变更**：UI、kernel、watcher 保持 v0.0.5.1 不变；v0.0.5.1 为前一发布，v0.0.5 为更早发布，均不重写。**真实 3080 验收已通过（t106 39/39，复用既有会话，无新会话）。**
 
 ## v0.0.5.1 变更（已发布）
 
@@ -247,6 +255,8 @@ LICENSES/  THIRD_PARTY_NOTICES.md
 - 写入真实 profile 与重启 `dsh web` 需要用户显式批准；脚本只有在传入 `--allow-real-profile` 时才会写入真实 `~/.dsh`，且重启始终由用户/宿主执行。
 
 ## 验证
+
+**v0.0.6 已发布并验证（2026-12-19）于 DSH 0.3.0-rc.4 与主题 0.23.4**：Host core 套件 **564/564 PASS**（含 `round-style-auto`、`round-style-off`、`round-style-forced-off` 与 manual resident：主+v2 标记恰好一次、长度稳定、`substantive`/`toolRich`/`allRounds` 词句、OFF 不出现、无额外可见消息；report-structure 31/31）；WebUI 套件 **186/186 PASS**（保持 v0.0.5.1 UI）；watcher **142/142 PASS**；Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；`after-turn-upgrade.sh --dry-run` preflight OK。**真实 3080 验收（t106）：39/39 PASS**，在已安装 v0.0.6 构建上复用既有会话（无新会话；30 项经校验 DOM/会话检查 + 9 项安装/运行检查）：system/message 含主+v2 标记恰好一次、长度稳定，并包含“实质简要/3–5 要点/保留工具+genUI/综合全部内部轮次”词句，不泄漏到可见消息；单 turn（`turn/start` seq 140 → `turn/end` seq 195 completed），2 个 job 注册并结算，2 次 tool-job 唤醒均在同 turn（steps 2/3）；2 个 DOM 内部轮次——阶段轮（seq 222）prose 310 字符/3 要点 + ```dsh-ui 2 行状态表，DOM round block `genuiCount=2`、`outputLen=1755`（genUI 在中间轮被使用并保留，非完整最终交付物）；最终轮（seq 238）raw 1179 字符（prose 717）+ 最终表，覆盖 `V006_STAGE1`/`stage1.done` 与 `V006_STAGE2`/`stage2.done`，长于中间轮、非重复、综合措辞、晚于最后一次唤醒、可见；工具 `bash`、`validate_dsh_ui`、`skill(genui)`，无意外工具错误，turn 未 error/aborted，无 console/page errors。首跑（turn 6）仅因 prompt 允许阻塞 `job_output(wait:true)` 而无中间可见文本（产品注入正常）；turn 7 禁止阻塞等待并要求每次通知做阶段汇报后通过。两个 job 几乎同时结算（seq 218/220），故阶段汇报为批量唤醒：2 个内部轮次，而非 3 个。v0.0.5.1 仍为前一发布且不重写；v0.0.6 仅变更 Host prompt 层。
 
 **v0.0.5.1 已发布并验证于 DSH 0.3.0-rc.4 与主题 0.23.4**（离线检查未改动真实 profile）：WebUI 套件 **186/186 PASS**——覆盖全面视觉对齐、运行中内部轮次自动展开、轮次头部跑马灯/右侧 meta 对齐、移除事件间细线、事件行等宽、动效/keyframes 断言与真实 DSH live-context 分组归属（`suite-live-context-group` 5 项）；Host 套件 **550/550 PASS**（保持 v0.0.5 Host `ecd3ba4a…` 未变）；watcher **142/142 PASS**；Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；`after-turn-upgrade.sh --dry-run` preflight OK。**真实 3080 同会话复验（t103）：27/27 PASS**（已安装 v0.0.5.1、复用现有会话、未新建会话）：运行中轮次 header open/aria true；`[data-resident-round-events-content]` 可见并含 2 条 tool 行 + context 行，outsideCount=0，无可见原生 step-process 泄漏；稳态采样 5/5 干净；完成后轮次自动折叠且行仍挂载；border-top=0、等宽（742.39 px，x=339.61）、无横向溢出、header/meta/duration/final 报告完整、无 resident console/page 错误。首次 live smoke（t100）19/21，暴露真实 DSH context 注入路径下运行中轮次原生泄漏；t101 修复 live-context 分组归属。v0.0.5 为前一发布，不重写。v0.0.5.1 **不包含** v0.0.6 的 round-report-style prompt 改动（t96/t98）。已知限制：A10 count roll 为整计数滚动（非逐位）；跑马灯单次滚动；column 模式过程框在 shadow 下验证（真实 profile 使用 `processRows=flat`）；轻微瞬时——turn 开始约前 3 帧，2 条 context 行可能短暂出现在 round events 外 / 1 个原生 wrapper 中，随后收敛（稳态 5/5 干净）。
 

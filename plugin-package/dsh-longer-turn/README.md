@@ -9,6 +9,13 @@ Event-driven resident single-turn execution and collapsible process presentation
 Install into a DSH profile as a bundle (`dsh-longer-turn` in `dsh.profile.bundles`) via the package installer in this repository. The Plugins page lists it under Installed plugins with its component rows and switches; turning the bundle off restores the built-in `agent-loop` and `ui-chat` rows.
 
 See [`docs/DETAIL.md`](docs/DETAIL.md) for the full description.
+## v0.0.6 (released 2026-12-19)
+
+- **Host brief-report style (round-report-style v2):** dynamic system-prompt section `turn-resident:round-report-style` (primary + `:v2` markers) tells the model each intermediate/internal-round visible reply should be a substantive phase report (a few sentences or 3–5 concise bullets: what was done, key results/findings/decisions, important outputs, next step/blockers) rather than a bare one-liner or the complete final deliverable.
+- **Tools and rich output stay first-class:** the guidance limits only visible prose verbosity; intermediate rounds keep calling needed tools and may produce genUI cards, tables and rich outputs, which remain part of that internal round's output.
+- **Final report synthesizes ALL internal rounds:** the concluding final report is the complete self-contained user report with full results, details, deliverables and unresolved items.
+- **When it applies:** ON/auto sessions, manual resident and `/long-turn` forced turns (forced OFF first step included via pending hint); absent for ordinary OFF turns. Present exactly once with stable length; no extra user-visible message/tool result/session record; structurally model-guided (two-step report validation unchanged). UI, kernel and watcher unchanged from v0.0.5.1; offline checks UI 186/186, Host 564/564, watcher 142/142. **Real 3080 t106 acceptance passed 39/39 in the same existing session (no new session): 2 internal rounds (phase report 310 chars/3 bullets + ```dsh-ui status table with genUI preserved; final synthesis 1179 chars covering both stages), single turn, 2 job wakes, no console/page errors.** v0.0.5.1 is the previous release (not rewritten; v0.0.5 prior); v0.0.6 is the latest release.
+
 ## v0.0.5.1 (released 2026-12-19)
 
 - **Visual alignment with `dsh-claude-style`:** 14px/500 tertiary headers with tabular numbers; adaptive flat/column process box; official outer row (label left, chevron right, no dot) with theme waiting/running colors and sweep/shimmer; low-weight stats footnote near the toggle (Output stays in cumulative stats); 390px fit, dark hierarchy and forced-plain static header.

@@ -3,12 +3,78 @@
 All notable changes to `dsh-longer-turn` (formerly `dsh-turn-resident`) are documented here.
 The project follows semantic versioning within the `0.0.x` line established by v0.0.1 and v0.0.2.
 
+## [0.0.6] — 2026-12-19 (released)
+
+Host brief-report style v2 release on top of released v0.0.5.1, and the **latest public release**.
+**v0.0.5.1 is the previous release** and its tag/release/commit `1ee7e16` are not rewritten; v0.0.5
+is the prior release (not rewritten). UI, kernel and watcher are unchanged from v0.0.5.1. Offline
+checks and real 3080 acceptance on the installed v0.0.6 build have passed.
+
+### Added
+
+- **Dynamic round-report style system-prompt section.** `turn-resident:round-report-style` (primary
+  marker `[turn-resident round-report-style]` plus v2 marker `[turn-resident round-report-style:v2]`,
+  order `PLAN_POLICY + 10`) is registered via `ctx.inject(['systemPrompt'])` and evaluated per step.
+  It is present for auto (ON), manual resident and `/long-turn` forced turns (including the first
+  forced step on an OFF session via the pending forced hint), and absent for ordinary OFF turns.
+  The constant text appears exactly once with stable length (no per-step growth), adds no
+  user-visible message/tool result/session record/extra model call, and prompt changes appear only
+  as standard `system/message` admissions while the mode stays active; toggling OFF withdraws it.
+- **Brief but substantive phase reports.** Each intermediate/internal-round visible reply should be
+  a substantive phase report — a few sentences or 3–5 concise bullets covering what was done, key
+  results/findings/decisions, important outputs, and the next step or blockers — not a bare
+  one-liner and not the complete final solution/plan/deliverable.
+- **Tools and rich outputs preserved.** The guidance limits only visible prose verbosity:
+  intermediate rounds keep calling whatever tools the task needs and may produce genUI cards,
+  tables and other rich outputs, which remain part of that internal round's output.
+- **Final report synthesizes ALL internal rounds.** The concluding final report is the complete,
+  self-contained user-facing report (full results, details, deliverables, unresolved items)
+  synthesizing every internal round, not merely a repeat of the last intermediate round or a pointer
+  to earlier rounds.
+- **Model-guided contract.** The Host does not structurally reject an over-long intermediate reply;
+  two-step `turn_resident_report_submit` + pure-text final report and ledger coverage for manual
+  resident remain the structural checks and are unchanged. The guidance is English, matching the
+  existing Host prompts, and is global per active mode/turn rather than per round.
+
+### Verification (released; offline + real 3080)
+
+- Host core suite **564/564 PASS**, including `round-style-auto` (2 calls before/after park/wake,
+  markers once, equal length, wording flags, no marker in user/assistant messages, one user message),
+  `round-style-off` (native call, no markers/wording), `round-style-forced-off` (OFF turn 1 native,
+  `/long-turn` forced turn 2 with markers once/stable length; sources user + long-turn-command) and
+  manual resident (`main.round_style_manual_resident`); report-structure 31/31.
+- WebUI suite **186/186 PASS** (unchanged v0.0.5.1 UI); watcher **142/142 PASS**.
+- Package checks: Plugins visibility/switching **8/8**; joint smoke **22/22 shadow + 22/22 profile**;
+  manifests 0 mismatch; public sanitized Host payload; `after-turn-upgrade.sh --dry-run` preflight OK.
+- **Final-build real 3080 acceptance (t106, 2026-12-19): 39/39 PASS** on the installed v0.0.6
+  build in the same existing session (no new session; session directories unchanged; 30 validated
+  DOM/session checks + 9 install/runtime checks). System messages contain the primary and v2
+  markers exactly once with stable length and the substantive-brief / 3–5 bullets / tools+genUI /
+  ALL-round synthesis wording; markers are not leaked into visible messages. Single turn (`turn/start`
+  seq 140 → `turn/end` seq 195 completed), 2 jobs registered+settled, 2 tool-job wakes in the same
+  turn (steps 2/3). 2 DOM internal rounds: phase round (seq 222) prose 310 chars/3 bullets + a
+  ```dsh-ui 2-row status table with DOM round-block `genuiCount=2`, `outputLen=1755` (genUI used and
+  preserved in the intermediate round, not the full final deliverable); final round (seq 238) raw
+  1179 chars (prose 717) + final table covering `V006_STAGE1`/`stage1.done` and `V006_STAGE2`/
+  `stage2.done`, longer than the intermediate round, non-repetitive, synthesis wording, after the
+  last wake, visible. Tools `bash`, `validate_dsh_ui`, `skill(genui)`; no unexpected tool errors,
+  turn not error/aborted, no console/page errors. First run (turn 6) had no intermediate visible
+  text only because the prompt allowed blocking `job_output(wait:true)` (product injection passed);
+  turn 7 disallowed blocking waits and required a phase report per notification. Both jobs settled
+  almost simultaneously (seq 218/220), so the phase report was a batch wake: 2 internal rounds, not 3.
+- **Known limitations:** brevity and all-round synthesis are model-guided (no structural prose
+  check); the guidance is English and global per active mode/turn; ON→OFF→ON history keeps earlier
+  admitted system messages until compaction; the forced-OFF pending-hint arm edge; previous
+  v0.0.5.1 UI limits remain (marquee single pass, column box shadow-verified / real profile flat,
+  count roll per-count, minor ~first 3 frames transient context rows before settling).
+- v0.0.5.1 remains the previous release and is not rewritten; v0.0.6 changes only the Host prompt layer.
+
 ## [0.0.5.1] — 2026-12-19 (released)
 
 UI-alignment patch release on top of released v0.0.5. **v0.0.5 is the previous release** and its
 tag/release/commit `226dc92` are not rewritten. Host core (`ecd3ba4a…`), kernel and watcher are
 unchanged from v0.0.5; the v0.0.6 round-report-style prompt changes (t96/t98) are **not** included.
-Offline checks and real 3080 same-session re-verification have passed; v0.0.5.1 is the latest release.
+Offline checks and real 3080 same-session re-verification have passed; v0.0.5.1 was the latest release at its release time (now the previous release; v0.0.6 is latest).
 
 ### Changed
 
@@ -66,7 +132,7 @@ Offline checks and real 3080 same-session re-verification have passed; v0.0.5.1 
   x=339.61); no horizontal overflow; header/meta/duration/final intact; no resident console or
   page errors. The initial live smoke (t100) passed 19/21 and exposed the running-round native
   leak; t101 fixed live-context group ownership.
-- v0.0.5 is the previous release and is not rewritten; v0.0.5.1 is the latest release. v0.0.5.1
+- v0.0.5 is the prior release and is not rewritten; v0.0.5.1 was the latest release at its release time (now the previous release; v0.0.6 is latest). v0.0.5.1
   does not include the v0.0.6 round-report-style prompt changes (t96/t98).
 - Known limitations: the A10 count roll is per-count, not per-digit; the marquee is a single pass;
   column-mode process boxes were verified in shadow mode (the real profile uses `processRows=flat`);

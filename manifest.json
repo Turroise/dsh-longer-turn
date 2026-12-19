@@ -1,10 +1,10 @@
 {
   "package": "dsh-longer-turn",
-  "packageVersion": "0.0.5.1",
-  "generatedAt": "2026-12-19T07:50:46Z",
+  "packageVersion": "0.0.6",
+  "generatedAt": "2026-12-19T08:48:33Z",
   "pins": {
     "dsh": "0.3.0-rc.4",
-    "dsh-longer-turn": "0.0.5.1",
+    "dsh-longer-turn": "0.0.6",
     "dsh-claude-style": "0.23.4",
     "dsh-client-ui-chat": "0.3.0-rc.4",
     "dsh-agent-loop": "0.3.0-rc.4",
@@ -14,7 +14,7 @@
   },
   "bundle": {
     "name": "dsh-longer-turn",
-    "version": "0.0.5.1",
+    "version": "0.0.6",
     "dir": "plugin-package/dsh-longer-turn",
     "declares": "dsh.bundle.patch -> ./cordis.patch.yml"
   },
@@ -28,8 +28,8 @@
   "files": [
     {
       "path": "payload/host/turn-resident/index.js",
-      "sha256": "ecd3ba4acc5e068081c5d372e700dc0ad86d1ac309782d138afd51b36941df27",
-      "bytes": 120184,
+      "sha256": "c5cb89df3efb30dba26ec7eafb402781f7d5b5e05ad09c588e3dc374a6d76d83",
+      "bytes": 124561,
       "source": "payload",
       "role": "payload"
     },
@@ -224,8 +224,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "86809851c3aae2dcaf6b68ee4089333e1f9b886644447cc30406e6962f8bac88",
-      "bytes": 8929,
+      "sha256": "21668c6e13e161a2d5f7538474009ff9d6eb736e76a4a694fd1cba98f6d7729a",
+      "bytes": 10658,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -245,22 +245,22 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/package.json",
-      "sha256": "81b98d902a33a2a714839580b06b087e8eba3d717b46ad7c4919545c90e19a23",
-      "bytes": 1086,
+      "sha256": "70698e2dfc3a93d275c480d044c36fbdf8a140ef26b3748bf7533dc61f15e9d9",
+      "bytes": 1084,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "d2986a00b33ea751928c42be2b0e6b265cbf3614f344e0e8200ceabe84e45e36",
-      "bytes": 13648,
+      "sha256": "318a5be6b33c131779373dfcdd0a30a2be42e23f25266ce8b0aba39f608fb62a",
+      "bytes": 15869,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "02829028512c938eb9435e34a3bfbd9de2383ad5d3a1d323d3194665df8916bc",
-      "bytes": 12198,
+      "sha256": "50cdaab00361a80f744ff1a74de83860fec53b31887d349c3cb3503cb5885d77",
+      "bytes": 14315,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -280,8 +280,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-resident/index.js",
-      "sha256": "ecd3ba4acc5e068081c5d372e700dc0ad86d1ac309782d138afd51b36941df27",
-      "bytes": 120184,
+      "sha256": "c5cb89df3efb30dba26ec7eafb402781f7d5b5e05ad09c588e3dc374a6d76d83",
+      "bytes": 124561,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
@@ -490,13 +490,13 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "3fdfbeb7b8187ae8a14c9c00ccdf2cd0cc78f217761472cd45fef3c4c031f493",
-      "bytes": 31093
+      "sha256": "31fc599ad87ef3d497297ed5e30ae183af8242f10cf4591cb20314acfffef917",
+      "bytes": 36719
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "sha256": "5ddfbc0013b24209b18f27622107206f6839575f65e2c21274efb9c780ade69b",
-      "bytes": 26495
+      "sha256": "42ddd2fee4449bdd7bc7b5945bff34b23a669badc1d2b1d2cd778ecc4d4a3157",
+      "bytes": 31625
     },
     {
       "path": "LICENSE",
@@ -505,13 +505,13 @@
     },
     {
       "path": "README.md",
-      "sha256": "5167b280e8572aaacea8959ed6e77abac921fcffb20909a3192f465ca1a989fa",
-      "bytes": 48315
+      "sha256": "e732a7ce896f751066bac913cb7ff9d475f995b5afd58ec8be793c1186001eca",
+      "bytes": 52816
     },
     {
       "path": "README.zh-CN.md",
-      "sha256": "426a518eac83f60cec1dee29e7121bb471c9862f48c9f4eaeb3ee29b24731e54",
-      "bytes": 43727
+      "sha256": "41c4a032c498244dc8a86d30143d98745ae114123c550a9446b6e6f95edb4aea",
+      "bytes": 47838
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -520,8 +520,8 @@
     },
     {
       "path": "package.json",
-      "sha256": "17c480d102e69692b18fcffa0264b42eeccc21036c3fb688ff50fb4bbfcfa781",
-      "bytes": 510
+      "sha256": "a66cf5c3a739091e98abb39a349a8efb299e6f4b3bbd5f47c089049bc1b6fec6",
+      "bytes": 508
     },
     {
       "path": "LICENSES/DSH-LICENSE.txt",
@@ -540,8 +540,8 @@
     },
     {
       "path": "payload/host/turn-resident/index.js",
-      "sha256": "ecd3ba4acc5e068081c5d372e700dc0ad86d1ac309782d138afd51b36941df27",
-      "bytes": 120184
+      "sha256": "c5cb89df3efb30dba26ec7eafb402781f7d5b5e05ad09c588e3dc374a6d76d83",
+      "bytes": 124561
     },
     {
       "path": "payload/host/turn-watcher/plugin/index.js",
@@ -680,8 +680,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "86809851c3aae2dcaf6b68ee4089333e1f9b886644447cc30406e6962f8bac88",
-      "bytes": 8929
+      "sha256": "21668c6e13e161a2d5f7538474009ff9d6eb736e76a4a694fd1cba98f6d7729a",
+      "bytes": 10658
     },
     {
       "path": "plugin-package/dsh-longer-turn/cordis.patch.yml",
@@ -695,18 +695,18 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/package.json",
-      "sha256": "81b98d902a33a2a714839580b06b087e8eba3d717b46ad7c4919545c90e19a23",
-      "bytes": 1086
+      "sha256": "70698e2dfc3a93d275c480d044c36fbdf8a140ef26b3748bf7533dc61f15e9d9",
+      "bytes": 1084
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "d2986a00b33ea751928c42be2b0e6b265cbf3614f344e0e8200ceabe84e45e36",
-      "bytes": 13648
+      "sha256": "318a5be6b33c131779373dfcdd0a30a2be42e23f25266ce8b0aba39f608fb62a",
+      "bytes": 15869
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "02829028512c938eb9435e34a3bfbd9de2383ad5d3a1d323d3194665df8916bc",
-      "bytes": 12198
+      "sha256": "50cdaab00361a80f744ff1a74de83860fec53b31887d349c3cb3503cb5885d77",
+      "bytes": 14315
     },
     {
       "path": "plugin-package/dsh-longer-turn/locale/en.json",
@@ -720,8 +720,8 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-resident/index.js",
-      "sha256": "ecd3ba4acc5e068081c5d372e700dc0ad86d1ac309782d138afd51b36941df27",
-      "bytes": 120184
+      "sha256": "c5cb89df3efb30dba26ec7eafb402781f7d5b5e05ad09c588e3dc374a6d76d83",
+      "bytes": 124561
     },
     {
       "path": "plugin-package/dsh-longer-turn/payload/host/turn-watcher/plugin/index.js",
@@ -875,8 +875,8 @@
     },
     {
       "path": "scripts/make-manifest.py",
-      "sha256": "ed44b54099e78119976ad36cb4640a1d62cd1f6d441b268ba0fdfe48f18f34ff",
-      "bytes": 3886
+      "sha256": "1765c07b35b69f6accb983e7aab44cdc3e73ed1cc25d6011ad217deee533a0d6",
+      "bytes": 3880
     },
     {
       "path": "scripts/make-shadow.mjs",

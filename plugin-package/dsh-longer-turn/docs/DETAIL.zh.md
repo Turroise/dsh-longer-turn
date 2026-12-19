@@ -14,6 +14,14 @@
 
 常驻模式默认按会话关闭。用 `turn_resident_enable` 开启，或在 profile 的 `turn-resident` 行配置 `autoEnable: true`。任务完成时调用 `turn_resident_finish`，随后按两步式最终报告执行：(1) 调用 `turn_resident_report_submit` 提交 `coveredSteps`/`unresolved`（不带报告正文）；(2) 下一个 assistant 响应以纯文本、无工具调用写出完整可见最终报告。Host 校验覆盖并在该纯文本边界封口。这使最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）。
 
+## v0.0.6：简要轮次报告风格 v2（2026-12-19 已发布）
+
+- 仅 Host 的动态系统提示词 section `turn-resident:round-report-style`：主标记 `[turn-resident round-report-style]` 与 v2 标记 `[turn-resident round-report-style:v2]`（order `PLAN_POLICY + 10`，常量文本，经 `ctx.inject(['systemPrompt'])` 注册并按步求值）。
+- 中间/内部轮次可见回复应为有实质内容的阶段报告——几句话或 3–5 条简洁要点，覆盖做了什么、关键结果/发现/决定、重要产出、下一步/阻塞——不是一句空泛短句，也不是完整最终方案/交付物；工具与富输出（genUI 卡片、表格）仍允许且鼓励使用，只约束可见正文篇幅。
+- 结束时的最终报告综合全部内部轮次，给出完整、自包含的用户报告（完整结果、细节、交付物与未决事项），不是仅重复最后中间轮或指回前面轮次。
+- 对 auto/ON、manual resident 与 `/long-turn` 强制轮生效（OFF 强制轮第一步经 pending hint），普通 OFF 轮不出现；恰好出现一次且 prompt 长度稳定；不新增用户可见消息、tool 结果、会话记录或模型调用。由模型遵循（非结构化拒绝）；两步式报告校验/ledger 覆盖不变。
+- UI、kernel、watcher 保持 v0.0.5.1 不变。离线：Host 564/564、UI 186/186、watcher 142/142。真实 3080 t106 验收在复用既有会话（无新会话）上 **39/39 PASS**：system prompt 标记恰好一次/长度稳定、单 turn 含 2 次 job 唤醒、2 个内部轮次——阶段报告（310 字符/3 要点 + ```dsh-ui 2 行状态表，genUI count 2、outputLen 1755）与最终综合（1179 字符，覆盖两个阶段结果），工具 bash/validate_dsh_ui/skill(genui)，无意外错误。首跑（turn 6）仅因 prompt 允许阻塞 `job_output(wait:true)` 无中间文本；turn 7 通过。已知限制：简洁/综合由模型遵循、英文指引、ON→OFF→ON 历史 system message 保留、pending-forced-hint arm 边缘。v0.0.5.1 为前一发布（不重写；v0.0.5 为更早发布）；v0.0.6 为最新发布。
+
 ## v0.0.5.1：视觉对齐、运行中轮次自动展开、头部跑马灯（2026-12-19 已发布）
 
 - 全面对齐主题视觉：14px/500 纯文字轮次头部 + tabular 数字；flat/column 自适应过程框；官方外层状态行（左 label、右 chevron、无自造 dot）配主题等待/运行色与 sweep/shimmer；累计统计降权为开关旁脚注（`Output` 留在累计统计）；390px 适配、暗色层次与 forced-plain 不可点击静态 header。

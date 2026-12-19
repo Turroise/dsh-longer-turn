@@ -3,11 +3,50 @@
 本文件记录 `dsh-longer-turn`（原名 `dsh-turn-resident`）的重要变更。版本号沿用 v0.0.1 / v0.0.2
 建立的 `0.0.x` 版本线。
 
+## [0.0.6] — 2026-12-19（已发布）
+
+已发布 v0.0.5.1 之上的 Host brief-report 风格 v2 发布，是**最新公开发布**。**v0.0.5.1 为前一发布**，其
+tag/release/commit `1ee7e16` 不重写；v0.0.5 为更早发布（不重写）。UI、kernel、watcher 保持
+v0.0.5.1 不变。离线检查与已安装 v0.0.6 构建的真实 3080 验收均已通过。
+
+### 新增
+
+- **动态 round-report 风格系统提示词 section**：`turn-resident:round-report-style`（主标记
+  `[turn-resident round-report-style]` + v2 标记 `[turn-resident round-report-style:v2]`，order
+  `PLAN_POLICY + 10`）通过 `ctx.inject(['systemPrompt'])` 注册并按步动态求值。它在 auto（ON）、
+  manual resident 与 `/long-turn` 强制轮（OFF 会话的强制轮通过 pending forced hint 覆盖第一步）
+  中出现，OFF 普通轮不出现。常量文本恰好出现一次且长度稳定（不随步骤增长），不增加用户可见消息/
+  tool 结果/会话记录/额外模型调用；模式不变期间仅作为标准 `system/message` admission 出现，
+  切 OFF 即撤回。
+- **简要但有实质内容的阶段报告**：每个中间/内部轮次的可见回复应是有实质内容的阶段报告——
+  几句话或 3–5 条简洁要点，覆盖做了什么、关键结果/发现/决定、重要产出、下一步或阻塞——不是
+  一句空泛短句，也不是完整最终方案/计划/交付物。
+- **保留工具与富输出**：指引只约束可见正文篇幅，不抑制工具调用；中间轮仍可按需调用工具并产出
+  genUI 卡片、表格等富输出，富输出仍属于该内部轮次的产出。
+- **最终报告综合全部内部轮次**：结束时的最终报告是完整、自包含的用户报告（完整结果、细节、
+  交付物与未决事项），综合所有内部轮次，而非仅重复最后一个中间轮或让用户回看前面轮次。
+- **模型遵循的契约**：Host 不会因中间回复过长而结构化拒绝；两步式
+  `turn_resident_report_submit` + 纯文本最终报告与 manual resident 的 ledger 覆盖仍是结构化校验
+  且保持不变。指引为英文（与现有 Host prompt 一致），按当前模式/turn 全局生效而非按轮次。
+
+### 验证（已发布；离线 + 真实 3080）
+
+- Host core 套件 **564/564 PASS**，含 `round-style-auto`（park/wake 前后 2 次调用、标记恰好一次、
+  长度一致、词句标记、user/assistant 无标记、单条 user 消息）、`round-style-off`（原生调用、无标记/
+  词句）、`round-style-forced-off`（OFF turn 1 原生；`/long-turn` 强制 turn 2 标记恰好一次且长度
+  稳定；来源 user + long-turn-command）与 manual resident（`main.round_style_manual_resident`）；
+  report-structure 31/31。
+- WebUI 套件 **186/186 PASS**（保持 v0.0.5.1 UI 未变）；watcher **142/142 PASS**。
+- 打包检查：Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；公共脱敏 Host payload；`after-turn-upgrade.sh --dry-run` preflight OK。
+- **最终构建真实 3080 验收（t106，2026-12-19）：39/39 PASS**，在已安装 v0.0.6 构建上复用既有会话（无新会话；会话目录数不变；30 项经校验 DOM/会话检查 + 9 项安装/运行检查）。system message 含主+v2 标记恰好一次、长度稳定，并含“实质简要/3–5 要点/保留工具+genUI/综合全部内部轮次”词句；标记不泄漏到可见消息。单 turn（`turn/start` seq 140 → `turn/end` seq 195 completed），2 个 job 注册并结算，2 次 tool-job 唤醒均在同 turn（steps 2/3）。2 个 DOM 内部轮次：阶段轮（seq 222）prose 310 字符/3 要点 + ```dsh-ui 2 行状态表，DOM round-block `genuiCount=2`、`outputLen=1755`（genUI 在中间轮使用并保留，非完整最终交付物）；最终轮（seq 238）raw 1179 字符（prose 717）+ 最终表，覆盖 `V006_STAGE1`/`stage1.done` 与 `V006_STAGE2`/`stage2.done`，长于中间轮、非重复、综合措辞、晚于最后一次唤醒、可见。工具 `bash`、`validate_dsh_ui`、`skill(genui)`；无意外工具错误，turn 未 error/aborted，无 console/page errors。首跑（turn 6）仅因 prompt 允许阻塞 `job_output(wait:true)` 而无中间可见文本（产品注入正常）；turn 7 禁止阻塞等待并要求每次通知做阶段汇报后通过。两个 job 几乎同时结算（seq 218/220），故阶段汇报为批量唤醒：2 个内部轮次，而非 3 个。
+- **已知限制**：简洁与全部轮次综合由模型遵循（无结构化正文检查）；指引为英文、按当前模式/turn 全局；ON→OFF→ON 历史保留先前 system message 直到压缩；forced-OFF pending-hint arm 边缘；v0.0.5.1 的 UI 已知限制保持（跑马灯单次、column 框 shadow 验证/真实 profile flat、count roll 整计数、初始约 3 帧 transient context 行后收敛）。
+- v0.0.5.1 仍为前一发布且不重写；v0.0.6 仅变更 Host prompt 层。
+
 ## [0.0.5.1] — 2026-12-19（已发布）
 
 已发布 v0.0.5 之上的 UI 对齐补丁发布。**v0.0.5 为前一发布**，其 tag/release/commit `226dc92` 不重写。Host core
 （`ecd3ba4a…`）、kernel 与 watcher 保持 v0.0.5 不变；**不包含** v0.0.6 的 round-report-style prompt
-改动（t96/t98）。离线检查与真实 3080 同会话复验均已通过；v0.0.5.1 现为最新发布。
+改动（t96/t98）。离线检查与真实 3080 同会话复验均已通过；v0.0.5.1 当时为最新发布（现为前一发布；v0.0.6 为最新）。
 
 ### 变更
 
@@ -45,7 +84,7 @@
 - Host 套件 **550/550 PASS**（保持 v0.0.5 Host 未变）；watcher **142/142 PASS**。
 - 打包检查：Plugins 可见性/开关 **8/8**；联合冒烟 **22/22 shadow + 22/22 profile**；manifest 0 mismatch；公共脱敏 UI 重建；`after-turn-upgrade.sh --dry-run` preflight OK。
 - **真实 3080 同会话复验（t103）：27/27 PASS**（已安装 v0.0.5.1、复用现有会话、未新建会话）：运行中轮次 header open/aria true；`[data-resident-round-events-content]` 可见并含 2 条 tool 行 + context 行，outsideCount=0，无可见原生 step-process 泄漏；稳态采样 5/5 干净；完成后轮次自动折叠且行仍挂载；border-top=0；等宽（742.39 px，x=339.61）；无横向溢出；header/meta/duration/final 完整；无 resident console/page 错误。首次 live smoke（t100）19/21，暴露运行中轮次原生泄漏；t101 修复 live-context 分组归属。
-- v0.0.5 为前一发布，不重写；v0.0.5.1 为最新发布。v0.0.5.1 不包含 v0.0.6 的 round-report-style prompt 改动（t96/t98）。
+- v0.0.5 为更早发布，不重写；v0.0.5.1 当时为最新发布（现为前一发布；v0.0.6 为最新）。v0.0.5.1 不包含 v0.0.6 的 round-report-style prompt 改动（t96/t98）。
 - 已知限制：A10 count roll 为整计数滚动（非逐位）；跑马灯单次滚动；column 模式过程框在 shadow 下验证（真实 profile 使用 `processRows=flat`）；轻微瞬时——turn 开始约前 3 帧，2 条 context 行可能短暂出现在 round events 外 / 1 个原生 wrapper 中，随后收敛（稳态 5/5 干净）。
 
 ## [0.0.5] — 2026-12-19（已发布）
