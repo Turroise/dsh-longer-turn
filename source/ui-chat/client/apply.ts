@@ -56,7 +56,8 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
-import { setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
+import { EMPTY_LIVE_STATUS, setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
+import { ResidentDrainNotice } from './chat/ResidentDrainNotice.tsx'
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -131,6 +132,8 @@ export function apply(ctx: Context): void {
     readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
     /** Host status mainSession (root/main true; child/subagent false). */
     readonly mainSession: ReturnType<typeof createSnapshotStore<boolean>>
+    /** Latest parsed Host status snapshot (draining/finish/stop fields included). */
+    readonly live: ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>
     binding?: SessionBinding | undefined
     stop?: (() => void) | undefined
     refresh: () => Promise<void>
@@ -149,7 +152,8 @@ export function apply(ctx: Context): void {
     const value = residentConfigForm.getSnapshot().value
     return {
       globalLongTurnEnabled: value?.globalLongTurnEnabled !== false,
-      subagentDecisionProtocol: value?.subagentDecisionProtocol !== false,
+      // v0.0.8: subagent decision protocol is opt-in (default false).
+      subagentDecisionProtocol: value?.subagentDecisionProtocol === true,
     }
   }
   const residentGlobal = createSnapshotStore<ResidentGlobalConfig>(readResidentConfig())
@@ -225,6 +229,15 @@ export function apply(ctx: Context): void {
     const finishDetach = value?.finishDetach === true || wait.finishDetach === true
     const finishOutcome = value?.finishOutcome === 'complete' || value?.finishOutcome === 'gate' ? value.finishOutcome as 'complete' | 'gate' : null
     const finishReminderCount = Number.isFinite(value?.finishReminderCount) ? Math.max(0, Number(value.finishReminderCount)) : 0
+    const draining = value?.draining === true
+    const drainRequestedAt = typeof value?.drainRequestedAt === 'number' && Number.isFinite(value.drainRequestedAt)
+      ? (value.drainRequestedAt < 1e12 ? value.drainRequestedAt * 1000 : value.drainRequestedAt)
+      : null
+    const drainReason = firstString(value?.drainReason, wait.drainReason)
+    const gracefulStopAvailable = typeof value?.gracefulStopAvailable === 'boolean' ? value.gracefulStopAvailable : undefined
+    const drainOutcome = value?.drainOutcome === 'summarized' || value?.drainOutcome === 'forced' ? value.drainOutcome as 'summarized' | 'forced' : null
+    const stopRequested = value?.stopRequested === true
+    const drainSummary = firstString(value?.drainSummary, wait.drainSummary)
     return {
       mode,
       pendingHolds,
@@ -240,6 +253,13 @@ export function apply(ctx: Context): void {
       finishDetach,
       finishOutcome,
       finishReminderCount,
+      draining,
+      drainRequestedAt,
+      drainReason,
+      gracefulStopAvailable,
+      drainOutcome,
+      stopRequested,
+      drainSummary,
     }
   }
   const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
@@ -275,7 +295,9 @@ export function apply(ctx: Context): void {
       if (latest && current !== undefined) syncResidentGate(sessionId, current)
       // Auto-mode live hints for the outer header (display only; events remain authoritative).
       if (latest && value !== null && typeof value === 'object') {
-        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
+        const parsed = parseLiveStatus(value)
+        current.live.set(parsed)
+        setResidentLiveStatus(residentNodeStoreFor(sessionId), parsed)
       }
     } catch { /* keep the default/current value */ }
   }
@@ -334,7 +356,7 @@ export function apply(ctx: Context): void {
     const id = String(sessionId)
     let entry = residentSwitchStores.get(id)
     if (entry === undefined) {
-      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
+      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), live: createSnapshotStore<ResidentLiveStatus>(EMPTY_LIVE_STATUS), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
       residentSwitchStores.set(id, entry)
     }
     bindResidentSwitchSubscriptions(sessionId, entry)
@@ -355,6 +377,78 @@ export function apply(ctx: Context): void {
     const next = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : enabled
     applyResidentSwitchValue(sessionId, next)
   }
+  // v0.0.8 graceful stop: intercept the shared session.cancel used by the
+  // official stop button and Esc-Esc (ui-conversation). First stop on a
+  // resident-capable main session asks Host `turnResident/stop` graceful; any
+  // rejection/unavailable RPC falls back to the native cancel unchanged.
+  // A second stop while draining requests force, then falls back to native
+  // cancel (the kernel also turns cancel into force while draining). Child
+  // subagent cancels route through subagents.interruptByUser and are untouched.
+  const setEntryLive = (sessionId: string, entry: ResidentSwitchEntry, next: ResidentLiveStatus): void => {
+    entry.live.set(next)
+    setResidentLiveStatus(residentNodeStoreFor(sessionId as SessionId), next)
+  }
+  const callResidentStop = async (sessionId: string, mode: 'graceful' | 'force'): Promise<any | null> => {
+    try {
+      const result = await ctx.connection.rpc.call('/api', 'turnResident/stop', { args: { sessionId, mode } })
+      if (!result.ok) return null
+      const raw = result.value as any
+      const value = raw?.value !== undefined && raw?.value !== null && typeof raw.value === 'object' && typeof raw?.accepted !== 'boolean' ? raw.value : raw
+      return value !== null && typeof value === 'object' && typeof value.accepted === 'boolean' ? value : null
+    } catch { return null }
+  }
+  let stopWrapperInstalled = false
+  const installResidentStopWrapper = (): void => {
+    if (stopWrapperInstalled) return
+    const remote = ctx.remote as any
+    const service = remote?.session
+    if (service === undefined || service === null || typeof service.cancel !== 'function') return
+    const descriptor = Object.getOwnPropertyDescriptor(service, 'cancel')
+    if (descriptor !== undefined && descriptor.configurable === false) return
+    const original = service.cancel.bind(service)
+    const wrapper = async (request: any) => {
+      const sessionId = String(request?.sessionId ?? '')
+      const entry = residentSwitchStores.get(sessionId)
+      if (entry === undefined) return original(request)
+      const live = entry.live.getSnapshot()
+      const effective = entry.enabled.getSnapshot() && entry.mainSession.getSnapshot() && residentGlobal.getSnapshot().globalLongTurnEnabled
+      if (live.draining === true) {
+        const forced = await callResidentStop(sessionId, 'force')
+        if (forced?.accepted === true) {
+          setEntryLive(sessionId, entry, { ...live, draining: false, drainOutcome: 'forced', stopRequested: true, drainRequestedAt: null })
+          return { ok: true, value: { accepted: true } }
+        }
+        return original(request)
+      }
+      // Standby/ordinary turns report gracefulStopAvailable:false (or no
+      // resident context); those stops stay native and immediate.
+      const graceEligible = effective && (live.gracefulStopAvailable === true
+        || (live.gracefulStopAvailable === undefined && (live.mode === 'auto' || live.turnAuto || live.waiting)))
+      if (graceEligible) {
+        const graceful = await callResidentStop(sessionId, 'graceful')
+        if (graceful?.accepted === true) {
+          setEntryLive(sessionId, entry, {
+            ...live, draining: true, drainReason: 'user', drainRequestedAt: Date.now(),
+            stopRequested: true, drainOutcome: null,
+          })
+          return { ok: true, value: { accepted: true } }
+        }
+      }
+      return original(request)
+    }
+    try {
+      Object.defineProperty(service, 'cancel', { configurable: true, enumerable: true, writable: true, value: wrapper })
+      stopWrapperInstalled = true
+      ctx.effect(() => () => {
+        try {
+          if (descriptor !== undefined) Object.defineProperty(service, 'cancel', descriptor)
+          else Reflect.deleteProperty(service, 'cancel')
+        } catch { /* service already disposed */ }
+        stopWrapperInstalled = false
+      }, 'ui-chat: resident graceful stop wrapper')
+    } catch { /* remote service is not configurable: native/kernel stop remains authoritative */ }
+  }
+  installResidentStopWrapper()
   ctx.effect(() => () => {
     for (const entry of residentSwitchStores.values()) entry.stop?.()
     residentSwitchStores.clear()
@@ -688,6 +782,16 @@ export function apply(ctx: Context): void {
       }
     },
   }, ResidentSessionSwitch))
+
+  // Draining notice above the composer card (conversation.input.dock), shown
+  // only while the current session's Host status reports draining:true.
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock', id: 'resident-drain', order: 5, locale: NS,
+    inject: (sessionId: SessionId) => {
+      const entry = ensureResidentSwitch(sessionId)
+      return { residentDrain: entry.live }
+    },
+  }, ResidentDrainNotice))
 
   ctx.slots.inject('conversation.approval.detail', () =>
     ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))

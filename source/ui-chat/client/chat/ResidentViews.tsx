@@ -175,7 +175,13 @@ function ResidentProcessNodeContent(props: any) {
   if (resident === undefined || resident.active !== true) return null
   if (turnData?.hasProcess === false) return null
   const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
-  const status = residentTurnStatus(turnData)
+  const baseStatus = residentTurnStatus(turnData)
+  // v0.0.8 graceful stop: a successful wrap-up ends the DSH turn as completed
+  // while Host status reports drainOutcome:'summarized' / stopRequested:true;
+  // the outer process row shows Stopped for that outcome (force ends via
+  // interrupted/cancelled and already resolves to Stopped).
+  const stoppedByDrain = resident.stopRequested === true || resident.drainOutcome === 'summarized'
+  const status = stoppedByDrain && baseStatus === 'completed' ? 'stopped' : baseStatus
   const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
   const durationText = formatDuration(durationMs, t)
   const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
@@ -257,6 +263,10 @@ function ResidentProcessNodeContent(props: any) {
         data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
         data-resident-finish-outcome={resident.finishOutcome ?? undefined}
         data-resident-finish-reminders={resident.finishReminderCount > 0 ? String(resident.finishReminderCount) : undefined}
+        data-resident-outer-draining={resident.draining === true ? 'true' : undefined}
+        data-resident-drain-outcome={resident.drainOutcome ?? undefined}
+        data-resident-stop-requested={resident.stopRequested === true ? 'true' : undefined}
+        data-resident-drain-reason={resident.drainReason ?? undefined}
         {...waitAttrs}
         title={waitingActive && waitText !== ''
           ? `${headerText} — ${waitText}`

@@ -598,6 +598,38 @@ var ReactLoopAgent = class {
 		});
 		this.turnConcludedByTool = false;
 		this.turnSealed = false;
+		this.stopHandler = null;
+		this.pendingStop = null;
+		this.wakeGate = null;
+	}
+	setWakeGate(gate) {
+		this.wakeGate = typeof gate === "function" ? gate : null;
+		return () => {
+			if (this.wakeGate === gate) this.wakeGate = null;
+		};
+	}
+	setStopHandler(handler) {
+		this.stopHandler = typeof handler === "function" ? handler : null;
+		return () => {
+			if (this.stopHandler === handler) this.stopHandler = null;
+		};
+	}
+	forceCancel(cause, options = {}) {
+		const hadPendingStop = this.pendingStop !== null;
+		this.pendingStop = null;
+		try {
+			if (!options.keepInbox) this.inbox.clear();
+		} finally {
+			if (this.phase.kind !== "idle") {
+				if (!options.keepInbox) this.phase.wakeRequested = false;
+				this.phase.abort.abort(cause);
+				if (hadPendingStop) this.dispatch.emit("agent/stop-forced", {
+					sessionId: this.session.id,
+					turn: this.phase.turn ?? null,
+					cause
+				});
+			}
+		}
 	}
 	sealTurn(reason = "sealed") {
 		this.turnSealed = true;
@@ -667,6 +699,17 @@ var ReactLoopAgent = class {
 		if (status !== previousStatus) this.dispatch.emit("agent/status", { status });
 	}
 	send(message, target, wakeup) {
+		if (this.wakeGate !== null) {
+			try {
+				if (this.wakeGate({
+					message,
+					target,
+					wakeup,
+					phase: this.phase.kind,
+					status: this.status
+				}) === true) return;
+			} catch { /* fail-open: gate failures never block input */ }
+		}
 		const wakingAfterAbort = wakeup && this.phase.kind !== "idle" && this.phase.abort.signal.aborted;
 		const resolvedTarget = wakingAfterAbort ? "next-turn" : target;
 		this.inbox.splice(resolvedTarget, Infinity, 0, [message]);
@@ -682,6 +725,42 @@ var ReactLoopAgent = class {
 		this.send(input, "next-step", false);
 	}
 	cancel(cause, options = {}) {
+		const causeKind = cause && typeof cause === "object" ? cause.kind : void 0;
+		if (this.phase.kind !== "idle" && causeKind !== "disposed" && this.stopHandler !== null) {
+			let decision = "native";
+			try {
+				decision = this.stopHandler({
+					cause,
+					options,
+					phase: this.phase.kind
+				}) ?? "native";
+			} catch {
+				decision = "native";
+			}
+			if (this.pendingStop !== null || decision === "force") {
+				this.pendingStop = null;
+				try {
+					if (!options.keepInbox) this.inbox.clear();
+				} finally {
+					if (!options.keepInbox) this.phase.wakeRequested = false;
+					this.phase.abort.abort(cause);
+					this.dispatch.emit("agent/stop-forced", {
+						sessionId: this.session.id,
+						turn: this.phase.turn ?? null,
+						cause
+					});
+				}
+				return;
+			}
+			if (decision === "defer") {
+				this.pendingStop = {
+					cause,
+					at: Date.now(),
+					keepInbox: options.keepInbox === true
+				};
+				return;
+			}
+		}
 		try {
 			if (!options.keepInbox) this.inbox.clear();
 		} finally {
@@ -817,6 +896,7 @@ var ReactLoopAgent = class {
 		const turn = phase.turn + 1;
 		this.turnSealed = false;
 		this.turnConcludedByTool = false;
+		this.pendingStop = null;
 		try {
 			this.session.append("turn/start", { turn });
 		} catch (error) {
@@ -952,6 +1032,7 @@ var ReactLoopAgent = class {
 			this.throwError(error);
 		} finally {
 			try {
+				this.pendingStop = null;
 				this.session.append("turn/end", {
 					turn,
 					reason: turnEnds

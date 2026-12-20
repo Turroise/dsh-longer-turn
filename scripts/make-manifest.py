@@ -56,6 +56,11 @@ for dirpath, dirnames, filenames in os.walk(root):
         rel = os.path.relpath(full, root).replace(os.sep, '/')
         if rel == 'manifest.json':
             continue
+        # Release notes carry the manifest SHA-256 in their At a Glance row;
+        # excluding docs/releases from the manifest avoids a self-reference
+        # cycle (the hash stays stable when the recorded value is filled in).
+        if rel.startswith('docs/releases/'):
+            continue
         entry = {'path': rel, 'sha256': sha(full), 'bytes': os.path.getsize(full)}
         all_files.append(entry)
         if rel.startswith('payload/') or rel.startswith(BUNDLE_DIR + '/'):
@@ -67,11 +72,11 @@ for dirpath, dirnames, filenames in os.walk(root):
 bundle_pkg = os.path.join(root, BUNDLE_DIR, 'package.json')
 manifest = {
     'package': BUNDLE_NAME,
-    'packageVersion': ver(bundle_pkg) or '0.0.7',
+    'packageVersion': ver(bundle_pkg) or '0.0.8',
     'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     'pins': {
         'dsh': DSH_VERSION,
-        'dsh-longer-turn': ver(bundle_pkg) or '0.0.7',
+        'dsh-longer-turn': ver(bundle_pkg) or '0.0.8',
         'dsh-claude-style': '0.23.4',
         'dsh-client-ui-chat': DSH_VERSION,
         'dsh-agent-loop': DSH_VERSION,
@@ -81,7 +86,7 @@ manifest = {
     },
     'bundle': {
         'name': BUNDLE_NAME,
-        'version': ver(bundle_pkg) or '0.0.7',
+        'version': ver(bundle_pkg) or '0.0.8',
         'dir': BUNDLE_DIR,
         'declares': 'dsh.bundle.patch -> ./cordis.patch.yml',
     },

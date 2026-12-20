@@ -728,14 +728,24 @@ export interface ResidentLiveStatus {
   /** v0.0.7 explicit finish declaration (complete/gate) and reminder count. */
   readonly finishOutcome?: 'complete' | 'gate' | null
   readonly finishReminderCount?: number
+  /** v0.0.8 graceful stop: draining in progress, outcome retained until next turn/start. */
+  readonly draining?: boolean
+  readonly drainRequestedAt?: number | null
+  readonly drainReason?: string | null
+  readonly gracefulStopAvailable?: boolean
+  readonly drainOutcome?: 'summarized' | 'forced' | null
+  readonly stopRequested?: boolean
+  readonly drainSummary?: string | null
 }
 
 const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
-const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
+export const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
   mode: 'off', pendingHolds: [], turnAuto: false,
   waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
   waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
   finishOutcome: null, finishReminderCount: 0,
+  draining: false, drainRequestedAt: null, drainReason: null, gracefulStopAvailable: undefined,
+  drainOutcome: null, stopRequested: false, drainSummary: null,
 }
 
 function residentLiveStore(nodeStore: object) {
@@ -759,6 +769,13 @@ export function setResidentLiveStatus(nodeStore: object | undefined, status: Res
     && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
     && (prev.finishOutcome ?? null) === (status.finishOutcome ?? null)
     && (prev.finishReminderCount ?? 0) === (status.finishReminderCount ?? 0)
+    && (prev.draining === true) === (status.draining === true)
+    && (prev.drainRequestedAt ?? null) === (status.drainRequestedAt ?? null)
+    && (prev.drainReason ?? null) === (status.drainReason ?? null)
+    && (prev.gracefulStopAvailable ?? null) === (status.gracefulStopAvailable ?? null)
+    && (prev.drainOutcome ?? null) === (status.drainOutcome ?? null)
+    && (prev.stopRequested === true) === (status.stopRequested === true)
+    && (prev.drainSummary ?? null) === (status.drainSummary ?? null)
     && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
   store.set(status)
 }

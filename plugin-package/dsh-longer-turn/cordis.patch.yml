@@ -4,12 +4,18 @@
 # `dsh.profile.bundles` (the normal `dsh plugin` / installer path). It keeps
 # the whole feature in one manageable bundle row:
 #   - replace the built-in agent-loop with the resident-turn-aware build;
+#   - replace the official Timeline plugin row with a vendored
+#     @deepseek-ai/dsh-timeline 0.3.0-rc.4 build carrying the timeline retry
+#     guard (parked pause, bounded retries, finish/usage diagnostics);
 #   - mount the Host core (`turn-resident`) and the watcher/sentinel compat
 #     plugin (`turn-watcher`);
 #   - on the Web profile, replace the built-in `ui-chat` with the rebuilt
 #     two-level folding UI.
 # Switching the bundle off in Plugins removes this layer, so the built-in
-# `agent-loop` and `ui-chat` rows become active again.
+# `agent-loop`, Timeline and `ui-chat` rows become active again.
+# The official @deepseek-ai/dsh-timeline bundle inserts `timeline-experimental`;
+# this disable row takes effect only when dsh-longer-turn appears AFTER it in
+# dsh.profile.bundles (the profile/installer order).
 #
 # Host rows reference package subpath exports so they resolve through the
 # profile's node_modules link and show stable module names in Plugins; the
@@ -24,9 +30,17 @@
 - id: ui-chat
   disabled: true
 
+- id: timeline-experimental
+  disabled: true
+
 - insert:
     - id: turn-resident-agent-loop
       name: 'dsh-longer-turn/agent-loop'
+
+    # Relative path so client-modules derives the @deepseek-ai/dsh-timeline
+    # identity (and lib/client.js) from the nearest package.json beside it.
+    - id: turn-resident-timeline
+      name: './payload/kernel/timeline-0.3.0-rc.4/lib/index.js'
 
     - id: turn-resident
       name: 'dsh-longer-turn/host'

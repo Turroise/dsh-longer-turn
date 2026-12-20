@@ -14,45 +14,42 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
+import { mkdirSync, writeFileSync, renameSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { registerSubagentProtocol } from './subagent-protocol.js'
 
 export const name = 'dsh-longer-turn'
 export const inject = ['agents', 'tools', 'sessions']
 /** Volatile Host settings (entry id `turn-resident`; settings/configForms live values). */
 export const Config = Schema.object({
   globalLongTurnEnabled: Schema.boolean().default(true).volatile(),
-  subagentDecisionProtocol: Schema.boolean().default(true).volatile(),
+  subagentDecisionProtocol: Schema.boolean().default(false).volatile(),
 })
 
 const RECORD_TURN = 'plugin:turn-resident/turn'
-const RECORD_REPORT = 'plugin:turn-resident/final-report'
 const RECORD_EVENT = 'plugin:turn-resident/event'
 const RECORD_DEGRADED = 'plugin:turn-resident/degraded'
 const RECORD_SETTING = 'plugin:turn-resident/setting'
 const RECORD_COMMAND = 'plugin:turn-resident/command'
 const RECORD_WAIT = 'plugin:turn-resident/wait'
+const RECORD_STOP = 'plugin:turn-resident/stop'
+const RECORD_CHECKPOINT = 'plugin:turn-resident/checkpoint'
 const DEFAULT_ENABLED = true
 const MAX_EMPTY_WAKES = 3
 const DEFAULT_WAIT_RECHECK_MS = 30000
-const ROUND_REPORT_STYLE_SECTION = 'turn-resident:round-report-style'
-const ROUND_REPORT_STYLE_MARKER = '[turn-resident round-report-style]'
-const ROUND_REPORT_STYLE_MARKER_V2 = '[turn-resident round-report-style:v2]'
-const ROUND_REPORT_STYLE_MARKER_V3 = '[turn-resident finish-only-lifecycle:v3]'
-const ROUND_REPORT_STYLE_PROMPT = [
-  `${ROUND_REPORT_STYLE_MARKER} ${ROUND_REPORT_STYLE_MARKER_V2} ${ROUND_REPORT_STYLE_MARKER_V3} This main session is in long-turn mode. During an active long turn, treat every intermediate/internal-round visible reply as a substantive phase report, not a bare one-liner: a few sentences or 3-5 concise bullets covering what was done, the key results/findings/decisions, important outputs, and the next step or blockers. Do not dump the complete final solution, full plan/analysis, or final deliverable in an intermediate round.`,
-  'Keep using whatever tools the task needs in every round: do not suppress or skip tool calls, genUI cards, tables, or other rich outputs when they are useful; this style guidance limits only visible prose verbosity, not tool usage or rich UI. Rich outputs produced in an intermediate round remain part of that internal round output.',
-  'Only the final report when the turn concludes should synthesize the results of ALL internal rounds and present the complete, self-contained user-facing report: full results, details, deliverables, and anything unresolved (not merely a repeat of the last intermediate round or a pointer to earlier rounds). Intermediate rounds may say details will be consolidated at the end; do not duplicate the whole deliverable early.',
-  'Long-turn ending is explicit: an ordinary assistant stop does not end this main long turn. Only `turn_resident_finish` ends it: call it with `outcome:"complete"` when the user request is fully done, or `outcome:"gate"` for a major gate needing user sign-off; the next assistant response must be the pure-text final summary (no tool calls). For an initial major gate/ambiguity, use the official `ask_user_question` card first and continue the same long turn after the answer. Small decisions are made locally or by subagents. Never use `/goal`. When delegating to subagents, tell them to follow the subagent decision protocol (small decisions autonomously; one batched [NEED_LEAD_DECISION] message only for a genuine major gate; otherwise one final handoff).',
-  'This style contract does not change tool, waiting, ownership, or final-report validation semantics, and it does not apply when long-turn mode is off, to non-forced turns, or to child/subagent sessions.',
+const MAIN_POLICY_SECTION = 'turn-resident:main-policy'
+const MAIN_POLICY_MARKER = '[turn-resident main-policy:v1]'
+const MAIN_POLICY_PROMPT = [
+  `${MAIN_POLICY_MARKER} This main session uses turn-resident long-turn mode. A new turn starts in STANDBY: if no async hold appears and no explicit long-turn request is made, answer normally in one step; the turn ends natively without finish/wait calls.`,
+  'If the current turn becomes RESIDENT (a /long-turn force/arm, an owned async hold such as a background job/subagent/watcher/sentinel wake, or a human steer/queued injection), an ordinary reply does not end it: keep working or waiting, and end only by calling turn_resident_finish with outcome:"complete" (user request fully done) or "gate" (major gate needing user sign-off). The VERY NEXT assistant response must be the complete final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds/results/deliverables and unresolved items; for gate, give gate/options/recommendation/small decisions.',
+  'Use the official ask_user_question card for an initial major gate; make small decisions locally; never use /goal. During resident work keep intermediate visible replies substantive but brief (what was done, key results/decisions, outputs, next step), keep using tools/genUI when useful, and do not dump the full final deliverable early. Wait only via turn_resident_wait bound to live owned sources/awaitUser/timeoutMs; parked waits make zero model requests. Host keeps a round ledger and checkpoint; if context was compacted, rely on the checkpoint/round ledger and saved outputs, not lost early messages. When delegating, tell subagents to follow the subagent decision protocol when enabled (small decisions autonomously; one batched [NEED_LEAD_DECISION] only for a major gate; otherwise one final handoff).',
+  'Ending is explicit only for resident turns; OFF/child/standby turns keep native DSH behavior. A user stop of a resident turn enters draining: the next assistant response must be a concise pure-text phase-end summary (completed/key conclusions/output paths/unfinished/next suggestions) with NO tools; a second stop force-aborts immediately.',
 ].join(' ')
-const SUBAGENT_PROTOCOL_SECTION = 'turn-resident:subagent-decision-protocol'
-const SUBAGENT_PROTOCOL_MARKER = '[turn-resident subagent-decision-protocol]'
-const SUBAGENT_PROTOCOL_PROMPT = [
-  `${SUBAGENT_PROTOCOL_MARKER} You are a child/subagent session. Make small decisions autonomously and record the options considered, the chosen path, and the reason in your handoff/final report. Do NOT send one message per question or per-status pings to the lead.`,
-  'Only for a genuine major gate (destructive/irreversible action, conflicting requirements, budget/scope/architecture choice that needs user sign-off, or a blocker the lead must resolve) send ONE batched message to the lead, prefixed `[NEED_LEAD_DECISION]`, containing: context, options, your recommendation, and the small decisions you already made. Use the `turn_resident_lead_decision` tool when available.',
-  'If there is no major gate, finish the delegated work and send one final handoff summary (results, deliverables, decisions/reasons, unresolved items); do not send intermediate status pings.',
-].join(' ')
+const DRAIN_PROMPT = '[turn-resident drain] 用户已请求停止当前长轮次并进入收尾（draining）。请仅输出纯文本收尾总结，禁止任何工具调用：已完成/关键结论/产出或交付物路径/未完成项/后续建议。用户再次停止会立即强制中止。'
 const MAX_FINISH_REMINDERS = 3
 const MAX_FINISH_REJECTIONS = 3
+const DEFAULT_DRAIN_TIMEOUT_MS = 60000
 const RECORD_FINISH = 'plugin:turn-resident/finish'
 
 function previewOf(content) {
@@ -234,7 +231,24 @@ export function apply(ctx, config = {}) {
     return readConfigBoolean('globalLongTurnEnabled', true)
   }
   function subagentDecisionProtocolEnabled() {
-    return readConfigBoolean('subagentDecisionProtocol', true)
+    return readConfigBoolean('subagentDecisionProtocol', false)
+  }
+  function drainTimeoutMs() {
+    const env = Number(process.env.TR_DRAIN_TIMEOUT_MS)
+    if (Number.isFinite(env) && env > 0) return env
+    const cfg = Number(config?.drainTimeoutMs)
+    if (Number.isFinite(cfg) && cfg > 0) return cfg
+    return DEFAULT_DRAIN_TIMEOUT_MS
+  }
+  function checkpointRoot() {
+    const explicit = typeof process.env.TR_CHECKPOINT_DIR === 'string' && process.env.TR_CHECKPOINT_DIR.length > 0
+      ? process.env.TR_CHECKPOINT_DIR
+      : null
+    if (explicit) return explicit
+    const home = typeof process.env.DSH_HOME === 'string' && process.env.DSH_HOME.length > 0
+      ? process.env.DSH_HOME
+      : join(process.env.HOME ?? '.', '.dsh')
+    return join(home, 'longer-turn', 'checkpoints')
   }
 
   /**
@@ -252,6 +266,9 @@ export function apply(ctx, config = {}) {
       if (globalChanged && !globalOn) {
         if (state.mode === 'off' && state.phase === 'off' && state.lastExit === 'global-disabled') continue
         clearWaitTimers(state)
+        clearDrainTimer(state)
+        state.draining = false
+        state.drainInstructionSent = false
         state.waitIntent = null
         state.activeWait = null
         state.pendingHolds = []
@@ -263,6 +280,7 @@ export function apply(ctx, config = {}) {
         state.finishReminderCount = 0
         state.finishRejectCount = 0
         state.pendingArmed = null
+        writeCheckpoint(state, 'global-disabled')
         state.turnAuto = false
         state.turnResident = false
         state.turnForced = false
@@ -317,6 +335,14 @@ export function apply(ctx, config = {}) {
         subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
         mainSession: state.mainSession === true,
         effectiveEnabled: effectiveEnabledOf(state),
+        draining: state.draining === true,
+        drainRequestedAt: state.drainRequestedAt ?? null,
+        drainReason: state.drainReason ?? null,
+        gracefulStopAvailable: gracefulStopAvailableFor(state),
+        drainOutcome: state.drainOutcome ?? null,
+        stopRequested: state.stopRequested === true,
+        checkpointAvailable: state.checkpointLoaded != null,
+        compactionPending: state.compactionPending === true,
         ...waitStatusFields(state),
       })
     } catch (error) {
@@ -342,6 +368,7 @@ export function apply(ctx, config = {}) {
       finishOutcome: state.finishOutcome ?? null,
       finishDeclaredAt: state.finishDeclaredAt ?? null,
       finishReminderCount: state.finishReminderCount ?? 0,
+      drainSummary: state.drainFallbackSummary ?? null,
     }
   }
 
@@ -421,9 +448,8 @@ export function apply(ctx, config = {}) {
     }
     if (state.turnEndReason === 'completed') {
       if (state.turnResident === true) {
-        const qualified = state.finalReport?.status === 'qualified' && state.finalReport?.turn === state.turn
-        if (qualified) return 'completed'
-        if (state.turnAuto === true) return 'completed'
+        if (state.drainOutcome === 'forced' || state.stopRequested === true) return 'stopped'
+        if (state.turnAuto === true || state.turnResident === true) return 'completed'
         if (state.lastExit === 'disabled' || state.lastExit === 'cancelled') return 'stopped'
         return 'failed'
       }
@@ -444,6 +470,8 @@ export function apply(ctx, config = {}) {
   }
 
   function failOpen(state, lastExit, extra = {}) {
+    clearDrainTimer(state)
+    state.draining = false
     if (typeof state.agent.disableTurnResidency === 'function') {
       try { state.agent.disableTurnResidency(lastExit) } catch { /* fail-open */ }
     }
@@ -481,6 +509,8 @@ export function apply(ctx, config = {}) {
     state.turnBaseline = null
     state.lastStep = null
     state.turnAuto = false
+    state.turnResident = false
+    state.turnPromoted = false
     state.turnForced = false
     state.forcedTurn = null
     setPhase(state, 'off', { lastExit, ...extra })
@@ -502,7 +532,6 @@ export function apply(ctx, config = {}) {
       let lastArmId = null
       const waitRecords = new Map()
       const consumedWaits = new Set()
-      const reportByTurn = new Map()
       const endByTurn = new Map()
       const endEventByTurn = new Map()
       for (const event of events) {
@@ -540,8 +569,6 @@ export function apply(ctx, config = {}) {
               lastForcedTurn = event.data.turn
             }
           }
-        } else if (event.type === RECORD_REPORT && event.data && typeof event.data.turn === 'number') {
-          reportByTurn.set(event.data.turn, event.data)
         } else if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
           lastStart = event
         } else if (event.type === 'turn/end' && event.data && typeof event.data.turn === 'number') {
@@ -578,8 +605,6 @@ export function apply(ctx, config = {}) {
         state.turnEndReason = lastEndEvent
           ? (lastEndEvent.data?.reason?.kind ?? 'unknown')
           : null
-        const lastReport = reportByTurn.get(lastTurn)
-        if (lastReport) state.finalReport = lastReport
         // A forced turn that is still open after a resume keeps its per-turn
         // force; a closed forced turn expired at turn/end.
         if (lastEndEvent === undefined && forcedTurns.has(lastTurn)) {
@@ -591,9 +616,8 @@ export function apply(ctx, config = {}) {
       }
       if (state.mainSession === true && source === 'resume' && lastResidentTurn !== null && state.enabled !== false && globalLongTurnEnabled()) {
         const ended = endByTurn.get(lastResidentTurn)
-        const report = reportByTurn.get(lastResidentTurn)
         const lost = ended === undefined || ended?.kind === 'interrupted'
-        if (lost && report?.status !== 'qualified') {
+        if (lost) {
           const lostAuto = lastResidentTurn === lastAutoTurn
           state.mode = lostAuto ? 'auto' : 'resident'
           state.reason = 'resumed-after-restart'
@@ -634,45 +658,543 @@ export function apply(ctx, config = {}) {
     return false
   }
 
-  function revokeQualifiedReport(state, terminalReason) {
-    const previous = state.finalReport
-    if (!previous || previous.status !== 'qualified' || previous.turn !== state.turn) return null
-    if (previous.invalidated === true) return previous
-    const record = jsonSafe({
-      v: 1,
-      turn: previous.turn,
-      status: 'cancelled',
-      invalidated: true,
-      attempt: previous.attempt,
-      reportStep: previous.reportStep ?? null,
-      reportSeq: null,
-      reportMessageId: null,
-      submitStep: previous.submitStep ?? null,
-      submitSeq: previous.submitSeq ?? null,
-      submitMessageId: previous.submitMessageId ?? null,
-      supersedesReportSeq: previous.reportSeq ?? null,
-      supersedesReportMessageId: previous.reportMessageId ?? null,
-      terminalReason,
-      missingSteps: [],
-      coveredSteps: previous.coveredSteps ?? [],
-      unresolved: previous.unresolved ?? [],
-      ledger: previous.ledger ?? [],
-      time: Date.now(),
-    })
-    state.finalReport = record
-    state.lastRevokedReport = {
-      turn: record.turn,
-      supersedesReportSeq: record.supersedesReportSeq,
-      terminalReason,
-      at: record.time,
+  // ---- v0.0.8 checkpoint, drain/stop, compaction helpers -------------------
+  function checkpointPath(sessionId) {
+    return join(checkpointRoot(), `${String(sessionId).replace(/[^A-Za-z0-9._-]/g, '_')}.json`)
+  }
+
+  function loadCheckpointFile(sessionId) {
+    try {
+      const raw = readFileSync(checkpointPath(sessionId), 'utf8')
+      const data = JSON.parse(raw)
+      if (!data || typeof data !== 'object' || data.sessionId !== sessionId) return null
+      return data
+    } catch {
+      return null
     }
-    try { ctx.emit('turn-resident/final-report', { sessionId: state.sessionId, ...record }) } catch { /* contained */ }
-    // turn/end observers run inside the session append publication boundary;
-    // defer the durable plugin record append until that boundary closes.
-    queueMicrotask(() => {
-      try { appendRecordSafe(state, RECORD_REPORT, record) } catch { /* contained */ }
+  }
+
+  function extractOutputPaths(text) {
+    if (typeof text !== 'string' || text.length === 0) return []
+    const out = []
+    const re = /(?:^|[\s(`'"])((?:~|\.{0,2})?\/?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.@+-]+){1,})/g
+    let match
+    while ((match = re.exec(text)) !== null && out.length < 40) {
+      const value = match[1].replace(/[.,;:)\]]+$/, '')
+      if (value.length < 4 || value.length > 400) continue
+      if (!/[./]/.test(value)) continue
+      if (!out.includes(value)) out.push(value)
+    }
+    return out
+  }
+
+  function checkpointDigest(state, reason = 'write') {
+    const holds = []
+    try {
+      for (const hold of collectOwnedHolds(state)) holds.push(hold)
+    } catch { /* contained */ }
+    const outputs = []
+    for (const entry of state.rounds ?? []) {
+      for (const p of entry.outputs ?? []) if (!outputs.includes(p)) outputs.push(p)
+    }
+    for (const p of state.outputs ?? []) if (!outputs.includes(p)) outputs.push(p)
+    const rounds = (state.rounds ?? []).map(entry => ({
+      step: entry.step,
+      turn: entry.turn,
+      at: entry.at,
+      hasVisibleText: entry.hasVisibleText === true,
+      toolCallCount: entry.toolCallCount ?? 0,
+      ...(entry.textPreview ? { preview: entry.textPreview } : {}),
+    }))
+    const cp = {
+      v: 1,
+      kind: 'resident-checkpoint',
+      sessionId: state.sessionId,
+      updatedAt: Date.now(),
+      reason,
+      turn: state.turn,
+      mode: state.mode,
+      phase: state.phase,
+      turnOpen: state.turnOpen === true,
+      turnEndReason: state.turnEndReason ?? null,
+      goal: state.goalInfo ?? null,
+      rounds: rounds.slice(-40),
+      outputs: outputs.slice(-40),
+      holds: holds.slice(0, 40),
+      wait: state.waiting || state.activeWait
+        ? {
+            waiting: state.waiting === true,
+            waitMode: state.waitMode ?? null,
+            waitReason: state.waitReason ?? null,
+            boundSources: [...(state.boundSources ?? [])],
+            awaitUser: state.awaitUser === true,
+            waitDeadline: state.waitDeadline ?? null,
+            waitTimeoutMs: state.waitTimeoutMs ?? null,
+          }
+        : null,
+      stop: {
+        draining: state.draining === true,
+        drainRequestedAt: state.drainRequestedAt ?? null,
+        drainReason: state.drainReason ?? null,
+        drainSource: state.drainSource ?? null,
+        drainOutcome: state.drainOutcome ?? null,
+        stopRequested: state.stopRequested === true,
+        drainSummary: state.drainFallbackSummary ?? null,
+      },
+      finish: {
+        outcome: state.finishOutcome ?? null,
+        declaredAt: state.finishDeclaredAt ?? null,
+        detached: state.finishDetached === true,
+        reminderCount: state.finishReminderCount ?? 0,
+      },
+      ledgerLastSeq: state.checkpointLastSeq ?? null,
+      status: {
+        mode: state.mode,
+        phase: state.phase,
+        lastExit: state.lastExit ?? null,
+        turnEndReason: state.turnEndReason ?? null,
+      },
+    }
+    return jsonSafe(cp)
+  }
+
+  function writeCheckpoint(state, reason = 'write') {
+    try {
+      if (!state || state.mainSession !== true) return false
+      // Trivial standby turns stay completely record/checkpoint-free.
+      const meaningful = state.turnResident === true || state.turnPromoted === true
+        || state.draining === true || state.stopRequested === true || state.drainOutcome != null
+        || state.checkpointLoaded != null || (state.rounds?.length ?? 0) > 0
+      if (!meaningful) return false
+      const cp = checkpointDigest(state, reason)
+      const file = checkpointPath(state.sessionId)
+      mkdirSync(dirname(file), { recursive: true })
+      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+      writeFileSync(tmp, `${JSON.stringify(cp)}\n`, 'utf8')
+      renameSync(tmp, file)
+      state.checkpointLoaded = cp
+      return true
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: checkpoint write failed: ${String(error)}`)
+      return false
+    }
+  }
+
+  function checkpointRecoveryText(state) {
+    const cp = state.checkpointRecovery
+    if (!cp) return ''
+    const lines = [
+      `[turn-resident checkpoint recovery] Host restart/new-turn successor for session ${state.sessionId}; this is a NEW turn, not the old one. Structured checkpoint (${cp.updatedAt ? new Date(cp.updatedAt).toISOString() : 'unknown time'}):`,
+      `- previous turn: ${cp.turn ?? 'unknown'} (${cp.phase ?? 'unknown'}; end=${cp.turnEndReason ?? 'none'}; reason=${cp.reason ?? 'n/a'})`,
+      `- goal: ${cp.goal?.preview ?? cp.goal?.digest ?? 'not recorded'}`,
+      `- completed rounds (${Array.isArray(cp.rounds) ? cp.rounds.length : 0}): ${(cp.rounds ?? []).slice(-8).map(r => `#${r.step + 1}${r.turn != null ? `(t${r.turn})` : ''}: ${String(r.preview ?? '').slice(0, 120)}`).join(' | ') || 'none'}`,
+      `- outputs/deliverables: ${(cp.outputs ?? []).slice(-12).join(', ') || 'none recorded'}`,
+      `- unsettled holds/watchers: ${(cp.holds ?? []).slice(0, 12).join(', ') || 'none/lost on restart'}`,
+      `- wait: ${cp.wait ? JSON.stringify(cp.wait) : 'none'}`,
+      `- stop: ${cp.stop ? `draining=${cp.stop.draining === true}, stopRequested=${cp.stop.stopRequested === true}, drainOutcome=${cp.stop.drainOutcome ?? 'null'}` : 'none'}`,
+      `- finish: ${cp.finish ? `outcome=${cp.finish.outcome ?? 'null'}, declaredAt=${cp.finish.declaredAt ?? 'null'}` : 'none'}`,
+      'Recover safely from this checkpoint: verify filesystem/process state before trusting it; do not assume old in-memory holds are still alive. If the user request was complete, call turn_resident_finish(complete) or reply normally in standby as appropriate; if a user stop was draining, give a concise recovery summary. Keep all earlier round results/outputs in the eventual final synthesis.',
+    ]
+    return lines.join('\n')
+  }
+
+  function injectCheckpointRecovery(state) {
+    if (!state.checkpointRecovery || state.checkpointDelivered) return false
+    state.checkpointDelivered = true
+    const text = checkpointRecoveryText(state)
+    if (!text) return false
+    try {
+      const message = createUserMessage({
+        content: [{ type: 'text', text }],
+        source: {
+          kind: 'turn-resident/checkpoint',
+          form: 'notice',
+          label: 'checkpoint-recovery',
+          summary: 'checkpoint-recovery',
+          checkpointTurn: state.checkpointRecovery.turn ?? null,
+        },
+      })
+      state.agent.steer(message)
+      emitState(state)
+      return true
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: checkpoint recovery injection failed: ${String(error)}`)
+      return false
+    }
+  }
+
+  function compactionDigestText(state) {
+    const cp = checkpointDigest(state, 'compaction-digest')
+    const lines = [
+      '[turn-resident compaction digest] Earlier conversation messages may have been compacted by DSH. Host ledger/checkpoint is authoritative for turn-resident; do not invent lost rounds:',
+      `- completed round entries: ${(cp.rounds ?? []).slice(-10).map(r => `#${r.step + 1}: ${String(r.preview ?? '').slice(0, 240)}`).join(' | ') || 'none'}`,
+      `- outputs/deliverables: ${(cp.outputs ?? []).slice(-10).join(', ') || 'none recorded'}`,
+      `- unsettled holds: ${(cp.holds ?? []).slice(0, 10).join(', ') || 'none'}`,
+      'When you write the final report, synthesize ALL internal rounds using the ledger/checkpoint and saved outputs above, not only the retained tail.',
+    ]
+    return lines.join('\n')
+  }
+
+  function maybeInjectCompactionDigest(state) {
+    if (!state || !state.compactionPending || !state.turnOpen) return false
+    if (!isResidentTurn(state) || state.draining === true) return false
+    try {
+      const message = createUserMessage({
+        content: [{ type: 'text', text: compactionDigestText(state) }],
+        source: { kind: 'turn-resident/compaction', form: 'notice', label: 'compaction-digest', summary: 'compaction-digest' },
+      })
+      state.agent.steer(message)
+      state.compactionPending = false
+      appendRecordSafe(state, RECORD_EVENT, {
+        v: 1, eventId: `compaction-${state.sessionId}-${state.compactionCount}`, messageId: message.id,
+        sourceKind: 'turn-resident/compaction', target: 'steer', turn: state.turn ?? 0, time: Date.now(),
+      })
+      emitState(state)
+      return true
+    } catch (error) {
+      state.compactionPending = true
+      ctx.logger?.warn?.(`turn-resident: compaction digest injection failed: ${String(error)}`)
+      return false
+    }
+  }
+
+  function gracefulStopAvailableFor(state) {
+    return Boolean(state && state.mainSession === true && globalLongTurnEnabled()
+      && state.turnOpen === true && (state.enabled !== false || isForcedTurn(state))
+      && (state.turnResident === true || isForcedTurn(state))
+      && state.draining !== true)
+  }
+
+  function clearDrainTimer(state) {
+    if (state?.drainTimer) {
+      try { clearTimeout(state.drainTimer) } catch { /* contained */ }
+      state.drainTimer = null
+    }
+  }
+
+  function appendStopRecord(state, data) {
+    try {
+      return appendRecordSafe(state, RECORD_STOP, jsonSafe(data))
+    } catch {
+      return undefined
+    }
+  }
+
+  function fallbackSummaryFor(state) {
+    try {
+      const cp = checkpointDigest(state, 'fallback')
+      const rounds = cp.rounds ?? []
+      const outputs = cp.outputs ?? []
+      const lastVisible = [...rounds].reverse().find(r => r.preview)
+      const lines = [
+        `[宿主兜底摘要 / host fallback summary] turn ${state.turn ?? '?'} stopped before the model wrote a stop summary (${state.drainFallbackReason ?? state.drainReason ?? 'forced'}).`,
+        `- completed rounds: ${rounds.length}${rounds.length ? `; latest: #${rounds[rounds.length - 1].step + 1} ${String(rounds[rounds.length - 1].preview ?? '').slice(0, 240)}` : ''}`,
+        `- outputs/deliverables: ${outputs.join(', ') || 'none recorded in checkpoint'}`,
+        `- unsettled holds: ${(cp.holds ?? []).join(', ') || 'none recorded'}`,
+        `- next suggestion: check the saved files/checkpoint (${checkpointPath(state.sessionId)}) and resume from the last completed round if needed.`,
+      ]
+      if (lastVisible && !lines.some(line => line.includes(String(lastVisible.preview ?? '')))) {
+        lines.push(`- last recorded round: ${String(lastVisible.preview).slice(0, 200)}`)
+      }
+      return lines.join('\n')
+    } catch {
+      return `[host fallback summary] turn ${state.turn ?? '?'} stopped; inspect the session ledger/checkpoint for completed rounds and outputs.`
+    }
+  }
+
+  function retireHoldsForStop(state) {
+    try {
+      if (!(state.retiredHolds instanceof Set)) state.retiredHolds = new Set()
+      for (const hold of collectHolds(state)) state.retiredHolds.add(holdKeyOf(hold))
+      for (const hold of collectOwnedHolds(state)) state.retiredHolds.add(holdKeyOf(hold))
+    } catch { /* contained */ }
+  }
+
+  function staleHoldKeysFromMessage(message) {
+    const source = message?.source ?? {}
+    const kind = typeof source.kind === 'string' ? source.kind : ''
+    const keys = []
+    if (kind === 'tool-jobs') {
+      const match = /background job ([A-Za-z0-9_.:-]+)/.exec(contentTextOf(message))
+      if (match) keys.push(`job:${match[1]}`)
+      if (typeof source.jobId === 'string') keys.push(`job:${source.jobId}`)
+      if (Array.isArray(source.jobIds)) for (const id of source.jobIds) keys.push(`job:${id}`)
+    } else if (kind === 'watcher') {
+      if (typeof source.watchId === 'string') keys.push(`watcher:${source.watchId}`)
+      if (typeof source.id === 'string') keys.push(`watcher:${source.id}`)
+    } else if (kind === 'sentinel') {
+      keys.push('sentinel')
+      if (Array.isArray(source.watchIds)) for (const id of source.watchIds) keys.push(`watcher:${id}`)
+    } else if (kind === 'subagent-settled' || kind === 'subagent-report' || kind === 'agent-message' || kind === 'turn-resident-lead-decision') {
+      for (const id of [source.senderSessionId, source.childSessionId, source.sessionId]) {
+        if (typeof id === 'string') keys.push(`subagent:${id}`)
+      }
+    }
+    return keys
+  }
+
+  /**
+   * True when a wake/hold message belongs to a stopped turn (or arrives while
+   * draining) and must not open a new turn or promote one.
+   */
+  function shouldSuppressWake(state, payload) {
+    try {
+      const message = payload?.message ?? payload
+      if (!message || typeof message !== 'object') return false
+      const source = message.source ?? {}
+      const kind = typeof source.kind === 'string' ? source.kind : ''
+      if (kind === 'user' || kind === 'skill-invocation') return false
+      const asyncKind = ASYNC_WAKE_KINDS.has(kind) || kind === 'tool-jobs' || kind === 'watcher' || kind === 'sentinel' || kind === 'subagent-settled'
+      if (!asyncKind) return false
+      if (state.draining === true) return true
+      if (!(state.retiredHolds instanceof Set) || state.retiredHolds.size === 0) return false
+      const keys = staleHoldKeysFromMessage(message)
+      let matched = false
+      for (const key of keys) {
+        if (state.retiredHolds.has(key)) {
+          state.retiredHolds.delete(key)
+          matched = true
+        }
+      }
+      if (matched) return true
+      // A stale tool-jobs settle may carry an id the regex cannot parse; when
+      // the stopped turn owned jobs, swallow such unmatched job wakes instead
+      // of opening a new turn.
+      if (kind === 'tool-jobs' && keys.length === 0 && [...state.retiredHolds].some(k => String(k).startsWith('job:'))) return true
+      if (kind === 'sentinel' && state.retiredHolds.has('sentinel')) { state.retiredHolds.delete('sentinel'); return true }
+      return false
+    } catch {
+      return false
+    }
+  }
+
+  function issueDrainInstruction(state) {
+    if (state.drainInstructionSent) return false
+    state.drainInstructionSent = true
+    // Anything the model did before this instruction belongs to the in-flight
+    // step (it may include tool calls); only tool calls AFTER the drain
+    // instruction violate the pure-text drain summary contract.
+    state.postFinishToolCalls = false
+    try {
+      const message = createUserMessage({
+        content: [{ type: 'text', text: DRAIN_PROMPT }],
+        source: {
+          kind: 'turn-resident/drain',
+          form: 'notice',
+          label: 'drain',
+          summary: 'draining',
+          turn: state.turn,
+        },
+      })
+      state.drainMessageId = message.id
+      state.agent.steer(message)
+      emitState(state)
+      return true
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: drain instruction failed: ${String(error)}`)
+      return false
+    }
+  }
+
+  function beginDrain(state, opts = {}) {
+    if (!state) return { accepted: false, draining: false, reason: 'unknown-session' }
+    if (!state.mainSession) return { accepted: false, draining: false, reason: 'not-resident' }
+    if (!globalLongTurnEnabled()) return { accepted: false, draining: false, reason: 'disabled' }
+    if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, draining: false, reason: 'disabled' }
+    if (state.draining === true) return { accepted: true, draining: true, reason: 'already-draining' }
+    if (!state.turnOpen || state.turn === null) return { accepted: false, draining: false, reason: 'not-running' }
+    if (state.turnResident !== true && !isForcedTurn(state)) return { accepted: false, draining: false, reason: 'not-resident' }
+    const now = Date.now()
+    const source = typeof opts.source === 'string' && opts.source.length > 0 ? opts.source : 'user'
+    const reason = typeof opts.reason === 'string' && opts.reason.length > 0 ? opts.reason : 'user'
+    const wasParked = state.parkedSince !== undefined || state.waiting === true || state.phase === 'parked'
+    state.draining = true
+    state.drainRequestedAt = now
+    state.drainReason = 'user'
+    state.drainSource = source
+    state.drainOutcome = null
+    state.stopRequested = true
+    state.drainInstructionSent = false
+    state.drainFallbackSummary = null
+    state.drainFallbackReason = null
+    state.postFinishToolCalls = false
+    state.stopCounter = (state.stopCounter ?? 0) + 1
+    state.pendingHolds = []
+    state.waitIntent = null
+    clearWaitTimers(state)
+    state.activeWait = null
+    state.waiting = false
+    clearWaitFields(state)
+    state.pendingArmed = null
+    state.pendingForcedHint = null
+    state.reportDraft = null
+    state.postFinishToolCalls = false
+    retireHoldsForStop(state)
+    setPhase(state, 'draining', { reason: 'draining' })
+    appendStopRecord(state, {
+      v: 1, kind: 'stop', phase: 'requested', turn: state.turn, source, reason,
+      drainReason: 'user', at: now,
     })
-    return record
+    writeCheckpoint(state, 'drain-requested')
+    clearDrainTimer(state)
+    const timeout = drainTimeoutMs()
+    const timer = setTimeout(() => {
+      state.drainTimer = null
+      try {
+        if (state.draining === true && state.turnOpen) {
+          failDrainFallback(state, 'drain-timeout')
+        }
+      } catch (error) {
+        ctx.logger?.warn?.(`turn-resident: drain timeout failed: ${String(error)}`)
+      }
+    }, timeout)
+    if (typeof timer.unref === 'function') timer.unref()
+    state.drainTimer = timer
+    if (wasParked) issueDrainInstruction(state)
+    emitState(state)
+    return { accepted: true, draining: true }
+  }
+
+  function failDrainFallback(state, reason) {
+    if (!state) return
+    retireHoldsForStop(state)
+    clearDrainTimer(state)
+    state.draining = false
+    state.drainOutcome = 'forced'
+    state.stopRequested = true
+    state.drainFallbackReason = reason
+    state.drainFallbackSummary = fallbackSummaryFor(state)
+    appendStopRecord(state, {
+      v: 1, kind: 'stop', phase: 'fallback', turn: state.turn,
+      reason, summary: state.drainFallbackSummary,
+      source: state.drainSource ?? 'user', at: Date.now(),
+    })
+    appendStopRecord(state, {
+      v: 1, kind: 'stop', phase: 'forced', turn: state.turn, reason, source: state.drainSource ?? 'user', at: Date.now(),
+    })
+    writeCheckpoint(state, 'drain-fallback')
+    forceAbortAgent(state, 'drain-fallback')
+    emitState(state)
+  }
+
+  function forceAbortAgent(state, reason = 'force-stop') {
+    const agent = state?.agent
+    if (!agent) return
+    try {
+      if (typeof agent.forceCancel === 'function') agent.forceCancel({ kind: 'user' }, { keepInbox: true })
+      else agent.cancel?.({ kind: 'user' }, { keepInbox: true })
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: force abort failed: ${String(error)}`)
+    }
+  }
+
+  function handleForcedStop(state, cause) {
+    if (!state) return
+    retireHoldsForStop(state)
+    clearDrainTimer(state)
+    const wasDraining = state.draining === true
+    state.draining = false
+    state.stopRequested = true
+    if (state.drainOutcome !== 'summarized' || wasDraining) state.drainOutcome = 'forced'
+    state.drainFallbackReason = cause?.kind ? `forced:${cause.kind}` : 'forced'
+    appendStopRecord(state, {
+      v: 1, kind: 'stop', phase: 'forced', turn: state.turn,
+      reason: state.drainFallbackReason, source: state.drainSource ?? 'user', at: Date.now(),
+    })
+    writeCheckpoint(state, 'stop-forced')
+    emitState(state)
+  }
+
+  function validateDrainSummary(state) {
+    if (!state || state.draining !== true) return false
+    if (!state.drainInstructionSent) {
+      issueDrainInstruction(state)
+      return false
+    }
+    const draft = state.reportDraft
+    const visible = draft?.hasVisibleText === true
+    const pureText = draft != null && draft.toolCallCount === 0
+    const postTools = state.postFinishToolCalls === true
+    if (draft != null && visible && pureText && !postTools) {
+      clearDrainTimer(state)
+      state.draining = false
+      state.drainOutcome = 'summarized'
+      state.stopRequested = true
+      state.pendingHolds = []
+      state.waitIntent = null
+      state.activeWait = null
+      state.waiting = false
+      clearWaitFields(state)
+      state.reason = null
+      state.phase = 'completed'
+      retireHoldsForStop(state)
+      appendStopRecord(state, {
+        v: 1, kind: 'stop', phase: 'summarized', turn: state.turn,
+        drainOutcome: 'summarized', stopRequested: true,
+        finalStep: draft.step, finalSeq: draft.seq, finalMessageId: draft.messageId,
+        source: state.drainSource ?? 'user', at: Date.now(),
+      })
+      writeCheckpoint(state, 'stop-summarized')
+      try { state.agent.sealTurn?.('drain-summarized') } catch { /* fail-open */ }
+      emitState(state)
+      return true
+    }
+    const reason = postTools ? 'drain-tool-call' : (draft == null ? 'drain-missing-summary' : (!visible ? 'drain-summary-not-visible' : 'drain-tool-call'))
+    failDrainFallback(state, reason)
+    return false
+  }
+
+  function stopDecisionForAgent(state, payload) {
+    try {
+      if (!state || state.mainSession !== true) return 'native'
+      if (payload?.cause?.kind === 'disposed') return 'native'
+      if (state.draining === true) return 'force'
+      if (!state.turnOpen || !globalLongTurnEnabled()) return 'native'
+      if (state.enabled === false && !isForcedTurn(state)) return 'native'
+      if (state.turnResident !== true && !isForcedTurn(state)) return 'native'
+      const causeKind = payload?.cause?.kind ?? 'user'
+      const source = causeKind === 'user' ? 'user' : `external:${causeKind}`
+      const result = beginDrain(state, { source, reason: `cancel:${causeKind}` })
+      return result.accepted ? 'defer' : 'native'
+    } catch {
+      return 'native'
+    }
+  }
+
+  function stopRequest(sessionId, modeArg) {
+    const sid = typeof sessionId === 'string' ? sessionId : sessionIdOf(sessionId)
+    let state = sid ? bySession.get(sid) : null
+    if (!state && sid) {
+      const live = ctx.agents?.get?.(sid)
+      if (live && !byAgent.has(live)) {
+        attach(live, 'manual')
+        state = bySession.get(sid) ?? null
+      }
+    }
+    const mode = (modeArg === 'force' || modeArg?.mode === 'force') ? 'force' : 'graceful'
+    if (!state) {
+      return jsonSafe({ accepted: false, draining: false, reason: 'not-running' })
+    }
+    if (!state.mainSession) return jsonSafe({ accepted: false, draining: false, reason: 'not-resident' })
+    if (!globalLongTurnEnabled()) return jsonSafe({ accepted: false, draining: false, reason: 'disabled' })
+    if (state.enabled === false && !isForcedTurn(state)) return jsonSafe({ accepted: false, draining: false, reason: 'disabled' })
+    if (mode === 'force') {
+      if (state.draining === true || (state.turnOpen && (state.turnResident === true || isForcedTurn(state)))) {
+        handleForcedStop(state, { kind: 'user' })
+        forceAbortAgent(state, 'force-rpc')
+        return jsonSafe({ accepted: true, draining: false, reason: 'forced' })
+      }
+      return jsonSafe({ accepted: false, draining: false, reason: state.turnOpen ? 'not-resident' : 'not-running' })
+    }
+    if (state.turnOpen === true && state.turnResident !== true && !isForcedTurn(state)) {
+      appendStopRecord(state, {
+        v: 1, kind: 'stop', phase: 'standby-direct', turn: state.turn,
+        reason: 'standby-direct', source: 'user-rpc', at: Date.now(),
+      })
+      emitState(state)
+      return jsonSafe({ accepted: false, draining: false, reason: 'not-resident' })
+    }
+    return jsonSafe(beginDrain(state, { source: 'user-rpc', reason: 'user-rpc' }))
   }
 
   function attach(agent, source) {
@@ -738,6 +1260,33 @@ export function apply(ctx, config = {}) {
       finishReminderCount: 0,
       finishRejectCount: 0,
       postFinishToolCalls: false,
+      draining: false,
+      drainRequestedAt: null,
+      drainReason: null,
+      drainSource: null,
+      drainOutcome: null,
+      stopRequested: false,
+      drainInstructionSent: false,
+      drainTimer: null,
+      drainFallbackSummary: null,
+      drainFallbackReason: null,
+      drainMessageId: null,
+      stopCounter: 0,
+      goalInfo: null,
+      outputs: [],
+      promptTurn: null,
+      promptActive: false,
+      turnSawInitialInput: false,
+      turnPromoted: false,
+      turnPromoteReason: null,
+      checkpointLoaded: null,
+      checkpointRecovery: null,
+      checkpointDelivered: false,
+      checkpointLastSeq: null,
+      rounds: [],
+      compactionPending: false,
+      compactionCount: 0,
+      retiredHolds: new Set(),
       waitCounter: 0,
       waitTimer: null,
       recheckTimer: null,
@@ -747,6 +1296,24 @@ export function apply(ctx, config = {}) {
     }
     byAgent.set(agent, state)
     bySession.set(state.sessionId, state)
+    state.checkpointLoaded = loadCheckpointFile(state.sessionId)
+    if (state.checkpointLoaded && (state.checkpointLoaded.turnOpen === true
+      || state.checkpointLoaded.stop?.draining === true
+      || state.checkpointLoaded.stop?.stopRequested === true
+      || state.checkpointLoaded.stop?.drainOutcome === 'forced'
+      || state.checkpointLoaded.stop?.drainOutcome === 'summarized')) {
+      state.checkpointRecovery = state.checkpointLoaded
+    }
+    try {
+      if (typeof agent.setStopHandler === 'function') {
+        agent.setStopHandler((payload) => stopDecisionForAgent(state, payload))
+      }
+      if (typeof agent.setWakeGate === 'function') {
+        agent.setWakeGate((payload) => shouldSuppressWake(state, payload))
+      }
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: stop handler registration failed: ${String(error)}`)
+    }
     resumeScan(state, source)
 
     if (state.mainSession && globalLongTurnEnabled() && state.enabled !== false && state.mode === 'off') {
@@ -770,7 +1337,6 @@ export function apply(ctx, config = {}) {
   function enterAutoState(state, reason = 'auto') {
     if (!state.mainSession || !globalLongTurnEnabled()) return false
     if (state.enabled === false) return false
-    if (state.mode === 'resident' || state.mode === 'degraded') return false
     state.mode = 'auto'
     state.reason = reason
     state.lastExit = null
@@ -779,21 +1345,10 @@ export function apply(ctx, config = {}) {
     // decide at each agent/turn-stopping boundary from live pending holds.
     try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
     if (state.turnOpen) {
-      state.turnResident = true
-      state.turnAuto = true
-      setPhase(state, 'active', { reason })
-      if (state.turn !== null && state.turnMarkerFor !== state.turn) {
-        state.turnMarkerFor = state.turn
-        const turn = state.turn
-        queueMicrotask(() => {
-          appendRecordSafe(state, RECORD_TURN, {
-            v: 1, turn, resident: true, auto: true, reason,
-            hostEpoch: `${process.pid}-${Date.now()}`, time: Date.now(),
-          })
-        })
-      }
+      if (state.turnResident === true) setPhase(state, 'active', { reason })
+      else setPhase(state, 'standby', { reason })
     } else {
-      setPhase(state, 'armed', { reason })
+      setPhase(state, 'standby', { reason })
     }
     return true
   }
@@ -804,7 +1359,76 @@ export function apply(ctx, config = {}) {
 
   function isAutoLike(state) {
     if (!mainLifecycleAllowed(state)) return false
-    return state.mode === 'auto' || isForcedTurn(state)
+    return state.turnResident === true || isForcedTurn(state)
+  }
+
+  function isResidentTurn(state) {
+    return mainLifecycleAllowed(state) && (state.turnResident === true || isForcedTurn(state))
+  }
+
+  /**
+   * Lazily promote the current open turn from native straight-through standby
+   * to resident. Only deterministic triggers call this: /long-turn force, an
+   * owned async hold, or a human/queued/async event during the turn. A new
+   * ordinary user prompt never promotes by itself.
+   */
+  function promoteTurn(state, reason, opts = {}) {
+    if (!state || state.mainSession !== true || !globalLongTurnEnabled()) return false
+    if (state.draining === true) return false
+    if (!state.turnOpen || state.turn === null) return false
+    if (state.enabled === false && !isForcedTurn(state) && opts.force !== true) return false
+    if (state.turnResident === true) {
+      state.turnAuto = true
+      return false
+    }
+    state.turnResident = true
+    state.turnAuto = true
+    state.turnPromoted = true
+    state.turnPromoteReason = reason
+    state.reason = reason
+    state.mode = state.enabled === false ? state.mode : 'auto'
+    state.lastExit = null
+    if (state.phase === 'standby' || state.phase === 'off' || state.phase === 'degraded') {
+      setPhase(state, 'active', { reason })
+    } else {
+      emitState(state)
+    }
+    if (state.turnMarkerFor !== state.turn) {
+      state.turnMarkerFor = state.turn
+      const turnForRecord = state.turn
+      const forcedForRecord = isForcedTurn(state)
+      queueMicrotask(() => {
+        try {
+          appendRecordSafe(state, RECORD_TURN, {
+            v: 1,
+            turn: turnForRecord,
+            resident: true,
+            auto: true,
+            ...(forcedForRecord ? { forced: true } : {}),
+            reason,
+            hostEpoch: `${process.pid}-${Date.now()}`,
+            time: Date.now(),
+          })
+        } catch { /* contained */ }
+      })
+    }
+    ensureTurnBaseline(state)
+    writeCheckpoint(state, 'promotion')
+    emitState(state)
+    return true
+  }
+
+  function maybePromoteForHolds(state, source = 'hold') {
+    if (!state || !state.turnOpen || state.turnResident === true || state.draining === true) return false
+    if (!mainLifecycleAllowed(state)) return false
+    let owned = []
+    try {
+      ensureTurnBaseline(state)
+      owned = collectOwnedHolds(state)
+    } catch { owned = [] }
+    if (owned.length === 0) return false
+    const summary = owned.slice(0, 4).join(',') + (owned.length > 4 ? `,+${owned.length - 4}` : '')
+    return promoteTurn(state, `auto-hold:${summary}`, { force: state.enabled === false })
   }
 
   /** Reset per-turn accounting when a forced OFF turn is discovered at user/message. */
@@ -911,20 +1535,10 @@ export function apply(ctx, config = {}) {
     state.turnForced = true
     state.forceCounter += 1
     state.reason = cause === 'arm' || detail.cause === 'arm' ? 'long-turn-command-arm' : 'long-turn-command'
-    if (state.enabled === false) {
-      // Forced OFF turn: behave like an auto turn for this turn only. The
-      // persistent switch stays OFF and state.mode stays 'off'.
-      if (!already) resetTurnTracking(state)
-      captureTurnBaseline(state)
-      state.turnResident = true
-      state.turnAuto = true
-      if (state.phase === 'off') setPhase(state, 'active', { reason: state.reason })
-      try { state.agent.disableTurnResidency?.('force-evaluate') } catch { /* fail-open */ }
-    } else if (state.mode === 'off' && !already) {
-      state.turnResident = true
-      state.turnAuto = true
-      resetTurnTracking(state)
-    }
+    // /long-turn always promotes this turn to resident (also on an OFF session:
+    // the persistent switch stays untouched and the force expires at turn/end).
+    promoteTurn(state, state.reason, { force: true })
+    if (state.enabled === false && state.mode !== 'off') state.mode = 'off'
     const forceId = `force-${process.pid}-${Date.now()}-${state.forceCounter}`
     const applied = jsonSafe({
       v: 1,
@@ -940,26 +1554,6 @@ export function apply(ctx, config = {}) {
       time: Date.now(),
     })
     queueMicrotask(() => { appendRecordSafe(state, RECORD_COMMAND, applied) })
-    // OFF turns have no turn/start auto record: write the single forced turn
-    // record UI reads (resident+auto+forced). ON auto turns already wrote their
-    // unique turn record and the force record above marks them as forced.
-    if (state.enabled === false) {
-      const turnRecord = jsonSafe({
-        v: 1,
-        turn,
-        resident: true,
-        auto: true,
-        forced: true,
-        source: 'command',
-        reason: state.reason ?? 'long-turn-command',
-        ...(detail.armId ? { armId: detail.armId } : {}),
-        ...(detail.commandId ? { commandId: detail.commandId } : {}),
-        hostEpoch: `${process.pid}-${Date.now()}`,
-        time: Date.now(),
-      })
-      state.turnMarkerFor = turn
-      queueMicrotask(() => { appendRecordSafe(state, RECORD_TURN, turnRecord) })
-    }
     emitState(state)
     return true
   }
@@ -987,38 +1581,19 @@ export function apply(ctx, config = {}) {
       setPhase(state, 'off', { lastExit: 'kernel-patch-missing', reason: opts.reason ?? 'enable' })
       return false
     }
-    state.mode = 'resident'
     state.reason = typeof opts.reason === 'string' ? opts.reason : 'enabled'
     state.lastExit = null
     state.pendingHolds = []
-    state.turnAuto = false
-    agent.enableTurnResidency({ reason: state.reason })
-    if (state.phase === 'off' || state.phase === 'degraded') {
-      setPhase(state, state.turnOpen ? 'active' : 'armed')
+    if (state.mode === 'off' || state.phase === 'off' || state.phase === 'degraded') {
+      enterAutoState(state, state.reason)
     } else {
       emitState(state)
-    }
-    // Enabling while a turn is already open: mark this turn resident for UI
-    // replay just like a turn that opened in resident mode.
-    if (state.turnOpen && state.turnMarkerFor !== state.turn && state.turn !== null) {
-      const turn = state.turn
-      state.turnMarkerFor = turn
-      if (state.session) {
-        appendRecordSafe(state, RECORD_TURN, {
-          v: 1,
-          turn,
-          resident: true,
-          reason: state.reason ?? 'resident',
-          hostEpoch: `${process.pid}-${Date.now()}`,
-          time: Date.now(),
-        })
-      }
     }
     return true
   }
 
   function armKernelResidency(state, opts = {}) {
-    if (state.mode !== 'resident' && !(opts.auto === true && (state.mode === 'auto' || isForcedTurn(state)))) return
+    if (!(state.turnResident === true || isForcedTurn(state) || state.draining === true)) return
     if (typeof state.agent.enableTurnResidency === 'function') {
       try {
         state.agent.enableTurnResidency({ reason: state.reason ?? 'resident' })
@@ -1047,39 +1622,23 @@ export function apply(ctx, config = {}) {
   // both steps of the two-step final-report attempt (the coverage submission
   // step and the pure-text report step). Non-report responses during
   // finalizing (e.g. a genui fence-repair correction ack) are included.
-  function computeReportLedger(state) {
-    return state.ledger
-      .filter(entry => !state.reportAttemptSteps.has(entry.step))
-      .map(entry => jsonSafe(entry))
-  }
-
-  function ledgerInstruction(ledger) {
-    const steps = ledger.map(entry => entry.step)
-    const lines = ledger.map(entry =>
-      `- step ${entry.step} (assistant seq ${entry.assistantSeq}, source=${entry.sourceKind ?? 'none'}): ${entry.textPreview ? JSON.stringify(entry.textPreview) : '(tool/reasoning only)'}`)
-    return {
-      steps,
-      text: [
-        '[turn-resident final report] The task finish was explicitly requested. Finish with the TWO-STEP final-report protocol in this same turn.',
-        `Step 1 (your next assistant response): call the tool turn_resident_report_submit with {"coveredSteps": [${steps.join(', ')}], "unresolved": [...]}. Do not write the final report in this step; do not call any other tools.`,
-        'Step 2 (the assistant response AFTER the submit tool result): write the complete visible final report as a PURE-TEXT assistant response (TextBlock, not only reasoning) summarizing the whole turn, including the result of every step below, and list unresolved items. You MUST call NO tools in that response (no tool-call blocks). That text-only response is the final answer; the Host validates and seals it at its stop boundary.',
-        `You MUST cover every response step in this turn's output ledger: ${steps.length > 0 ? steps.join(', ') : '(none)'}.`,
-        'The report is qualified only when turn_resident_report_submit coveredSteps includes every ledger step and the following assistant response is pure text with NO tool calls. Do not write report text and call turn_resident_report_submit in the same step.',
-        'Ledger:',
-        ...(lines.length > 0 ? lines : ['- (no prior response steps produced content)']),
-        `LEDGER_JSON: ${JSON.stringify(ledger)}`,
-      ].join('\n'),
-    }
-  }
-
   function finishAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
     if (state.mainSession !== true) return { accepted: false, turn: state.turn, reason: 'not-main-session' }
     if (!globalLongTurnEnabled()) return { accepted: false, turn: state.turn, reason: 'global-disabled' }
     if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
-    if (state.mode !== 'resident' && state.mode !== 'auto' && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'not-resident' }
+    if (state.draining === true) return { accepted: false, turn: state.turn, reason: 'draining' }
     if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
+    if (!state.turnOpen) return { accepted: false, turn: state.turn, reason: 'not-running' }
+    if (state.turnResident !== true && !isForcedTurn(state)) {
+      return {
+        accepted: false,
+        turn: state.turn,
+        reason: 'standby',
+        hint: 'This turn is in native standby: finish is not needed. Reply normally to end it; call finish only after the turn becomes resident.',
+      }
+    }
     if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
     const outcomeRaw = opts.outcome
     const outcome = outcomeRaw === 'gate' ? 'gate' : (outcomeRaw === 'complete' || outcomeRaw === undefined || outcomeRaw === null ? 'complete' : null)
@@ -1088,57 +1647,23 @@ export function apply(ctx, config = {}) {
     const reason = typeof opts.reason === 'string' && opts.reason.length > 0
       ? opts.reason
       : (outcome === 'gate' ? 'explicit-gate' : 'explicit-finish')
-    // v0.0.7 main-agent finish-only lifecycle: auto/forced turns always enter
-    // finalizing and require a pure-text final summary next. `detach` only
-    // records that remaining live holds should be ignored; it never skips the
-    // final summary. Manual resident keeps the existing two-step report path.
-    if (isAutoLike(state)) {
-      state.finishOutcome = outcome
-      state.finishDeclaredAt = Date.now()
-      state.finishDetached = detach
-      state.finishDetach = detach
-      state.finishReminderCount = 0
-      state.finishRejectCount = 0
-      state.postFinishToolCalls = false
-      state.waitIntent = null
-      clearActiveWait(state, 'disarm', { emit: false })
-      state.pendingHolds = []
-      state.reason = reason
-      state.finalizingLedger = currentLedger(state)
-      state.pendingSubmission = null
-      state.reportDraft = null
-      state.attempts = 0
-      setPhase(state, 'finalizing')
-      armKernelResidency(state, { auto: true })
-      appendFinishRecord(state, {
-        v: 1,
-        kind: 'finish',
-        phase: 'declared',
-        turn: state.turn,
-        outcome,
-        detach,
-        reason,
-        source: 'tool',
-        time: state.finishDeclaredAt,
-      })
-      return {
-        accepted: true,
-        turn: state.turn,
-        outcome,
-        detach,
-        reason,
-        protocol: 'finish-summary',
-        instruction: outcome === 'gate'
-          ? 'Next assistant response: write the complete visible gate summary as PURE TEXT with NO tool calls (major gate, options, recommendation, small decisions already made). That text is validated and sealed as the final answer.'
-          : 'Next assistant response: write the complete visible final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds, results, deliverables and unresolved items. That text is validated and sealed as the final answer.',
-      }
-    }
     state.finishOutcome = outcome
     state.finishDeclaredAt = Date.now()
     state.finishDetached = detach
     state.finishDetach = detach
     state.finishReminderCount = 0
     state.finishRejectCount = 0
+    state.postFinishToolCalls = false
+    state.waitIntent = null
+    clearActiveWait(state, 'disarm', { emit: false })
+    state.pendingHolds = []
+    state.reason = reason
+    state.finalizingLedger = currentLedger(state)
+    state.pendingSubmission = null
+    state.reportDraft = null
+    state.attempts = 0
+    setPhase(state, 'finalizing')
+    armKernelResidency(state, { auto: true })
     appendFinishRecord(state, {
       v: 1,
       kind: 'finish',
@@ -1150,29 +1675,18 @@ export function apply(ctx, config = {}) {
       source: 'tool',
       time: state.finishDeclaredAt,
     })
-    const ledger = currentLedger(state)
-    state.finalizingLedger = ledger
-    state.attempts = 0
-    state.pendingSubmission = null
-    state.reportDraft = null
-    state.reason = reason
-    // Keep residency armed during finalizing: a rejected/leftover boundary can
-    // continue in the same turn (including promoting queued next-turn input);
-    // a qualified report calls sealTurn() to close the turn unconditionally.
-    setPhase(state, 'finalizing')
-    armKernelResidency(state, { auto: true })
-    const instruction = ledgerInstruction(ledger)
-    const message = createUserMessage({
-      content: [{ type: 'text', text: instruction.text }],
-      source: { kind: 'turn-resident-final-report', form: 'notice', turn: state.turn },
-    })
-    try {
-      agent.steer(message)
-    } catch (error) {
-      failOpen(state, 'error', { reason: `final-report-inject-failed: ${String(error)}` })
-      return { accepted: false, turn: state.turn, reason: 'inject-failed' }
+    writeCheckpoint(state, 'finish-declared')
+    return {
+      accepted: true,
+      turn: state.turn,
+      outcome,
+      detach,
+      reason,
+      protocol: 'finish-summary',
+      instruction: outcome === 'gate'
+        ? 'Next assistant response: write the complete visible gate summary as PURE TEXT with NO tool calls (major gate, options, recommendation, small decisions already made). That text is validated and sealed as the final answer.'
+        : 'Next assistant response: write the complete visible final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds, results, deliverables and unresolved items. That text is validated and sealed as the final answer.',
     }
-    return { accepted: true, turn: state.turn, ledgerSteps: instruction.steps, messageId: message.id, protocol: 'two-step' }
   }
 
   function validateFinishSummary(state) {
@@ -1205,6 +1719,7 @@ export function apply(ctx, config = {}) {
       clearWaitFields(state)
       state.reason = null
       state.phase = 'completed'
+      writeCheckpoint(state, 'finish-sealed')
       try { state.agent.sealTurn?.('finish-sealed') } catch { /* fail-open */ }
       emitState(state)
       return true
@@ -1231,6 +1746,7 @@ export function apply(ctx, config = {}) {
       state.phase = 'active'
       state.pendingHolds = []
       state.finishOutcome = null
+      writeCheckpoint(state, 'finish-limit')
       try { state.agent.disableTurnResidency?.('finish-summary-rejected-limit') } catch { /* fail-open */ }
       emitState(state)
       return false
@@ -1254,233 +1770,9 @@ export function apply(ctx, config = {}) {
     } catch (error) {
       failOpen(state, 'error', { reason: `finish-reminder-inject-failed: ${String(error)}` })
     }
+    writeCheckpoint(state, 'finish-rejected')
     emitState(state)
     return false
-  }
-
-  function submitReport(agent, args) {
-    const state = byAgent.get(agent)
-    if (!state) return { recorded: false, reason: 'unknown-agent' }
-    if (state.mainSession !== true) return { recorded: false, reason: 'not-main-session' }
-    if (!globalLongTurnEnabled()) return { recorded: false, reason: 'global-disabled' }
-    if (state.enabled === false && !isForcedTurn(state)) return { recorded: false, reason: 'session-disabled' }
-    if (state.phase !== 'finalizing') return { recorded: false, reason: 'not-finalizing' }
-    if (isAutoLike(state) && state.finishOutcome != null) {
-      return { recorded: false, reason: 'finish-summary-protocol', hint: 'This auto long turn seals a pure-text final summary after turn_resident_finish; report_submit is only used by manual resident mode.' }
-    }
-    const coveredSteps = Array.isArray(args?.coveredSteps)
-      ? [...new Set(args.coveredSteps.filter(value => Number.isInteger(value)))]
-      : []
-    const unresolved = Array.isArray(args?.unresolved)
-      ? args.unresolved.filter(value => typeof value === 'string')
-      : []
-    state.reportAttemptSteps.add(state.openStep)
-    const ledgerSteps = computeReportLedger(state).map(entry => entry.step)
-    const missingSteps = ledgerSteps.filter(step => !coveredSteps.includes(step))
-    const submitEntry = state.ledger.find(entry => entry.step === state.openStep)
-    const draft = state.reportDraft
-    const sameStepText = draft != null && draft.step === state.openStep && draft.hasVisibleText === true
-    state.pendingSubmission = {
-      turn: state.turn,
-      step: state.openStep,
-      seq: submitEntry?.assistantSeq ?? null,
-      messageId: submitEntry?.assistantMessageId ?? null,
-      coveredSteps,
-      unresolved,
-      missingSteps,
-      time: Date.now(),
-    }
-    return {
-      recorded: true,
-      turn: state.turn,
-      step: state.openStep,
-      protocol: 'two-step',
-      coveredSteps,
-      missingSteps,
-      ...(sameStepText && missingSteps.length === 0 ? { sameStepReportRejected: true } : {}),
-      next: missingSteps.length === 0 ? 'write-final-report-pure-text' : 'resubmit-coverage',
-      hint: missingSteps.length > 0
-        ? `Coverage recorded, but coveredSteps is missing ledger steps: ${missingSteps.join(', ')}. In the NEXT assistant response call turn_resident_report_submit again with complete coveredSteps, then in the assistant response after that write the pure-text final report with NO tool calls.`
-        : sameStepText
-          ? 'Coverage recorded. Report text in this submit step is NOT accepted as the final report (the report must be a separate pure-text assistant response). In the NEXT assistant response write ONLY the complete visible final report as pure text; call NO tools in that step.'
-          : 'Coverage recorded. In the NEXT assistant response write the complete visible final report as pure text (TextBlock, no tool calls). Do NOT call any tools in that step; it is validated and sealed at its stop boundary.',
-    }
-  }
-
-  function validateFinalReport(agent, signal) {
-    const state = byAgent.get(agent)
-    if (!state || state.phase !== 'finalizing') return
-    if (state.mainSession !== true || !globalLongTurnEnabled()) return
-    if (state.enabled === false && !isForcedTurn(state)) return
-    // A cancelled/aborted turn must never be recorded as qualified or rejected.
-    if (signal?.aborted === true) return
-    const draft = state.reportDraft
-    const submission = state.pendingSubmission
-    const reportSourceKinds = new Set(['turn-resident-final-report', 'turn-resident-report-revision'])
-    const isReportTextStep = draft != null
-      && Number.isInteger(draft.step)
-      && ((submission != null && Number.isInteger(submission.step) && draft.step > submission.step
-          && (draft.sourceKind == null || reportSourceKinds.has(draft.sourceKind)))
-        || (submission == null && draft.sourceKind != null && reportSourceKinds.has(draft.sourceKind)))
-    // Both steps of the two-step report attempt are excluded from coverage:
-    // the coverage submission step (added when report_submit ran) and the
-    // pure-text final report step being validated now. A response to leftover
-    // external input (e.g. human steer during finalizing) is a correction step
-    // and stays in the coverage ledger.
-    if (isReportTextStep) state.reportAttemptSteps.add(draft.step)
-    // Recompute before every validation/revision: every non-report-attempt
-    // response step that produced output in this turn is in the ledger,
-    // including finalizing-period correction steps.
-    const ledger = computeReportLedger(state)
-    const ledgerSteps = ledger.map(entry => entry.step)
-    const coveredSteps = submission?.coveredSteps ?? []
-    const missingSteps = ledgerSteps.filter(step => !coveredSteps.includes(step))
-    const visible = draft?.hasVisibleText === true
-    const pureText = draft != null && draft.toolCallCount === 0
-    const afterSubmit = submission != null && draft != null
-      && Number.isInteger(submission.step) && Number.isInteger(draft.step)
-      && draft.step > submission.step
-    // A qualified final report must be the true terminal: no non-Host input
-    // (e.g. a dsh-genui fence-repair steer, human steer, watcher/sentinel event)
-    // may remain in next-step/next-turn at this boundary. Host-owned notice
-    // messages (final-report instruction / revision) are excluded.
-    const hostNoticeKinds = new Set(['turn-resident-final-report', 'turn-resident-report-revision'])
-    const externalNextStep = (agent.inbox?.nextStep ?? []).filter(message => !hostNoticeKinds.has(message?.source?.kind))
-    const externalNextTurn = (agent.inbox?.nextTurn ?? []).filter(message => !hostNoticeKinds.has(message?.source?.kind))
-    const leftoverInput = externalNextStep.length > 0 || externalNextTurn.length > 0
-    const leftover = [...externalNextStep, ...externalNextTurn]
-    const leftoverSourceKinds = [...new Set(leftover.map(message => message?.source?.kind ?? 'unknown'))]
-    const qualified = visible && pureText && afterSubmit && missingSteps.length === 0 && !leftoverInput
-    const coverageIntact = submission != null && missingSteps.length === 0
-    state.attempts += 1
-    if (qualified) {
-      const record = jsonSafe({
-        v: 1,
-        turn: state.turn,
-        status: 'qualified',
-        attempt: state.attempts,
-        reportStep: draft.step,
-        reportSeq: draft.seq,
-        reportMessageId: draft.messageId,
-        submitStep: submission.step,
-        submitSeq: submission.seq ?? null,
-        submitMessageId: submission.messageId ?? null,
-        missingSteps: [],
-        coveredSteps,
-        unresolved: submission.unresolved ?? [],
-        ledger: ledger.map(entry => jsonSafe(entry)),
-        time: Date.now(),
-      })
-      appendRecordSafe(state, RECORD_REPORT, record)
-      state.finalReport = record
-      appendFinishRecord(state, {
-        v: 1,
-        kind: 'finish',
-        phase: 'sealed',
-        turn: state.turn,
-        outcome: state.finishOutcome ?? 'complete',
-        detach: state.finishDetached === true,
-        reason: state.reason ?? undefined,
-        finalStep: draft.step,
-        finalSeq: draft.seq,
-        finalMessageId: draft.messageId,
-        report: 'qualified',
-        time: Date.now(),
-      })
-      state.pendingSubmission = null
-      state.reportDraft = null
-      try { ctx.emit('turn-resident/final-report', { sessionId: state.sessionId, ...record }) } catch { /* contained */ }
-      setPhase(state, 'completed')
-      // Hard terminal boundary: once qualified, the kernel must close this turn
-      // even if a turn-stopping listener steered or new input arrived; pending
-      // input is deferred to the next turn.
-      if (typeof agent.sealTurn === 'function') {
-        try { agent.sealTurn('qualified-final-report') } catch (error) {
-          ctx.logger?.warn?.(`turn-resident: sealTurn failed: ${String(error)}`)
-        }
-      }
-      return
-    }
-    let reason
-    if (leftoverInput) reason = 'leftover-input'
-    else if (submission == null) reason = 'missing-submit'
-    else if (missingSteps.length > 0) reason = 'missing-coverage'
-    else if (!afterSubmit) reason = 'same-step-submit'
-    else if (!pureText) reason = 'tool-calls-in-report'
-    else if (!visible) reason = 'no-visible-text'
-    else reason = 'unknown'
-    const rejected = jsonSafe({
-      v: 1,
-      turn: state.turn,
-      status: 'rejected',
-      attempt: state.attempts,
-      reason,
-      reportStep: draft?.step ?? null,
-      reportSeq: null,
-      reportMessageId: null,
-      submitStep: submission?.step ?? null,
-      submitSeq: submission?.seq ?? null,
-      submitMessageId: submission?.messageId ?? null,
-      missingSteps,
-      coveredSteps,
-      unresolved: submission?.unresolved ?? [],
-      ledger: ledger.map(entry => jsonSafe(entry)),
-      ...(leftoverInput ? {
-        leftoverCount: leftover.length,
-        leftoverSourceKinds,
-      } : {}),
-      time: Date.now(),
-    })
-    appendRecordSafe(state, RECORD_REPORT, rejected)
-    try { ctx.emit('turn-resident/final-report', { sessionId: state.sessionId, ...rejected }) } catch { /* contained */ }
-    state.reportDraft = null
-    if (leftoverInput) {
-      state.pendingSubmission = null
-      // Let the pending non-Host input (e.g. genui fence repair) run in this
-      // same turn first. At the next stop boundary this validator runs again
-      // and either accepts a clean report or steers a fresh final-report
-      // revision; we never qualify while leftover input exists.
-      return
-    }
-    // Keep a complete coverage submission across a pure-text/tool-call report
-    // timing mistake so the revision only needs the pure-text report step.
-    // Missing coverage must be resubmitted from scratch.
-    state.pendingSubmission = coverageIntact ? submission : null
-    if (state.attempts >= maxReportAttempts) {
-      failOpen(state, 'error', { reason: `final-report-not-qualified:${state.attempts}` })
-      return
-    }
-    const reasons = []
-    if (!submission) reasons.push('turn_resident_report_submit was not called before the final report step')
-    else if (!afterSubmit) reasons.push('turn_resident_report_submit and the report text were in the same step; the report must be a separate pure-text assistant response after the submit step')
-    if (missingSteps.length > 0) reasons.push(`coveredSteps is missing ledger steps: ${missingSteps.join(', ')}`)
-    if (!pureText) reasons.push('the final report response contains tool calls; it must be pure text with no tool calls')
-    if (!visible) reasons.push('the final report response has no visible text (TextBlock)')
-    const instruction = ledgerInstruction(ledger)
-    const ledgerPart = instruction.text.slice(instruction.text.indexOf('Ledger:'))
-    const revisionText = coverageIntact
-      ? [
-          `[turn-resident report rejected, attempt ${state.attempts}/${maxReportAttempts}] ${reasons.join('; ')}.`,
-          'Coverage is already recorded. In the NEXT assistant response, write ONLY the complete visible final report as a PURE-TEXT response (TextBlock, not only reasoning) with NO tool calls. Do not call turn_resident_report_submit or any other tool in that step; the Host validates and seals it at its stop boundary.',
-          ledgerPart,
-        ].join('\n')
-      : [
-          `[turn-resident report rejected, attempt ${state.attempts}/${maxReportAttempts}] ${reasons.join('; ')}.`,
-          'Revise using the TWO-STEP final-report protocol in this same turn: (1) in the NEXT assistant response call turn_resident_report_submit with coveredSteps covering every ledger step and unresolved; do not write the final report in that step; (2) in the assistant response AFTER the submit tool result, write ONLY the complete visible final report as a pure-text response (TextBlock, not only reasoning) with NO tool calls. Do not combine report text and report_submit in one step.',
-          ledgerPart,
-        ].join('\n')
-    const message = createUserMessage({
-      content: [{
-        type: 'text',
-        text: revisionText,
-      }],
-      source: { kind: 'turn-resident-report-revision', form: 'notice', missingSteps, attempt: state.attempts },
-    })
-    try {
-      agent.steer(message)
-    } catch (error) {
-      failOpen(state, 'error', { reason: `revision-inject-failed: ${String(error)}` })
-    }
   }
 
   function deliverEvent(target, event) {
@@ -1488,6 +1780,12 @@ export function apply(ctx, config = {}) {
       ? byAgent.get(target)
       : bySession.get(typeof target === 'string' ? target : target?.id)
     if (!state) return { delivered: false, duplicate: false, reason: 'unknown-session' }
+    if (state.draining === true) {
+      return { delivered: false, duplicate: false, reason: 'draining' }
+    }
+    if (event && event.source && shouldSuppressWake(state, { message: { source: event.source, content: event.content ?? [{ type: 'text', text: event.text ?? '' }] } })) {
+      return { delivered: false, duplicate: false, reason: 'retired-hold' }
+    }
     if (state.enabled === false) {
       state.deliveredSkipped = (state.deliveredSkipped ?? 0) + 1
       return { delivered: false, duplicate: false, skipped: true, reason: 'session-disabled' }
@@ -1551,6 +1849,12 @@ export function apply(ctx, config = {}) {
         subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
         mainSession,
         effectiveEnabled: mainSession && globalOn && setting.enabled,
+        draining: false,
+        drainRequestedAt: null,
+        drainReason: null,
+        gracefulStopAvailable: false,
+        drainOutcome: null,
+        stopRequested: false,
         ...waitStatusFields({}),
         ledger: [],
       })
@@ -1578,6 +1882,12 @@ export function apply(ctx, config = {}) {
       ...(state.turnStartedAt != null ? { turnStartedAt: state.turnStartedAt } : {}),
       ...(state.turnEndedAt != null ? { turnEndedAt: state.turnEndedAt } : {}),
       ...(state.turnEndReason != null ? { turnEndReason: state.turnEndReason } : {}),
+      draining: state.draining === true,
+      drainRequestedAt: state.drainRequestedAt ?? null,
+      drainReason: state.drainReason ?? null,
+      gracefulStopAvailable: gracefulStopAvailableFor(state),
+      drainOutcome: state.drainOutcome ?? null,
+      stopRequested: state.stopRequested === true,
       ...(durationMs != null ? { durationMs } : {}),
       ...(outerStatus != null ? { outerStatus } : {}),
       ledger: currentLedger(state),
@@ -1603,11 +1913,13 @@ export function apply(ctx, config = {}) {
     state.settingTime = typeof event.data?.time === 'number' ? event.data.time : event.time
     state.settingSeq = event.seq
     if (!enabled) {
-      if (state.mode === 'resident' || state.phase !== 'off') {
-        failOpen(state, 'disabled', { reason: 'session-disabled' })
-      } else {
-        emitState(state)
-      }
+      // Session toggle changes take effect at the next turn boundary so the
+      // current turn's frozen prompt/tool schema stays static.
+      if (state.turnOpen) { emitState(state); return }
+      state.mode = 'off'
+      state.pendingHolds = []
+      try { state.agent.disableTurnResidency?.('session-disabled') } catch { /* fail-open */ }
+      setPhase(state, 'off', { lastExit: 'disabled', reason: 'session-disabled' })
       return
     }
     if (state.mainSession !== true) {
@@ -1622,8 +1934,11 @@ export function apply(ctx, config = {}) {
     }
     // ON selects auto long-turn mode: each stop boundary decides from holds;
     // it never parks unconditionally and never requires a model tool call.
-    if (state.mode === 'off' || state.phase === 'off' || state.mode === 'degraded') enterAutoState(state, 'auto-setting')
-    else emitState(state)
+    if (!state.turnOpen && (state.mode === 'off' || state.phase === 'off' || state.phase === 'standby' || state.mode === 'degraded')) {
+      enterAutoState(state, 'auto-setting')
+    } else {
+      emitState(state)
+    }
   }
 
   function setEnabledInternal(agentOrSessionId, enabled, opts = {}) {
@@ -1726,6 +2041,9 @@ export function apply(ctx, config = {}) {
     setEnabled(sessionId, enabled) {
       return setEnabledInternal(sessionId, enabled, { source: 'ui' })
     },
+    stop(sessionId, mode) {
+      return stopRequest(sessionId, mode)
+    },
     deliverEvent,
     listDelivered,
     configRefs() {
@@ -1753,6 +2071,7 @@ export function apply(ctx, config = {}) {
       methods: Object.freeze([
         Object.freeze({ method: 'state', invocation: Object.freeze({ kind: 'direct' }) }),
         Object.freeze({ method: 'setEnabled', invocation: Object.freeze({ kind: 'direct' }) }),
+        Object.freeze({ method: 'stop', invocation: Object.freeze({ kind: 'direct' }) }),
       ]),
     }),
   })
@@ -1959,6 +2278,7 @@ export function apply(ctx, config = {}) {
     state.activeWait = null
     clearWaitFields(state)
     state.pendingHolds = []
+    writeCheckpoint(state, 'wait-cleared')
     if (opts.emit !== false) emitState(state)
   }
 
@@ -2027,6 +2347,7 @@ export function apply(ctx, config = {}) {
       source: active.source,
       time: now,
     })
+    writeCheckpoint(state, 'wait-declared')
     emitState(state)
     return active
   }
@@ -2445,6 +2766,8 @@ export function apply(ctx, config = {}) {
     if (!state) return { accepted: false, reason: 'unknown-agent', availableHolds, availableActions }
     if (state.mainSession !== true) return { accepted: false, reason: 'not-main-session', availableHolds, availableActions }
     if (!globalLongTurnEnabled()) return { accepted: false, reason: 'global-disabled', availableHolds, availableActions }
+    if (state.draining === true) return { accepted: false, reason: 'draining', availableHolds, availableActions }
+    if (!isResidentTurn(state)) return { accepted: false, reason: 'standby', availableHolds, availableActions }
     if (!state.turnOpen) return { accepted: false, reason: 'no-open-turn', availableHolds, availableActions }
     if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, reason: 'session-disabled', availableHolds, availableActions }
     if (!isAutoLike(state)) return { accepted: false, reason: 'not-auto-mode', availableHolds, availableActions }
@@ -2507,96 +2830,6 @@ export function apply(ctx, config = {}) {
     })
   }
 
-  // ---- subagent lead-decision routing -------------------------------------
-  function findMainParent(agent) {
-    try {
-      let header = sessionHeader(agent?.session)
-      let parentId = typeof header?.parentSession === 'string' ? header.parentSession : undefined
-      const seen = new Set()
-      while (typeof parentId === 'string' && parentId.length > 0 && !seen.has(parentId)) {
-        seen.add(parentId)
-        const state = bySession.get(parentId)
-        const session = state?.session ?? ctx.sessions?.get?.(parentId)
-        const parentHeader = sessionHeader(session)
-        const isMain = state ? state.mainSession === true : isMainSessionHeader(parentHeader)
-        if (isMain) return { sessionId: parentId, state: state ?? null }
-        parentId = typeof parentHeader?.parentSession === 'string' ? parentHeader.parentSession : undefined
-      }
-    } catch { /* contained */ }
-    return null
-  }
-
-  function deliverLeadDecision(agent, args) {
-    const base = { delivered: false, reason: null }
-    if (!globalLongTurnEnabled() || !subagentDecisionProtocolEnabled()) {
-      return { ...base, reason: 'disabled', hint: 'The global long-turn or subagent decision protocol setting is off.' }
-    }
-    if (!agent || isMainSession(agent.session)) {
-      return { ...base, reason: 'not-subagent', hint: 'Only child/subagent sessions can send [NEED_LEAD_DECISION] to a main parent session.' }
-    }
-    const parent = findMainParent(agent)
-    if (!parent) {
-      return { ...base, reason: 'no-parent', hint: 'No live parent/main session exists for this child session; finish the delegated work with a normal final handoff instead.' }
-    }
-    const context = typeof args?.context === 'string' && args.context.trim() !== '' ? args.context.trim() : ''
-    if (context === '') {
-      return { ...base, reason: 'missing-context', hint: 'Provide the gate context, options, recommendation and small decisions already made.' }
-    }
-    const lines = ['[NEED_LEAD_DECISION]', context]
-    if (Array.isArray(args?.options) && args.options.length > 0) {
-      lines.push(`Options: ${args.options.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join(' | ')}`)
-    }
-    if (typeof args?.recommendation === 'string' && args.recommendation.trim() !== '') {
-      lines.push(`Recommendation: ${args.recommendation.trim()}`)
-    }
-    if (Array.isArray(args?.smallDecisions) && args.smallDecisions.length > 0) {
-      lines.push(`Small decisions already made: ${args.smallDecisions.map(item => typeof item === 'string' ? item : JSON.stringify(item)).join(' | ')}`)
-    }
-    if (typeof args?.reason === 'string' && args.reason.trim() !== '') {
-      lines.push(`Reason: ${args.reason.trim()}`)
-    }
-    const text = lines.join('\n')
-    const message = createUserMessage({
-      content: [{ type: 'text', text }],
-      source: {
-        kind: 'turn-resident-lead-decision',
-        form: 'relay',
-        senderSessionId: agent.session.id,
-        label: 'need-lead-decision',
-        summary: 'NEED_LEAD_DECISION',
-        batch: true,
-      },
-    })
-    let targetAgent = parent.state?.agent ?? null
-    if (targetAgent === null) {
-      try {
-        const raw = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : []
-        const list = Array.isArray(raw) ? raw : [...raw]
-        targetAgent = list.find(item => item?.session?.id === parent.sessionId) ?? null
-      } catch { /* contained */ }
-    }
-    if (targetAgent === null) {
-      return { ...base, reason: 'parent-not-live', parentSession: parent.sessionId }
-    }
-    const targetState = bySession.get(parent.sessionId) ?? null
-    const open = targetState ? targetState.turnOpen === true : targetAgent.status === 'running'
-    try {
-      if (open) targetAgent.steer(message)
-      else targetAgent.followup(message)
-    } catch (error) {
-      return { ...base, reason: `route-failed: ${String(error)}`, parentSession: parent.sessionId }
-    }
-    return {
-      delivered: true,
-      messageId: message.id,
-      targetSessionId: parent.sessionId,
-      targetTurn: targetState?.turn ?? null,
-      mode: open ? 'same-turn' : 'followup',
-      sourceKind: 'turn-resident-lead-decision',
-      batch: true,
-    }
-  }
-
   // ---- event wiring -------------------------------------------------------
 
   offs.push(ctx.on('loader/volatile-update', (paths) => {
@@ -2625,8 +2858,10 @@ export function apply(ctx, config = {}) {
     if (!state) return
     state.parkedSince = Date.now()
     state.waiting = true
-    armWaitTimers(state)
-    setPhase(state, 'parked')
+    if (state.draining !== true) armWaitTimers(state)
+    writeCheckpoint(state, 'parked')
+    if (state.draining === true) emitState(state)
+    else setPhase(state, 'parked')
   }))
 
   offs.push(ctx.on('agent/unparked', (payload) => {
@@ -2635,6 +2870,7 @@ export function apply(ctx, config = {}) {
     clearWaitTimers(state)
     state.parkedSince = undefined
     state.waiting = false
+    writeCheckpoint(state, 'unparked')
     if (payload.reason === 'event' && state.activeWait) {
       state.recentWake = {
         kind: 'event',
@@ -2646,7 +2882,20 @@ export function apply(ctx, config = {}) {
         emptyWakeCount: state.emptyWakeCount ?? 0,
       }
     }
-    if (payload.reason === 'event' && state.phase === 'parked') setPhase(state, 'active')
+    if (state.draining === true) {
+      if (state.phase !== 'draining') setPhase(state, 'draining', { reason: 'draining' })
+      else emitState(state)
+    } else if (payload.reason === 'event' && state.phase === 'parked') setPhase(state, 'active')
+    maybeInjectCompactionDigest(state)
+  }))
+
+  offs.push(ctx.on('agent/stop-forced', (payload) => {
+    try {
+      const state = byAgent.get(payload?.agent ?? payload)
+      if (state) handleForcedStop(state, payload?.cause ?? { kind: 'user' })
+    } catch (error) {
+      ctx.logger?.warn?.(`turn-resident: stop-forced handler failed: ${String(error)}`)
+    }
   }))
 
   offs.push(ctx.on('agent/error', (payload) => {
@@ -2670,6 +2919,7 @@ export function apply(ctx, config = {}) {
     if (!state) return
     byAgent.delete(agent)
     if (bySession.get(state.sessionId) === state) bySession.delete(state.sessionId)
+    clearDrainTimer(state)
     state.mode = 'off'
     state.pendingSubmission = null
     state.reportDraft = null
@@ -2685,26 +2935,36 @@ export function apply(ctx, config = {}) {
       if (!globalLongTurnEnabled()) return
       if (state.enabled === false && !isForcedTurn(state)) return
       if (payload.signal?.aborted === true) return
-      // Auto long-turn: decide synchronously at every stop boundary. Holds arm
-      // the existing kernel park; zero holds disarm it so the turn ends
-      // natively with turn/end completed. No await, no model call, no polling.
-      if (isAutoLike(state) && state.phase !== 'finalizing') {
-        evaluateAutoStop(state, payload)
+      // Graceful stop: after the current step (or parked wake) inject one
+      // drain instruction; at the next stop validate the pure-text summary.
+      if (state.draining === true) {
+        if (!state.drainInstructionSent) {
+          issueDrainInstruction(state)
+          return
+        }
+        validateDrainSummary(state)
         return
       }
-      if (state.phase === 'finalizing' && isAutoLike(state) && state.finishOutcome != null) {
+      if (state.phase === 'finalizing' && state.finishOutcome != null) {
         validateFinishSummary(state)
         return
       }
-      if ((state.mode === 'resident' || state.mode === 'auto' || isForcedTurn(state)) && state.phase === 'finalizing') {
-        validateFinalReport(payload.agent, payload.signal)
+      if (!state.turnOpen) return
+      if (state.turnResident !== true && !isForcedTurn(state)) {
+        // Native straight-through standby: only owned live async holds
+        // promote at the stop boundary; otherwise the turn ends natively with
+        // zero records, zero reminders and zero extra model calls.
+        maybePromoteForHolds(state, 'stop')
+        if (state.turnResident !== true && !isForcedTurn(state)) return
       }
+      if (state.phase === 'finalizing') return
+      evaluateAutoStop(state, payload)
     } catch (error) {
       const state = byAgent.get(payload.agent)
-      if (state && isAutoLike(state)) {
+      if (state && (state.turnResident || isForcedTurn(state))) {
         try { state.agent.disableTurnResidency?.('auto-probe-error') } catch { /* fail-open */ }
         state.pendingHolds = []
-        setPhase(state, state.turnOpen ? 'active' : 'armed', { reason: 'auto-probe-error' })
+        setPhase(state, state.turnOpen ? 'active' : 'standby', { reason: 'auto-probe-error' })
       } else if (state) {
         failOpen(state, 'error', { reason: `turn-stopping-validation-error: ${String(error)}` })
       }
@@ -2721,7 +2981,85 @@ export function apply(ctx, config = {}) {
     }
   }))
 
+  // ---- input source classification (v0.0.8 hotfix) -------------------------
+  // DSH injects synthetic context messages into every real turn (agent
+  // instructions, runtime/time context, mnemon recall, skill catalogs, plugin
+  // recall, compaction checkpoints, ...). They are NOT human input and must
+  // never promote a standby turn. Promotion uses an explicit allowlist of
+  // genuine human input and async wake/hold sources, plus a form denylist for
+  // synthetic context shapes. Unknown kinds never promote.
+  const HUMAN_INPUT_KINDS = new Set(['user', 'skill-invocation'])
+  const ASYNC_WAKE_KINDS = new Set([
+    'watcher', 'sentinel', 'tool-jobs', 'subagent-settled', 'subagent-report',
+    'agent-message', 'team-message', 'webhook', 'turn-resident-lead-decision',
+  ])
+  const SYNTHETIC_CONTEXT_KINDS = new Set([
+    'runtime-context', 'agent-instructions', 'time-context', 'dsh-mnemon',
+    'skill-catalog', 'spine-checkpoint', 'session-reference', 'goal',
+    'coordinator', 'plugin', 'model', 'tool',
+  ])
+  const SYNTHETIC_CONTEXT_FORMS = new Set([
+    'instructions', 'snapshot', 'memory-snapshot', 'bm25-recall', 'catalog', 'recall',
+  ])
+
+  function sourceKindOf(source) {
+    return source && typeof source === 'object' && typeof source.kind === 'string' ? source.kind : undefined
+  }
+  function sourceFormOf(source) {
+    return source && typeof source === 'object' && typeof source.form === 'string' ? source.form : undefined
+  }
+  /** DSH synthetic context injection (never human input, never a promotion trigger). */
+  function isContextInjectionSource(source) {
+    if (!source || typeof source !== 'object') return true
+    const kind = sourceKindOf(source)
+    if (kind === undefined) return true
+    if (SYNTHETIC_CONTEXT_KINDS.has(kind) || kind.startsWith('plugin:')) return true
+    const form = sourceFormOf(source)
+    if (form !== undefined && SYNTHETIC_CONTEXT_FORMS.has(form)) return true
+    return false
+  }
+  /** Genuine human prompt/steer/queued message. */
+  function isHumanInputSource(source) {
+    if (isContextInjectionSource(source)) return false
+    const kind = sourceKindOf(source)
+    if (!HUMAN_INPUT_KINDS.has(kind)) return false
+    const form = sourceFormOf(source)
+    if (kind === 'user' && form !== undefined && form !== 'user') return false
+    return true
+  }
+  /** True only for a real human input or an allowed async wake/hold source. */
+  function isPromotableSource(source) {
+    if (isHumanInputSource(source)) return true
+    if (isContextInjectionSource(source)) return false
+    const kind = sourceKindOf(source)
+    if (!ASYNC_WAKE_KINDS.has(kind)) return false
+    const form = sourceFormOf(source)
+    if (form !== undefined && SYNTHETIC_CONTEXT_FORMS.has(form)) return false
+    return true
+  }
+
+  function contentTextOf(message) {
+    try {
+      const content = Array.isArray(message?.content) ? message.content : []
+      return content.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n')
+    } catch {
+      return ''
+    }
+  }
+
   function handleSessionEvent(state, event) {
+    if (typeof event?.type === 'string' && event.type.startsWith('compaction/')) {
+      state.compactionCount = (state.compactionCount ?? 0) + 1
+      state.compactionPending = true
+      state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
+      writeCheckpoint(state, `compaction:${event.type}`)
+      // Inject outside the session-append publication boundary; steer inside
+      // the compaction event would append user/message recursively.
+      queueMicrotask(() => {
+        try { maybeInjectCompactionDigest(state) } catch { /* contained */ }
+      })
+      return
+    }
     if (event.type === RECORD_SETTING) {
       applySettingRecord(state, event)
       return
@@ -2735,9 +3073,7 @@ export function apply(ctx, config = {}) {
     const forcedOffActive = state.enabled === false && isForcedTurn(state)
     const pluginAvailable = state.mainSession === true && globalLongTurnEnabled()
     if (!pluginAvailable || (state.enabled === false && !forcedOffActive)) {
-      // OFF is fail-open for the plugin: keep only minimal turn timing
-      // bookkeeping for status/RPC readers; never build ledgers, write
-      // resident records, arm parking, or run final-report validation.
+      // OFF/child is fail-open: keep only minimal turn timing bookkeeping.
       if (event.type === 'turn/start' && event.data && typeof event.data.turn === 'number') {
         state.turn = event.data.turn
         state.openTurn = event.data.turn
@@ -2748,10 +3084,14 @@ export function apply(ctx, config = {}) {
         state.turnAuto = false
         state.turnForced = false
         state.forcedTurn = null
+        state.promptTurn = event.data.turn
+        state.promptActive = false
         state.pendingHolds = []
         state.turnMarkerFor = null
         state.turnOpen = true
         clearWaitTimers(state)
+        clearDrainTimer(state)
+        state.draining = false
         state.waitIntent = null
         state.activeWait = null
         clearWaitFields(state)
@@ -2766,6 +3106,8 @@ export function apply(ctx, config = {}) {
         state.turnBaseline = null
       } else if (event.type === 'turn/end' && event.data && typeof event.data.turn === 'number') {
         clearWaitTimers(state)
+        clearDrainTimer(state)
+        state.draining = false
         state.waitIntent = null
         if (state.activeWait) clearActiveWait(state, 'turn-end', { emit: false })
         clearWaitFields(state)
@@ -2793,12 +3135,29 @@ export function apply(ctx, config = {}) {
         state.turnStartedAt = event.time
         state.turnEndedAt = null
         state.turnEndReason = null
-        state.turnResident = state.mode === 'resident' || state.mode === 'auto'
-        state.turnAuto = state.mode === 'auto'
+        // Every eligible main turn starts in native straight-through standby.
+        state.turnResident = false
+        state.turnAuto = false
         state.turnForced = false
         state.forcedTurn = null
+        state.turnPromoted = false
+        state.turnPromoteReason = null
+        state.turnSawInitialInput = false
+        state.goalInfo = null
+        state.outputs = []
+        state.rounds = []
         state.pendingHolds = []
         clearWaitTimers(state)
+        clearDrainTimer(state)
+        state.draining = false
+        state.drainRequestedAt = null
+        state.drainReason = null
+        state.drainSource = null
+        state.drainOutcome = null
+        state.stopRequested = false
+        state.drainInstructionSent = false
+        state.drainFallbackSummary = null
+        state.drainFallbackReason = null
         state.waitIntent = null
         state.activeWait = null
         clearWaitFields(state)
@@ -2813,41 +3172,28 @@ export function apply(ctx, config = {}) {
         state.turnBaseline = null
         state.ledger = []
         state.stepSources = new Map()
-        state.finalReport = null
-        state.finalizingLedger = null
-        state.reportAttemptSteps = new Set()
-        state.pendingSubmission = null
         state.reportDraft = null
-        state.attempts = 0
+        state.postFinishToolCalls = false
         state.turnMarkerFor = null
-        if (state.mode === 'resident' || state.mode === 'auto') {
-          const isAuto = state.mode === 'auto'
-          // Auto mode must not park unconditionally: kernel residency stays
-          // disarmed until the turn-stopping boundary finds pending holds.
-          if (isAuto) {
-            try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
-          } else {
-            // Re-arm the kernel residency for every resident turn (finish()
-            // disables parking for the final report of the previous turn).
-            armKernelResidency(state)
-          }
-          setPhase(state, 'active', { reason: state.reason ?? (isAuto ? 'auto' : 'resident') })
-          captureTurnBaseline(state)
-          const degraded = state.pendingDegraded
-          state.pendingDegraded = null
+        state.compactionPending = false
+        // Prompt prefix is frozen for the whole turn at turn/start. A forced
+        // hint/arm set before the turn starts makes the OFF forced turn eligible;
+        // config/toggle changes only take effect at the next turn/start.
+        state.promptTurn = turn
+        state.promptActive = state.enabled !== false || state.pendingForcedHint != null || state.pendingArmed != null
+        state.mode = state.enabled === false ? 'off' : 'auto'
+        try { state.agent.disableTurnResidency?.('standby-evaluate') } catch { /* fail-open */ }
+        try { captureTurnBaseline(state) } catch { /* fail-open */ }
+        const degraded = state.pendingDegraded
+        state.pendingDegraded = null
+        const hasCheckpointRecovery = state.checkpointRecovery != null && state.checkpointDelivered !== true
+        setPhase(state, 'standby', { reason: state.promptActive ? 'standby' : 'off' })
+        if (degraded || hasCheckpointRecovery) {
           queueMicrotask(() => {
-            state.turnMarkerFor = turn
-            appendRecordSafe(state, RECORD_TURN, {
-              v: 1,
-              turn,
-              resident: true,
-              ...(isAuto ? { auto: true } : {}),
-              reason: state.reason ?? (isAuto ? 'auto' : 'resident'),
-              hostEpoch: `${process.pid}-${Date.now()}`,
-              time: Date.now(),
-            })
-            if (degraded) {
-              try {
+            try {
+              // A structured checkpoint replaces the bare degraded notice: one
+              // recovery context only, not both.
+              if (degraded && !hasCheckpointRecovery) {
                 const notice = createUserMessage({
                   content: [{
                     type: 'text',
@@ -2856,84 +3202,82 @@ export function apply(ctx, config = {}) {
                   source: { kind: 'turn-resident-degraded', form: 'notice', lostTurn: degraded.lostTurn, newTurn: turn },
                 })
                 state.agent.steer(notice)
-              } catch (error) {
-                ctx.logger?.warn?.(`turn-resident: degraded notice failed: ${String(error)}`)
               }
-            }
-            const lostWait = state.pendingLostWait
-            state.pendingLostWait = null
-            if (lostWait && Array.isArray(lostWait.boundSources) && lostWait.boundSources.length > 0
-              && lostWait.awaitUser !== true && !(lostWait.timeoutMs > 0)) {
-              const { live } = liveBoundHolds(state, lostWait.boundSources)
-              if (live.length === 0) {
-                try {
-                  state.emptyWakeCount = (state.emptyWakeCount ?? 0) + 1
-                  const wakeId = makeWakeId(state)
-                  const message = syntheticMessageFor(state, 'lost-holds', wakeId, lostWait.waitId, lostWait.boundSources)
-                  appendWaitRecord(state, {
-                    v: 1,
-                    kind: 'wake',
-                    phase: 'lost-holds',
-                    wakeId,
-                    turn,
-                    ...(lostWait.waitId ? { waitId: lostWait.waitId } : {}),
-                    label: 'lost-holds',
-                    boundSources: lostWait.boundSources,
-                    synthetic: true,
-                    messageId: message.id,
-                    time: Date.now(),
-                  })
-                  state.recentWake = {
-                    kind: 'lost-holds',
-                    label: 'lost-holds',
-                    at: Date.now(),
-                    turn,
-                    ...(lostWait.waitId ? { waitId: lostWait.waitId } : {}),
-                    synthetic: true,
-                    emptyWakeCount: state.emptyWakeCount,
-                  }
-                  state.agent.steer(message)
-                } catch (error) {
-                  ctx.logger?.warn?.(`turn-resident: lost-holds notice failed: ${String(error)}`)
-                }
+              if (state.checkpointRecovery != null && state.checkpointDelivered !== true) {
+                injectCheckpointRecovery(state)
               }
+            } catch (error) {
+              ctx.logger?.warn?.(`turn-resident: recovery notice failed: ${String(error)}`)
             }
           })
-        } else {
-          emitState(state)
         }
         return
       }
       case 'step/start': {
-        // Never clear a recorded report submission here: a concurrent step or
-        // boundary steer must not erase coverage recorded in the report step.
-        // Submission/draft reset only at finish(), after validation, and on the
-        // next report attempt created by a revision steer.
         state.openStep = event.data.step
         state.lastStep = event.data.step
+        state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
         if (state.activeWait) clearActiveWait(state, 'step', { emit: false })
         state.waiting = false
         return
       }
       case 'step/end': {
         state.openStep = null
+        state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
+        maybePromoteForHolds(state, 'step-end')
+        if (state.turnResident === true || state.draining === true) writeCheckpoint(state, 'round-end')
+        maybeInjectCompactionDigest(state)
         return
       }
       case 'user/message': {
-        const source = event.data?.source
-        if (source?.kind && source.kind !== 'runtime-context' && source.kind !== 'turn-resident/wait') {
+        const { message, source, kind } = messageSource(event)
+        const sourceKind = typeof source?.kind === 'string' ? source.kind : undefined
+        if (sourceKind && sourceKind !== 'runtime-context' && sourceKind !== 'turn-resident/wait') {
           state.emptyWakeCount = 0
         }
-        if (source?.kind && source.kind !== 'runtime-context' && source.kind !== 'turn-resident/reminder') {
+        if (sourceKind && sourceKind !== 'runtime-context' && sourceKind !== 'turn-resident/reminder') {
           state.finishReminderCount = 0
         }
-        if (source?.kind && source.kind !== 'runtime-context') state.waitIntent = null
+        if (sourceKind && sourceKind !== 'runtime-context') state.waitIntent = null
         const turn = state.openTurn
         const step = state.openStep
-        if (turn == null || step == null) return
-        const key = `${turn}:${step}`
-        if (source?.kind && source.kind !== 'runtime-context' && !state.stepSources.has(key)) {
-          state.stepSources.set(key, source)
+        if (turn != null && step != null) {
+          const key = `${turn}:${step}`
+          if (sourceKind && !isContextInjectionSource(source) && !state.stepSources.has(key)) {
+            state.stepSources.set(key, source)
+          }
+        }
+        if (state.turnOpen) {
+          const text = contentTextOf(message)
+          const human = isHumanInputSource(source)
+          const promotable = isPromotableSource(source)
+          if (!state.goalInfo && human && text.length > 0) {
+            state.goalInfo = {
+              messageId: typeof message?.id === 'string' ? message.id : undefined,
+              digest: createHash('sha256').update(text).digest('hex').slice(0, 16),
+              preview: text.slice(0, 200),
+              at: event.time ?? Date.now(),
+            }
+          }
+          if (human) {
+            if (!state.turnSawInitialInput) {
+              // The first genuine human input opens a native standby turn.
+              state.turnSawInitialInput = true
+            } else if (state.turnResident !== true && !isForcedTurn(state)) {
+              // A later human steer/queued followup during the open turn
+              // promotes it to resident.
+              promoteTurn(state, 'human-steer')
+            }
+          } else if (promotable) {
+            // An async wake/hold source (watcher/sentinel/job/subagent/team
+            // message/webhook) promotes an open standby turn.
+            if (!state.turnSawInitialInput) state.turnSawInitialInput = true
+            if (state.turnResident !== true && !isForcedTurn(state)) {
+              promoteTurn(state, `promote:${sourceKind}`)
+            }
+          }
+          maybePromoteForHolds(state, 'user-message')
+          maybeInjectCompactionDigest(state)
         }
         return
       }
@@ -2946,7 +3290,8 @@ export function apply(ctx, config = {}) {
         const hasVisibleText = content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0)
         const hasReasoning = content.some(block => block.type === 'reasoning')
         const toolCallCount = content.filter(block => block.type === 'tool-call').length
-        if (state.phase === 'finalizing' && state.finishOutcome != null && toolCallCount > 0 && isAutoLike(state)) {
+        const visibleText = content.filter(block => block.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n')
+        if ((state.phase === 'finalizing' || state.phase === 'draining') && toolCallCount > 0 && (isResidentTurn(state) || state.phase === 'draining')) {
           state.postFinishToolCalls = true
         }
         const ledgerEntry = {
@@ -2961,13 +3306,29 @@ export function apply(ctx, config = {}) {
         }
         const sourceKind = typeof source?.kind === 'string' ? source.kind : undefined
         const sourceSummary = summarizeSource(source)
-        // A post-tool assistant step has no triggering user/message; omit the
-        // source fields entirely instead of leaving undefined keys that break
-        // plugin-record JSON snapshots.
         if (sourceKind !== undefined) ledgerEntry.sourceKind = sourceKind
         if (sourceSummary !== undefined) ledgerEntry.sourceSummary = sourceSummary
         state.ledger.push(ledgerEntry)
-        if (state.phase === 'finalizing') {
+        state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
+        {
+          const paths = extractOutputPaths(visibleText)
+          for (const p of paths) if (!state.outputs.includes(p)) state.outputs.push(p)
+          state.rounds.push({
+            step: data.step,
+            turn: data.turn,
+            at: event.time,
+            hasVisibleText,
+            toolCallCount,
+            textPreview: previewOf(content).slice(0, 300),
+            outputs: paths,
+          })
+          if (state.rounds.length > 60) state.rounds = state.rounds.slice(-60)
+          if (state.phase === 'draining' && toolCallCount > 0) state.postFinishToolCalls = true
+          if (state.turnResident === true || state.draining === true || state.phase === 'draining') {
+            writeCheckpoint(state, 'round-end')
+          }
+        }
+        if (state.phase === 'finalizing' || state.phase === 'draining') {
           state.reportDraft = {
             turn: data.turn,
             step: data.step,
@@ -2986,69 +3347,73 @@ export function apply(ctx, config = {}) {
         const reason = event.data.reason
         state.turnEndedAt = event.time
         state.turnEndReason = typeof reason?.kind === 'string' ? reason.kind : 'unknown'
+        state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
         clearWaitTimers(state)
+        clearDrainTimer(state)
+        state.draining = false
+        state.drainInstructionSent = false
         if (state.activeWait) clearActiveWait(state, 'turn-end', { emit: false })
         state.waitIntent = null
         clearWaitFields(state)
         state.finishDetach = false
         state.lastStep = null
         state.turnBaseline = null
+        state.turnOpen = false
+        state.openStep = null
+        state.parkedSince = undefined
         const forcedOff = state.enabled === false && isForcedTurn(state)
         if (forcedOff) {
-          // The one-turn force expires at turn/end; the persistent switch stays
-          // OFF and the next turn is native again.
           state.turnForced = false
           state.forcedTurn = null
           state.pendingHolds = []
           state.mode = 'off'
           try { state.agent.disableTurnResidency?.('force-expire') } catch { /* fail-open */ }
         } else if (isForcedTurn(state)) {
-          // Force expires with the turn; turnAuto/turnResident remain for the
-          // completed-turn status and the next turn start resets them.
           state.turnForced = false
           state.forcedTurn = null
         }
-        // If a qualified report was sealed/recorded but the turn still ends in
-        // a non-completed terminal state (e.g. async cancel/error after the
-        // Host turn-stopping listener), supersede it with an invalidated
-        // final-report record and revoke it in live events/status.
-        const revoked = reason?.kind !== 'completed'
-          ? revokeQualifiedReport(state, reason?.kind ?? 'unknown')
-          : null
-        state.turnOpen = false
-        state.openStep = null
-        state.parkedSince = undefined
+        const meaningful = state.turnResident === true || state.turnPromoted === true
+          || state.stopRequested === true || state.drainOutcome != null
+        if (meaningful) writeCheckpoint(state, 'turn-end')
         if (reason?.kind === 'completed' && state.phase === 'completed') {
-          if (state.mode === 'resident') {
-            armKernelResidency(state)
-            setPhase(state, 'armed')
-          } else if (state.mode === 'auto') {
-            state.pendingHolds = []
-            try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
-            setPhase(state, 'armed')
+          state.pendingHolds = []
+          try { state.agent.disableTurnResidency?.('turn-complete') } catch { /* fail-open */ }
+          if (forcedOff || state.enabled === false) {
+            state.mode = 'off'
+            setPhase(state, 'off', { reason: state.drainOutcome === 'summarized' ? 'drain-summarized' : 'turn-completed' })
           } else {
-            setPhase(state, 'off')
+            state.mode = 'auto'
+            setPhase(state, 'standby', { reason: state.drainOutcome === 'summarized' ? 'drain-summarized' : 'turn-completed' })
           }
           return
         }
         if (reason?.kind === 'aborted') {
-          failOpen(state, 'cancelled', { reason: 'turn-aborted' })
+          state.pendingHolds = []
+          state.turnResident = false
+          state.turnAuto = false
+          try { state.agent.disableTurnResidency?.('turn-aborted') } catch { /* fail-open */ }
+          if (state.mainSession === true && globalLongTurnEnabled() && state.enabled !== false) {
+            state.mode = 'auto'
+            setPhase(state, 'standby', {
+              reason: state.drainOutcome === 'forced' ? 'drain-forced' : 'turn-aborted',
+              ...(state.drainOutcome === 'forced' ? { lastExit: 'stopped' } : {}),
+            })
+          } else {
+            failOpen(state, 'cancelled', { reason: 'turn-aborted' })
+          }
           return
         }
         if (reason?.kind === 'error') {
           failOpen(state, 'error', { reason: 'turn-error' })
           return
         }
-        if ((state.mode === 'resident' || state.mode === 'auto') && state.phase !== 'off' && state.phase !== 'degraded') {
-          if (state.phase === 'finalizing') {
+        if (state.mode === 'auto' && state.phase !== 'off' && state.phase !== 'degraded' && state.phase !== 'standby') {
+          if (state.phase === 'finalizing' || state.phase === 'draining') {
             failOpen(state, 'error', { reason: 'turn-ended-unqualified' })
-          } else if (state.mode === 'resident') {
-            armKernelResidency(state)
-            setPhase(state, 'armed')
           } else {
             state.pendingHolds = []
             try { state.agent.disableTurnResidency?.('auto-evaluate') } catch { /* fail-open */ }
-            setPhase(state, 'armed')
+            setPhase(state, 'standby')
           }
           return
         }
@@ -3059,8 +3424,12 @@ export function apply(ctx, config = {}) {
         emitState(state)
         return
       }
-      default:
+      default: {
+        state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
+        maybePromoteForHolds(state, `event:${event.type}`)
+        maybeInjectCompactionDigest(state)
         return
+      }
     }
   }
 
@@ -3071,7 +3440,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish the main-agent long turn and produce its final summary. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end the long turn. In auto/forced long-turn mode this enters finalizing in the same turn: your VERY NEXT assistant response must be the complete visible final summary as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items; for gate, explain the major gate, options, recommendation, and small decisions already made. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final summary. Manual resident mode keeps the TWO-STEP report protocol: call turn_resident_report_submit with coveredSteps, then write the pure-text final report in the following response.',
+      description: 'Explicitly finish a RESIDENT main-agent long turn and produce its final summary. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end a resident long turn. In native STANDBY this tool is rejected (not needed: reply normally to end). Calling it enters finalizing in the same turn: your VERY NEXT assistant response must be the complete visible final summary as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items; for gate, explain the major gate, options, recommendation, and small decisions already made. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final summary.',
       parameters: {
         outcome: {
           type: 'string',
@@ -3167,157 +3536,9 @@ export function apply(ctx, config = {}) {
     })))
 
     toolDisposers.push(ctx.tools.register(defineTool({
-      name: 'turn_resident_report_submit',
-      host: 'independent',
-      description: 'Record final-report coverage (step 1 of the two-step final-report protocol). Call this in the assistant response BEFORE the final report, listing every response step from the output ledger in coveredSteps; no report body is needed here. After it succeeds, the NEXT assistant response must be the complete visible final report as PURE TEXT with NO tool calls (no tool-call blocks); that text-only step is validated and sealed as the terminal final answer. Do not write the report text and call this tool in the same step.',
-      parameters: {
-        coveredSteps: {
-          type: 'array',
-          required: true,
-          description: 'Every response step id from the ledger that the final report covers.',
-          items: { type: 'number' },
-        },
-        unresolved: {
-          type: 'array',
-          description: 'Optional unresolved items that remain after this turn.',
-          items: { type: 'string' },
-        },
-      },
-      output: {
-        schema: {
-          type: 'object',
-          additionalProperties: true,
-          properties: {
-            recorded: { type: 'boolean', required: true },
-            turn: { type: 'number' },
-            step: { type: 'number' },
-            coveredSteps: { type: 'array', items: { type: 'number' } },
-            missingSteps: { type: 'array', items: { type: 'number' } },
-            hint: { type: 'string' },
-            next: { type: 'string' },
-            protocol: { type: 'string' },
-            sameStepReportRejected: { type: 'boolean' },
-            reason: { type: 'string' },
-          },
-        },
-        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      },
-      async execute(args, exec) {
-        const agent = exec?.agent
-        if (!agent) return { recorded: false, reason: 'no-agent' }
-        // Do NOT call exec.concludeTurn() here: the submit step is step 1 of
-        // the two-step protocol. The kernel must naturally continue to the
-        // next model step, where the model writes the pure-text final report;
-        // validation/sealing happens at THAT step's turn-stopping boundary.
-        const result = submitReport(agent, args ?? {})
-        if (result.recorded === true && result.sameStepReportRejected === true
-          && typeof exec.concludeTurn === 'function') {
-          // Legacy same-step report+submit: force the stop boundary so Host
-          // validation records a clear same-step rejection and steers the
-          // required pure-text report step next.
-          exec.concludeTurn()
-        }
-        return jsonSafe(result)
-      },
-    })))
-    toolDisposers.push(ctx.tools.register(defineTool({
-      name: 'turn_resident_lead_decision',
-      host: 'independent',
-      description: 'Child/subagent sessions only: send ONE batched [NEED_LEAD_DECISION] message to the parent/main session for a genuine major gate (context, options, recommendation, small decisions already made). Do not use for small decisions or status pings. Routes into the parent main long turn as a same-turn internal step when it is open/parked, or followup when idle; returns delivered:false with no-parent/not-subagent/disabled otherwise.',
-      parameters: {
-        context: { type: 'string', required: true, description: 'Gate context: what decision is needed and why.' },
-        options: { type: 'array', items: { type: 'string' }, description: 'Concrete options for the lead/user.' },
-        recommendation: { type: 'string', description: 'Your recommended option and why.' },
-        smallDecisions: { type: 'array', items: { type: 'string' }, description: 'Small decisions already made autonomously (choice + reason).' },
-        reason: { type: 'string', description: 'Optional short machine-readable reason.' },
-      },
-      output: {
-        schema: {
-          type: 'object',
-          additionalProperties: true,
-          properties: {
-            delivered: { type: 'boolean', required: true },
-            reason: { type: 'string' },
-            messageId: { type: 'string' },
-            targetSessionId: { type: 'string' },
-            targetTurn: { type: 'number' },
-            mode: { type: 'string' },
-            hint: { type: 'string' },
-          },
-        },
-        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      },
-      async execute(args, exec) {
-        return jsonSafe(deliverLeadDecision(exec?.agent, args ?? {}))
-      },
-    })))
-    toolDisposers.push(ctx.tools.register(defineTool({
-      name: 'turn_resident_enable',
-      host: 'independent',
-      description: 'Enable turn-resident mode for this session: the current/next turn stays open and parks after it stops instead of ending, until an event wakes it or explicit finish completes it. Returns the updated resident status.',
-      parameters: {
-        reason: { type: 'string', description: 'Optional user-facing enable reason.' },
-      },
-      output: {
-        schema: {
-          type: 'object',
-          additionalProperties: true,
-          properties: {
-            ok: { type: 'boolean', required: true },
-            sessionId: { type: 'string', required: true },
-            mode: { type: 'string', required: true },
-            phase: { type: 'string', required: true },
-            turn: { type: 'number' },
-            reason: { type: 'string' },
-            lastExit: { type: 'string' },
-          },
-        },
-        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      },
-      async execute(args, exec) {
-        const agent = exec?.agent
-        if (!agent) return { ok: false, sessionId: '', mode: 'off', phase: 'off' }
-        if (!byAgent.has(agent)) attach(agent, 'manual')
-        const ok = enableAgent(agent, { reason: typeof args?.reason === 'string' ? args.reason : 'user-enable' })
-        return jsonSafe({ ok, ...statusOf(agent.session.id) })
-      },
-    })))
-
-    toolDisposers.push(ctx.tools.register(defineTool({
-      name: 'turn_resident_disable',
-      host: 'independent',
-      description: 'Disable turn-resident mode for this session (fail-open): a parked turn closes immediately, residency is disarmed, and the session returns to ordinary DSH turn behavior.',
-      parameters: {
-        reason: { type: 'string', description: 'Optional user-facing disable reason.' },
-      },
-      output: {
-        schema: {
-          type: 'object',
-          additionalProperties: true,
-          properties: {
-            ok: { type: 'boolean', required: true },
-            sessionId: { type: 'string', required: true },
-            mode: { type: 'string', required: true },
-            phase: { type: 'string', required: true },
-            turn: { type: 'number' },
-            reason: { type: 'string' },
-            lastExit: { type: 'string' },
-          },
-        },
-        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      },
-      async execute(args, exec) {
-        const agent = exec?.agent
-        if (!agent) return { ok: false, sessionId: '', mode: 'off', phase: 'off' }
-        const ok = disableAgent(agent, typeof args?.reason === 'string' ? args.reason : 'user-disabled')
-        return jsonSafe({ ok, ...statusOf(agent.session.id) })
-      },
-    })))
-
-    toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_status',
       host: 'independent',
-      description: 'Report turn-resident mode, phase, current turn, wait state (waiting/waitMode/waitReason/boundSources/awaitUser/waitDeadline/recentWake/pendingHolds), ledger and last final report for this session.',
+      description: 'Read-only diagnostic: report turn-resident mode, phase (standby/active/parked/finalizing/draining), turn, standby/promotion flags, wait state, draining/stop state, checkpoint/compaction indicators and ledger for this session.',
       parameters: {},
       output: {
         schema: {
@@ -3430,30 +3651,68 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  // ---- round-report style contract (system-level, dynamic) ----------------
-  // A single dynamic system-prompt section is visible to the model only while
-  // a long-turn mode is active (auto/resident, or a forced OFF/ON turn). OFF
-  // sessions get an empty section (withdrawn), so nothing leaks into native
-  // turns. The text is a constant: it never grows per step or per wake and
-  // adds no user-visible message. System-prompt admission keeps the section
-  // stable across steps of the same mode.
-  let disposeRoundStyle = null
-  let disposeSubagentProtocol = null
+  // ---- static main policy prompt + subagent protocol module ----------------
+  let disposeMainPolicy = null
 
-  function roundStyleActiveForSession(session) {
+  function mainPolicyActiveForSession(session) {
     if (!session || typeof session.id !== 'string') return false
     const state = bySession.get(session.id)
     if (!state) return false
-    if (state.mainSession !== true || !globalLongTurnEnabled()) return false
-    if (isForcedTurn(state)) return true
+    if (state.mainSession !== true) return false
+    if (state.turnOpen || state.turnStartedAt != null) {
+      // Frozen at turn/start for the lifetime of the turn (including a global
+      // OFF that fails the turn open): never rewrite the system prefix mid-turn.
+      if (state.promptTurn === state.turn) return state.promptActive === true
+    }
+    if (!globalLongTurnEnabled()) return false
     if (state.pendingForcedHint && state.pendingForcedHint.turnAtHint !== state.turn) return true
-    return state.mode === 'auto' || state.mode === 'resident'
+    return state.enabled !== false && state.mode === 'auto'
   }
 
-  function subagentProtocolActiveForSession(session) {
-    if (!session || typeof session.id !== 'string') return false
-    if (!globalLongTurnEnabled() || !subagentDecisionProtocolEnabled()) return false
-    return !isMainSession(session)
+  function findMainParentInfo(agent) {
+    try {
+      let header = sessionHeader(agent?.session)
+      let parentId = typeof header?.parentSession === 'string' ? header.parentSession : undefined
+      const seen = new Set()
+      while (typeof parentId === 'string' && parentId.length > 0 && !seen.has(parentId)) {
+        seen.add(parentId)
+        const state = bySession.get(parentId)
+        const session = state?.session ?? ctx.sessions?.get?.(parentId)
+        const parentHeader = sessionHeader(session)
+        const isMain = state ? state.mainSession === true : isMainSessionHeader(parentHeader)
+        if (isMain) return { sessionId: parentId, state: state ?? null }
+        parentId = typeof parentHeader?.parentSession === 'string' ? parentHeader.parentSession : undefined
+      }
+    } catch { /* contained */ }
+    return null
+  }
+
+  function resolveParentMainAgent(agent) {
+    const parent = findMainParentInfo(agent)
+    if (!parent) return null
+    let targetAgent = parent.state?.agent ?? null
+    if (targetAgent === null) {
+      try {
+        const raw = typeof ctx.agents?.list === 'function' ? ctx.agents.list() : []
+        const list = Array.isArray(raw) ? raw : [...raw]
+        targetAgent = list.find(item => item?.session?.id === parent.sessionId) ?? null
+      } catch { /* contained */ }
+    }
+    if (targetAgent === null) return null
+    return { state: parent.state, agent: targetAgent, sessionId: parent.sessionId }
+  }
+
+  let subagentModule = null
+  try {
+    subagentModule = registerSubagentProtocol({
+      ctx,
+      readEnabled: () => subagentDecisionProtocolEnabled(),
+      isMainSession: (session) => isMainSession(session),
+      resolveParentMain: resolveParentMainAgent,
+      warn: (message) => ctx.logger?.warn?.(message),
+    })
+  } catch (error) {
+    ctx.logger?.warn?.(`turn-resident: subagent protocol module failed: ${String(error)}`)
   }
 
   if (typeof ctx.inject === 'function') {
@@ -3473,28 +3732,18 @@ export function apply(ctx, config = {}) {
     try {
       ctx.inject(['systemPrompt'], (promptCtx) => {
         try {
-          disposeRoundStyle = promptCtx.systemPrompt.section({
-            name: ROUND_REPORT_STYLE_SECTION,
+          disposeMainPolicy = promptCtx.systemPrompt.section({
+            name: MAIN_POLICY_SECTION,
             order: promptCtx.systemPrompt.getSectionOrder('PLAN_POLICY') + 10,
             replacement: '',
-            retirement: 'The turn-resident round-report style contract no longer applies.',
+            retirement: 'The turn-resident main policy no longer applies.',
             text: (context) => {
               const session = context?.session ?? context?.agent?.session
-              return roundStyleActiveForSession(session) ? ROUND_REPORT_STYLE_PROMPT : ''
-            },
-          })
-          disposeSubagentProtocol = promptCtx.systemPrompt.section({
-            name: SUBAGENT_PROTOCOL_SECTION,
-            order: promptCtx.systemPrompt.getSectionOrder('PLAN_POLICY') + 11,
-            replacement: '',
-            retirement: 'The turn-resident subagent decision protocol no longer applies.',
-            text: (context) => {
-              const session = context?.session ?? context?.agent?.session
-              return subagentProtocolActiveForSession(session) ? SUBAGENT_PROTOCOL_PROMPT : ''
+              return mainPolicyActiveForSession(session) ? MAIN_POLICY_PROMPT : ''
             },
           })
         } catch (error) {
-          ctx.logger?.warn?.(`turn-resident: round-report style section failed: ${String(error)}`)
+          ctx.logger?.warn?.(`turn-resident: main policy section failed: ${String(error)}`)
         }
       })
     } catch (error) {
@@ -3503,16 +3752,19 @@ export function apply(ctx, config = {}) {
   }
 
   function cleanup() {
-    if (typeof disposeRoundStyle === 'function') {
-      try { disposeRoundStyle() } catch { /* contained */ }
-      disposeRoundStyle = null
+    if (typeof disposeMainPolicy === 'function') {
+      try { disposeMainPolicy() } catch { /* contained */ }
+      disposeMainPolicy = null
     }
-    if (typeof disposeSubagentProtocol === 'function') {
-      try { disposeSubagentProtocol() } catch { /* contained */ }
-      disposeSubagentProtocol = null
+    if (subagentModule && typeof subagentModule.dispose === 'function') {
+      try { subagentModule.dispose() } catch { /* contained */ }
+      subagentModule = null
     }
     for (const state of [...byAgent.values()]) {
       clearWaitTimers(state)
+      clearDrainTimer(state)
+      try { state.agent.setStopHandler?.(null) } catch { /* contained */ }
+      try { state.agent.setWakeGate?.(null) } catch { /* contained */ }
       if (typeof state.agent.disableTurnResidency === 'function') {
         try { state.agent.disableTurnResidency('unloaded') } catch { /* fail-open */ }
       }

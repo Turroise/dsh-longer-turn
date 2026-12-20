@@ -6,7 +6,7 @@ import { useSyncExternalStore, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './ResidentSettings.module.css'
 
-const DEFAULTS = { globalLongTurnEnabled: true, subagentDecisionProtocol: true } as const
+const DEFAULTS = { globalLongTurnEnabled: true, subagentDecisionProtocol: false } as const
 type ResidentField = keyof typeof DEFAULTS
 
 interface SettingsFeedback {
@@ -23,7 +23,9 @@ export function ResidentSettings({ residentSettings, t }: any) {
   const ready = status === 'ready' && snapshot?.value !== null && typeof snapshot?.value === 'object'
   const writable = snapshot?.writable !== false
   const value = ready ? snapshot.value : {}
-  const read = (field: ResidentField): boolean => value[field] !== false
+  // v0.0.8: subagent protocol is opt-in; a missing field means false, while the
+  // global master switch stays on unless explicitly disabled.
+  const read = (field: ResidentField): boolean => field === 'subagentDecisionProtocol' ? value[field] === true : value[field] !== false
   const startRevision = snapshot?.revision
   const toggle = async (field: ResidentField, next: boolean): Promise<void> => {
     if (pendingField !== null || !ready || !writable) return

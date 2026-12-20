@@ -1,0 +1,49 @@
+/* Draining status line: sits in the composer dock above the input card, using
+   only theme label/status tokens and the same 12px/18px scale as composer hints. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 2px 6px;
+  color: var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-secondary, inherit));
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, currentColor));
+  animation: resident-drain-breathe 1.2s ease-in-out infinite;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@keyframes resident-drain-breathe {
+  0%, to { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; opacity: 0.8; }
+}
+
+:global(body[data-dsh-claude-motion="reduced"]) .dot {
+  animation: none;
+  opacity: 0.8;
+}
+
+@media (max-width: 767px) {
+  .notice {
+    padding-inline: 0;
+  }
+}

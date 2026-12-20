@@ -4,13 +4,16 @@
 Usage:
   profile-migrate.py --patch <cordis.patch.yml> [--state <install-state.json>]
                      [--mode auto|legacy|longer-turn] [--output <path>] [--diff]
+                     [--check] [--keep-config] [--removed-backup <path>]
 
 Read-only unless --output is given (then the migrated text is written there).
 Prints a JSON summary on stdout; --diff prints a unified diff on stderr.
+--check only reports residual `turn-resident` config overrides and exits 0/3.
 """
 import argparse
 import difflib
 import json
+import os
 import re
 import sys
 
@@ -100,6 +103,185 @@ def item_is_ui_row_override(lines, item):
     return bool(keys) and all(k in UI_ALLOWED for k in keys)
 
 
+def _row_id_from_line(line):
+    """Parse `- id: <id>` allowing quotes and a trailing comment."""
+    m = re.match(r"^\s*-\s+id:\s*(['\"]?)([A-Za-z0-9_.-]+)\1\s*(?:#.*)?$", line)
+    return m.group(2) if m else None
+
+
+def _config_override_near(lines, item_start, item_end, scope, context=""):
+    """Find a `config:` mapping belonging to the item item_start..item_end.
+
+    Only key names and line numbers are returned; config values are never
+    included in the result (so they can be reported without leaking secrets).
+    """
+    nonblank = [(i, lines[i]) for i in range(item_start + 1, item_end)
+                if lines[i].strip() and not lines[i].lstrip().startswith("#")]
+    if not nonblank:
+        return None
+    key_indent = min(len(l) - len(l.lstrip(" ")) for _, l in nonblank)
+    for i, line in nonblank:
+        if len(line) - len(line.lstrip(" ")) != key_indent:
+            continue
+        m = re.match(r"^(\s*)config\s*:\s*(.*)$", line)
+        if not m:
+            continue
+        rest = m.group(2).strip()
+        inline = bool(rest) and not rest.startswith("#")
+        ce = i + 1
+        if inline:
+            depth = rest.count("{") - rest.count("}")
+            j = i + 1
+            while j < item_end and depth > 0:
+                lj = lines[j]
+                if lj.strip() and not lj.lstrip().startswith("#"):
+                    depth += lj.count("{") - lj.count("}")
+                    ce = j + 1
+                j += 1
+        else:
+            j = i + 1
+            while j < item_end:
+                lj = lines[j]
+                if lj.strip() and not lj.lstrip().startswith("#"):
+                    if len(lj) - len(lj.lstrip(" ")) <= key_indent:
+                        break
+                    ce = j + 1
+                j += 1
+        keys = []
+        if inline:
+            for tok in re.findall(r"([A-Za-z0-9_]+)\s*:", rest):
+                if tok not in keys:
+                    keys.append(tok)
+        else:
+            for k in range(i + 1, ce):
+                lk = lines[k]
+                if not lk.strip() or lk.lstrip().startswith("#"):
+                    continue
+                if ":" in lk:
+                    key = lk.strip().split(":", 1)[0].strip()
+                    if key and key not in keys:
+                        keys.append(key)
+        return {
+            "scope": scope,
+            "context": context,
+            "idLine": item_start + 1,
+            "configLine": i + 1,
+            "configStart": i,
+            "configEnd": ce,
+            "itemStart": item_start,
+            "itemEnd": item_end,
+            "keys": keys[:20],
+            "inline": inline,
+        }
+    return None
+
+
+def find_turn_resident_config_overrides(lines):
+    """Return top-level and insert-nested `turn-resident` config overrides.
+
+    Only the Host row id `turn-resident` is matched; `turn-resident-ui-chat`
+    (whose config is legitimate) is never reported. Flow-style `config: {...}`
+    is detected too. Values are not returned.
+    """
+    found = []
+    n = len(lines)
+    i = 0
+    while i < n:
+        if lines[i].startswith("- "):
+            j = i + 1
+            while j < n and not lines[j].startswith("- ") and not lines[j].startswith("#"):
+                j += 1
+            k = j
+            while k > i + 1 and not lines[k - 1].strip():
+                k -= 1
+            rid = _row_id_from_line(lines[i])
+            if rid == "turn-resident":
+                o = _config_override_near(lines, i, k, "top", "top-level")
+                if o:
+                    found.append(o)
+            elif lines[i].strip() == "- insert:":
+                c = i + 1
+                while c < k:
+                    m = re.match(r"^(\s*)-\s+id:\s*(.*)$", lines[c])
+                    if m:
+                        cind = len(m.group(1))
+                        cid = m.group(2).strip().strip("'\"").split("#", 1)[0].strip()
+                        ce = c + 1
+                        while ce < k and (not lines[ce].strip() or
+                                          len(lines[ce]) - len(lines[ce].lstrip(" ")) > cind):
+                            ce += 1
+                        ck = ce
+                        while ck > c + 1 and not lines[ck - 1].strip():
+                            ck -= 1
+                        if cid == "turn-resident":
+                            o = _config_override_near(lines, c, ck, "insert", "insert child")
+                            if o:
+                                found.append(o)
+                        c = ce
+                    else:
+                        c += 1
+            i = j
+        else:
+            i += 1
+    return found
+
+
+def _item_direct_keys(lines, start, end):
+    nonblank = [(i, lines[i]) for i in range(start + 1, end)
+                if lines[i].strip() and not lines[i].lstrip().startswith("#")]
+    if not nonblank:
+        return []
+    key_indent = min(len(l) - len(l.lstrip(" ")) for _, l in nonblank)
+    keys = []
+    for _, line in nonblank:
+        if len(line) - len(line.lstrip(" ")) == key_indent and ":" in line:
+            keys.append(line.strip().split(":", 1)[0].strip())
+    return keys
+
+
+def clean_turn_resident_config(lines, keep_config=False):
+    """Safely strip config overrides from `turn-resident` rows.
+
+    Returns (new_lines, removed_blocks, removed_summaries, unresolved).
+    Removed blocks contain raw values only for the backup file; summaries
+    contain key names and line numbers only.
+    """
+    overrides = find_turn_resident_config_overrides(lines)
+    work = list(lines)
+    removed_blocks = []
+    removed = []
+    unresolved = []
+    if not overrides:
+        return work, removed_blocks, removed, unresolved
+    # Process bottom-up so earlier line numbers stay valid.
+    for o in sorted(overrides, key=lambda x: (x["itemStart"], x["configStart"]), reverse=True):
+        base = {k: o[k] for k in ("scope", "context", "idLine", "configLine", "keys", "inline")}
+        if keep_config:
+            unresolved.append(base)
+            continue
+        if o["scope"] == "top":
+            keys = _item_direct_keys(work, o["itemStart"], o["itemEnd"])
+            others = [k for k in keys if k not in ("name", "config")]
+            if not others:
+                block = work[o["itemStart"]:o["itemEnd"]]
+                removed_blocks.append("\n".join(block))
+                del work[o["itemStart"]:o["itemEnd"]]
+                removed.append({**base, "action": "row-removed"})
+            else:
+                block = work[o["configStart"]:o["configEnd"]]
+                removed_blocks.append("\n".join(block))
+                del work[o["configStart"]:o["configEnd"]]
+                removed.append({**base, "action": "config-removed", "keptKeys": others})
+        else:
+            block = work[o["configStart"]:o["configEnd"]]
+            removed_blocks.append("\n".join(block))
+            del work[o["configStart"]:o["configEnd"]]
+            removed.append({**base, "action": "config-removed"})
+    for o in find_turn_resident_config_overrides(work):
+        unresolved.append({k: o[k] for k in ("scope", "context", "idLine", "configLine", "keys", "inline")})
+    return work, removed_blocks, removed, unresolved
+
+
 def item_is_insert(lines, item, mode):
     if lines[item[0]].strip() != "- insert:":
         return None
@@ -150,6 +332,9 @@ def migrate(text, opts, mode):
         "remainingTopLevelEntries": 0,
         "warnings": [],
         "legacyRemaining": [],
+        "turnResidentConfigOverrides": [],
+        "turnResidentConfigRemoved": [],
+        "turnResidentConfigUnresolved": [],
     }
     # fresh-generated files: drop the header line and treat the rest as one block
     fresh = False
@@ -200,6 +385,22 @@ def migrate(text, opts, mode):
         out_lines.pop()
     if not any(l.strip() for l in out_lines):
         out_lines = ["[]"] if fresh else []
+    # Detect and safely clean residual `config:` on Host `turn-resident` rows
+    # (top-level or nested in `- insert:`), including flow-style maps. The
+    # removed raw block is kept only for the backup file, never printed.
+    for o in find_turn_resident_config_overrides(out_lines):
+        summary["turnResidentConfigOverrides"].append(
+            {k: o[k] for k in ("scope", "context", "idLine", "configLine", "keys", "inline")})
+    out_lines, removed_blocks, removed, unresolved = clean_turn_resident_config(
+        out_lines, keep_config=bool(opts.get("keep_config")))
+    summary["turnResidentConfigRemoved"] = removed
+    summary["turnResidentConfigUnresolved"] = unresolved
+    if removed:
+        summary["warnings"].append(
+            "removed residual config override from turn-resident row (defaults come from Host Config schema); "
+            "a backup was requested by the caller and no values were printed")
+    if unresolved:
+        summary["ok"] = False
     out = "\n".join(out_lines) + ("\n" if out_lines else "")
     # count remaining top-level entries and detect leftover legacy bits
     summary["remainingTopLevelEntries"] = sum(1 for l in out_lines if l.startswith("- "))
@@ -208,12 +409,17 @@ def migrate(text, opts, mode):
             summary["legacyRemaining"].append(f"marker:{l.strip()}")
         if "turn-resident/runtime" in l:
             summary["legacyRemaining"].append(f"legacy-path:{l.strip()[:120]}")
-        if re.match(r"^\s*- id:\s*(turn-resident-agent-loop|turn-resident|turn-watcher|turn-resident-ui-chat)\b", l):
+        if re.match(r"^\s*- id:\s*(turn-resident-agent-loop|turn-watcher|turn-resident-ui-chat)\b", l):
             summary["legacyRemaining"].append(f"legacy-row:{l.strip()[:120]}")
+        elif _row_id_from_line(l) == "turn-resident":
+            # A cleaned row without config is preserved for non-config custom
+            # fields; report a warning (key names only) instead of failing.
+            summary["warnings"].append(
+                f"preserved turn-resident row without config at line {idx + 1}; defaults come from Host Config schema")
     if summary["legacyRemaining"]:
         summary["ok"] = False
-    summary["warnings"] = opts.get("warnings", [])
-    return out, summary
+    summary["warnings"] = summary["warnings"] + opts.get("warnings", [])
+    return out, summary, removed_blocks
 
 
 def main():
@@ -224,6 +430,12 @@ def main():
     ap.add_argument("--output")
     ap.add_argument("--diff", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--check", action="store_true",
+                    help="read-only: report residual turn-resident config overrides (exit 3 if any)")
+    ap.add_argument("--keep-config", action="store_true",
+                    help="do not clean residual turn-resident config; report and fail")
+    ap.add_argument("--removed-backup",
+                    help="write raw removed config blocks here (mode 600; values are never printed)")
     args = ap.parse_args()
     opts = {}
     if args.state:
@@ -237,7 +449,35 @@ def main():
             print(json.dumps({"ok": False, "error": f"cannot read state: {exc}"}))
             return 2
     text = open(args.patch, encoding="utf-8", errors="replace").read()
-    out, summary = migrate(text, opts, args.mode)
+    if args.check:
+        overrides = [
+            {k: o[k] for k in ("scope", "context", "idLine", "configLine", "keys", "inline")}
+            for o in find_turn_resident_config_overrides(text.splitlines())
+        ]
+        print(json.dumps({
+            "ok": not overrides,
+            "check": True,
+            "turnResidentConfigOverrides": overrides,
+            "note": "read-only; turn-resident config overrides cause configEditor settings saves to fail",
+        }, ensure_ascii=False))
+        return 0 if not overrides else 3
+    if args.keep_config:
+        opts["keep_config"] = True
+    out, summary, removed_blocks = migrate(text, opts, args.mode)
+    if args.removed_backup and removed_blocks:
+        try:
+            fd = os.open(args.removed_backup, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as bf:
+                bf.write("# Removed residual turn-resident config blocks (values preserved only here)\n")
+                bf.write("\n\n".join(removed_blocks))
+                bf.write("\n")
+            os.chmod(args.removed_backup, 0o600)
+            summary["removedBackup"] = args.removed_backup
+        except OSError as exc:
+            summary["ok"] = False
+            summary["error"] = f"cannot write removed-config backup: {exc}"
+            print(json.dumps(summary, ensure_ascii=False))
+            return 2
     if args.diff:
         diff = list(difflib.unified_diff(
             text.splitlines(), out.splitlines(),

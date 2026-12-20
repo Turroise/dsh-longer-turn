@@ -40,6 +40,8 @@
 #   --genui-dir <dir>          override path of @changfenhuang/dsh-genui
 #   --allow-real-profile       explicitly allow installing into the real ~/.dsh
 #                              (web profile only, no --fresh-profile/--shadow)
+#   --keep-residual-config     do not clean residual `config:` on profile
+#                              `turn-resident` rows; report them and fail
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -66,6 +68,7 @@ GENUI_DIR=""
 EXTRA_INSERTS=()
 ALLOW_REAL=0
 UPGRADE=0
+KEEP_RESIDUAL_CONFIG=0
 
 usage() { awk 'NR>1 && /^set -euo pipefail$/{exit} NR>1{print}' "$0"; exit 2; }
 
@@ -87,6 +90,7 @@ while [ "$#" -gt 0 ]; do
     --theme-dir) THEME_DIR=${2:?}; shift 2 ;;
     --genui-dir) GENUI_DIR=${2:?}; shift 2 ;;
     --allow-real-profile) ALLOW_REAL=1; shift ;;
+    --keep-residual-config) KEEP_RESIDUAL_CONFIG=1; shift ;;
     -h|--help) usage ;;
     *) echo "unknown option: $1" >&2; usage ;;
   esac
@@ -235,6 +239,19 @@ cp -a "$BUNDLE_SRC" "$STAGED_BUNDLE"
 # package's own manifest/node_modules in the source tree are never touched.
 ln -sfn "$LINK_NM" "$STAGED_BUNDLE/node_modules"
 
+# The bundle's Host row must not carry a config: override; a patch-level
+# config on `turn-resident` makes the settings page fail to save
+# ("overridden by a home patch or command-line overlay"). Defaults come from
+# the Host Config schema.
+BUNDLE_PATCH="$STAGED_BUNDLE/cordis.patch.yml"
+if [ -f "$BUNDLE_PATCH" ]; then
+  if ! BUNDLE_CFG_JSON=$(python3 "$SCRIPT_DIR/profile-migrate.py" --check --patch "$BUNDLE_PATCH"); then
+    echo "ERROR: bundle cordis.patch.yml has a config: override on the turn-resident row." >&2
+    echo "       Remove it (defaults come from Host Config schema): $BUNDLE_CFG_JSON" >&2
+    exit 8
+  fi
+fi
+
 # ---- profile init ----------------------------------------------------------
 BIN="$DSH_INSTALL/lib/bin.js"
 [ -n "$SHADOW" ] && BIN="$SHADOW/lib/bin.js"
@@ -264,6 +281,21 @@ mkdir -p "$BK"
 HAD_PKG=0; HAD_PATCH=0
 if [ -f "$PROFILE_DIR/package.json" ]; then cp -a "$PROFILE_DIR/package.json" "$BK/package.json"; HAD_PKG=1; fi
 if [ -f "$PROFILE_DIR/cordis.patch.yml" ]; then cp -a "$PROFILE_DIR/cordis.patch.yml" "$BK/cordis.patch.yml"; HAD_PATCH=1; fi
+
+# Home patch is read-only here: report a residual turn-resident config override
+# so the user knows the settings page may be overridden. Never modify it.
+HOME_PATCH="$DSH_HOME/cordis.patch.yml"
+if [ -f "$HOME_PATCH" ]; then
+  set +e
+  HOME_CFG_JSON=$(python3 "$SCRIPT_DIR/profile-migrate.py" --check --patch "$HOME_PATCH")
+  HOME_CFG_RC=$?
+  set -e
+  if [ "$HOME_CFG_RC" = 3 ]; then
+    echo "WARNING: home patch $HOME_PATCH has a config: override on the turn-resident row;" >&2
+    echo "         DSH settings/configEditor may reject saves for this bundle. Remove that config: block manually." >&2
+    echo "         details (keys/line numbers only): $HOME_CFG_JSON" >&2
+  fi
+fi
 
 # Resolve optional read-only plugin packages before writing anything.
 THEME_SRC=""; GENUI_SRC=""; WS_SRC=""
@@ -467,6 +499,10 @@ REMAIN_ENTRIES=0
 if [ "$FRESH" != 1 ] && [ -f "$PATCH_FILE" ]; then
   MIGRATED=$(mktemp)
   MIG_ARGS=(--patch "$PATCH_FILE" --mode auto --output "$MIGRATED")
+  MIG_ARGS+=(--removed-backup "$BK/turn-resident-config.removed.yml")
+  if [ "$KEEP_RESIDUAL_CONFIG" = 1 ]; then
+    MIG_ARGS+=(--keep-config)
+  fi
   if [ -n "$PATCH_STATE" ] && [ -f "$PATCH_STATE" ]; then
     MIG_ARGS+=(--state "$PATCH_STATE")
   fi
@@ -480,7 +516,22 @@ try:
     summary = json.loads(sys.argv[1])
 except Exception as exc:
     raise SystemExit(f"invalid migration summary: {exc}")
+if summary.get('turnResidentConfigRemoved'):
+    removed = summary['turnResidentConfigRemoved']
+    keys = sorted({k for r in removed for k in (r.get('keys') or [])})
+    print(f"WARN: removed residual config override from turn-resident row (keys: {keys}); "
+          f"backup: {summary.get('removedBackup')}", file=sys.stderr)
+for w in summary.get('warnings') or []:
+    print(f"NOTE: {w}", file=sys.stderr)
 if not summary.get('ok'):
+    unresolved = summary.get('turnResidentConfigUnresolved') or []
+    if unresolved:
+        locs = [f"{u.get('scope')}@line {u.get('idLine')} keys={u.get('keys')}" for u in unresolved]
+        raise SystemExit(
+            "profile migration left residual turn-resident config override in place: "
+            + "; ".join(locs)
+            + " — remove the config: block from the `- id: turn-resident` row "
+              "(defaults come from Host Config schema); rerun with --keep-residual-config only for inspection")
     raise SystemExit(f"profile migration left turn-resident content in place: {summary.get('legacyRemaining')}")
 PY
   REMAIN_ENTRIES=$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["remainingTopLevelEntries"])' "$MIG_JSON")

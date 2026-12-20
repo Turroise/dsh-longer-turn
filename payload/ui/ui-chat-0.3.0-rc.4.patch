@@ -39,7 +39,7 @@ diff -ruN a/src/chat-settings.ts b/src/chat-settings.ts
    // Missing and unrecognized modes defer to the client's default.
 diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 --- a/src/client/apply.ts	2026-12-18 11:05:37.679575414 +0800
-+++ b/src/client/apply.ts	2026-12-19 22:55:46.939873927 +0800
++++ b/src/client/apply.ts	2026-12-20 15:34:26.974392865 +0800
 @@ -23,6 +23,7 @@
  import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
  import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -57,15 +57,16 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  import { en, ja, es, fr, de, ru, pt, NS, zh } from './locale.ts'
  import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
  import { createChatStore } from './stores.ts'
-@@ -53,6 +56,7 @@
+@@ -53,6 +56,8 @@
  import { useTurnDataValue } from './chat/use-turn-data.ts'
  import { bindDisclosure } from './chat/use-disclosure.ts'
  import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
-+import { setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
++import { EMPTY_LIVE_STATUS, setResidentLiveStatus, setResidentNodeGate, type ResidentLiveStatus } from './resident/resident-turn.ts'
++import { ResidentDrainNotice } from './chat/ResidentDrainNotice.tsx'
  
  /** Bind group and header visibility to the viewport of one flow render. */
  export const CHAT_FLOW_INJECT: ChatFlowInjected = {
-@@ -66,6 +70,37 @@
+@@ -66,6 +71,37 @@
    },
  }
  
@@ -103,7 +104,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
  /** Bind node-local sources and forward the flow's existing visibility hook. */
  export const CHAT_NODE_INJECT: ChatNodeInjected = {
    hooks: {
-@@ -91,6 +126,239 @@
+@@ -91,6 +127,332 @@
  export function apply(ctx: Context): void {
    const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
    let quotaNoticeSeq = 0
@@ -112,6 +113,8 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    readonly enabled: ReturnType<typeof createSnapshotStore<boolean>>
 +    /** Host status mainSession (root/main true; child/subagent false). */
 +    readonly mainSession: ReturnType<typeof createSnapshotStore<boolean>>
++    /** Latest parsed Host status snapshot (draining/finish/stop fields included). */
++    readonly live: ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>
 +    binding?: SessionBinding | undefined
 +    stop?: (() => void) | undefined
 +    refresh: () => Promise<void>
@@ -130,7 +133,8 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    const value = residentConfigForm.getSnapshot().value
 +    return {
 +      globalLongTurnEnabled: value?.globalLongTurnEnabled !== false,
-+      subagentDecisionProtocol: value?.subagentDecisionProtocol !== false,
++      // v0.0.8: subagent decision protocol is opt-in (default false).
++      subagentDecisionProtocol: value?.subagentDecisionProtocol === true,
 +    }
 +  }
 +  const residentGlobal = createSnapshotStore<ResidentGlobalConfig>(readResidentConfig())
@@ -206,6 +210,15 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    const finishDetach = value?.finishDetach === true || wait.finishDetach === true
 +    const finishOutcome = value?.finishOutcome === 'complete' || value?.finishOutcome === 'gate' ? value.finishOutcome as 'complete' | 'gate' : null
 +    const finishReminderCount = Number.isFinite(value?.finishReminderCount) ? Math.max(0, Number(value.finishReminderCount)) : 0
++    const draining = value?.draining === true
++    const drainRequestedAt = typeof value?.drainRequestedAt === 'number' && Number.isFinite(value.drainRequestedAt)
++      ? (value.drainRequestedAt < 1e12 ? value.drainRequestedAt * 1000 : value.drainRequestedAt)
++      : null
++    const drainReason = firstString(value?.drainReason, wait.drainReason)
++    const gracefulStopAvailable = typeof value?.gracefulStopAvailable === 'boolean' ? value.gracefulStopAvailable : undefined
++    const drainOutcome = value?.drainOutcome === 'summarized' || value?.drainOutcome === 'forced' ? value.drainOutcome as 'summarized' | 'forced' : null
++    const stopRequested = value?.stopRequested === true
++    const drainSummary = firstString(value?.drainSummary, wait.drainSummary)
 +    return {
 +      mode,
 +      pendingHolds,
@@ -221,6 +234,13 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      finishDetach,
 +      finishOutcome,
 +      finishReminderCount,
++      draining,
++      drainRequestedAt,
++      drainReason,
++      gracefulStopAvailable,
++      drainOutcome,
++      stopRequested,
++      drainSummary,
 +    }
 +  }
 +  const readResidentSwitch = async (sessionId: SessionId): Promise<void> => {
@@ -256,7 +276,9 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      if (latest && current !== undefined) syncResidentGate(sessionId, current)
 +      // Auto-mode live hints for the outer header (display only; events remain authoritative).
 +      if (latest && value !== null && typeof value === 'object') {
-+        setResidentLiveStatus(residentNodeStoreFor(sessionId), parseLiveStatus(value))
++        const parsed = parseLiveStatus(value)
++        current.live.set(parsed)
++        setResidentLiveStatus(residentNodeStoreFor(sessionId), parsed)
 +      }
 +    } catch { /* keep the default/current value */ }
 +  }
@@ -315,7 +337,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    const id = String(sessionId)
 +    let entry = residentSwitchStores.get(id)
 +    if (entry === undefined) {
-+      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
++      entry = { enabled: createSnapshotStore<boolean>(true), mainSession: createSnapshotStore<boolean>(true), live: createSnapshotStore<ResidentLiveStatus>(EMPTY_LIVE_STATUS), refresh: () => readResidentSwitch(sessionId), enabledEpoch: 0, enabledInitialized: false, statusSeq: 0 }
 +      residentSwitchStores.set(id, entry)
 +    }
 +    bindResidentSwitchSubscriptions(sessionId, entry)
@@ -336,6 +358,78 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +    const next = typeof value?.enabled === 'boolean' ? value.enabled : typeof value?.value?.enabled === 'boolean' ? value.value.enabled : enabled
 +    applyResidentSwitchValue(sessionId, next)
 +  }
++  // v0.0.8 graceful stop: intercept the shared session.cancel used by the
++  // official stop button and Esc-Esc (ui-conversation). First stop on a
++  // resident-capable main session asks Host `turnResident/stop` graceful; any
++  // rejection/unavailable RPC falls back to the native cancel unchanged.
++  // A second stop while draining requests force, then falls back to native
++  // cancel (the kernel also turns cancel into force while draining). Child
++  // subagent cancels route through subagents.interruptByUser and are untouched.
++  const setEntryLive = (sessionId: string, entry: ResidentSwitchEntry, next: ResidentLiveStatus): void => {
++    entry.live.set(next)
++    setResidentLiveStatus(residentNodeStoreFor(sessionId as SessionId), next)
++  }
++  const callResidentStop = async (sessionId: string, mode: 'graceful' | 'force'): Promise<any | null> => {
++    try {
++      const result = await ctx.connection.rpc.call('/api', 'turnResident/stop', { args: { sessionId, mode } })
++      if (!result.ok) return null
++      const raw = result.value as any
++      const value = raw?.value !== undefined && raw?.value !== null && typeof raw.value === 'object' && typeof raw?.accepted !== 'boolean' ? raw.value : raw
++      return value !== null && typeof value === 'object' && typeof value.accepted === 'boolean' ? value : null
++    } catch { return null }
++  }
++  let stopWrapperInstalled = false
++  const installResidentStopWrapper = (): void => {
++    if (stopWrapperInstalled) return
++    const remote = ctx.remote as any
++    const service = remote?.session
++    if (service === undefined || service === null || typeof service.cancel !== 'function') return
++    const descriptor = Object.getOwnPropertyDescriptor(service, 'cancel')
++    if (descriptor !== undefined && descriptor.configurable === false) return
++    const original = service.cancel.bind(service)
++    const wrapper = async (request: any) => {
++      const sessionId = String(request?.sessionId ?? '')
++      const entry = residentSwitchStores.get(sessionId)
++      if (entry === undefined) return original(request)
++      const live = entry.live.getSnapshot()
++      const effective = entry.enabled.getSnapshot() && entry.mainSession.getSnapshot() && residentGlobal.getSnapshot().globalLongTurnEnabled
++      if (live.draining === true) {
++        const forced = await callResidentStop(sessionId, 'force')
++        if (forced?.accepted === true) {
++          setEntryLive(sessionId, entry, { ...live, draining: false, drainOutcome: 'forced', stopRequested: true, drainRequestedAt: null })
++          return { ok: true, value: { accepted: true } }
++        }
++        return original(request)
++      }
++      // Standby/ordinary turns report gracefulStopAvailable:false (or no
++      // resident context); those stops stay native and immediate.
++      const graceEligible = effective && (live.gracefulStopAvailable === true
++        || (live.gracefulStopAvailable === undefined && (live.mode === 'auto' || live.turnAuto || live.waiting)))
++      if (graceEligible) {
++        const graceful = await callResidentStop(sessionId, 'graceful')
++        if (graceful?.accepted === true) {
++          setEntryLive(sessionId, entry, {
++            ...live, draining: true, drainReason: 'user', drainRequestedAt: Date.now(),
++            stopRequested: true, drainOutcome: null,
++          })
++          return { ok: true, value: { accepted: true } }
++        }
++      }
++      return original(request)
++    }
++    try {
++      Object.defineProperty(service, 'cancel', { configurable: true, enumerable: true, writable: true, value: wrapper })
++      stopWrapperInstalled = true
++      ctx.effect(() => () => {
++        try {
++          if (descriptor !== undefined) Object.defineProperty(service, 'cancel', descriptor)
++          else Reflect.deleteProperty(service, 'cancel')
++        } catch { /* service already disposed */ }
++        stopWrapperInstalled = false
++      }, 'ui-chat: resident graceful stop wrapper')
++    } catch { /* remote service is not configurable: native/kernel stop remains authoritative */ }
++  }
++  installResidentStopWrapper()
 +  ctx.effect(() => () => {
 +    for (const entry of residentSwitchStores.values()) entry.stop?.()
 +    residentSwitchStores.clear()
@@ -343,7 +437,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    // Each hold is its own token, so a release can only drop the hold it was
    // issued for: one arriving after a dismissal or a later acquisition leaves
    // that newer hold alone.
-@@ -160,12 +428,46 @@
+@@ -160,12 +522,46 @@
    const t = ctx.locale.bind(NS)
    const chatStore = createChatStore()
    const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
@@ -391,7 +485,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    ctx.inject(['sidebarRightTabs'], (scope) => {
      const tabs = scope.sidebarRightTabs
      const browserAvailable: ObservableSnapshot<boolean> = {
-@@ -189,7 +491,7 @@
+@@ -189,7 +585,7 @@
      }, LinkOpeningRow))
    })
    const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
@@ -400,7 +494,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
    const performancePolicy = new PerformanceUsagePolicy(chatSettings)
    ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
    const performanceUsage = performancePolicy.mode
-@@ -220,10 +522,12 @@
+@@ -220,10 +616,12 @@
          transcriptView: transcriptView.mode,
          collapseTiming: transcriptView.collapseTiming,
          foldedReplies: transcriptView.foldedReplies,
@@ -413,7 +507,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
      }),
    }, TranscriptViewRow))
  
-@@ -249,6 +553,7 @@
+@@ -249,6 +647,7 @@
      inject: (sessionId: SessionId): ChatFlowDataInjected => {
        const binding = ctx.sessions.binding(sessionId)
        if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -421,7 +515,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
        return { ...nodeSources(binding), hooks: { presentation, connectionState } }
      },
    }, ChatFlow))
-@@ -270,6 +575,7 @@
+@@ -270,6 +669,7 @@
        inject: (sessionId: SessionId): ChatViewInjected => {
          const binding = ctx.sessions.binding(sessionId)
          if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
@@ -429,7 +523,7 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
          const session = binding.session
          const chat = chatSource(binding)
          return {
-@@ -366,6 +672,22 @@
+@@ -366,6 +766,32 @@
        name: 'conversation.composer.dock', id: 'usage', order: 1, locale: NS, inject: statPillInject,
      }, UsagePill)
    })
@@ -449,6 +543,16 @@ diff -ruN a/src/client/apply.ts b/src/client/apply.ts
 +      }
 +    },
 +  }, ResidentSessionSwitch))
++
++  // Draining notice above the composer card (conversation.input.dock), shown
++  // only while the current session's Host status reports draining:true.
++  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
++    name: 'conversation.input.dock', id: 'resident-drain', order: 5, locale: NS,
++    inject: (sessionId: SessionId) => {
++      const entry = ensureResidentSwitch(sessionId)
++      return { residentDrain: entry.live }
++    },
++  }, ResidentDrainNotice))
  
    ctx.slots.inject('conversation.approval.detail', () =>
      ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))
@@ -980,7 +1084,7 @@ diff -ruN a/src/client/chat/ChatGroupSeat.tsx b/src/client/chat/ChatGroupSeat.ts
      </div>
 diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 --- a/src/client/chat/ChatNodeSeat.tsx	2026-12-18 11:05:38.010583669 +0800
-+++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-18 23:42:56.129458780 +0800
++++ b/src/client/chat/ChatNodeSeat.tsx	2026-12-20 15:33:35.890163179 +0800
 @@ -8,10 +8,15 @@
  import type { ChatNodeStore } from '../contract/snapshot.ts'
  import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -1246,7 +1350,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
        cwd,
        openFile,
        inspectCall,
-@@ -149,11 +304,46 @@
+@@ -149,11 +304,55 @@
        loadImage,
        turnProcess,
        stepRunsGrouped: stepRunsGroupedHere,
@@ -1271,6 +1375,15 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
 +          recentWake: liveStatus.recentWake,
 +          emptyWakeCount: liveStatus.emptyWakeCount,
 +          finishDetach: liveStatus.finishDetach,
++          finishOutcome: liveStatus.finishOutcome ?? null,
++          finishReminderCount: liveStatus.finishReminderCount ?? 0,
++          draining: liveStatus.draining === true,
++          drainRequestedAt: liveStatus.drainRequestedAt ?? null,
++          drainReason: liveStatus.drainReason ?? null,
++          gracefulStopAvailable: liveStatus.gracefulStopAvailable,
++          drainOutcome: liveStatus.drainOutcome ?? null,
++          stopRequested: liveStatus.stopRequested === true,
++          drainSummary: liveStatus.drainSummary ?? null,
 +          entries: displayEntries,
 +          ...(roundCount === undefined ? {} : { roundCount }),
 +          ...(turnStats === undefined ? {} : { stats: turnStats }),
@@ -1294,7 +1407,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
    // Runtime dispatch owns the correlation: every Node's discriminant is the
    // keyed-slot entry passed alongside that same Node. TypeScript does not
    // distribute an object containing a union into a union of objects itself.
-@@ -162,7 +352,9 @@
+@@ -162,7 +361,9 @@
    return (
      <div
        ref={wrapperRef}
@@ -1305,7 +1418,7 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
        data-chat-anchor-key={flowKey}
        data-chat-flow-key={flowKey}
        data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
-@@ -172,6 +364,15 @@
+@@ -172,6 +373,15 @@
        data-chat-turn={turn}
        data-turn-process-member={processMember || undefined}
        data-turn-process-hidden={processHidden || undefined}
@@ -2472,6 +2585,85 @@ diff -ruN a/src/client/chat/Resident.module.css b/src/client/chat/Resident.modul
 +    overflow-wrap: anywhere;
 +  }
 +}
+diff -ruN a/src/client/chat/ResidentDrainNotice.module.css b/src/client/chat/ResidentDrainNotice.module.css
+--- a/src/client/chat/ResidentDrainNotice.module.css	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentDrainNotice.module.css	2026-12-20 15:32:54.486166514 +0800
+@@ -0,0 +1,49 @@
++/* Draining status line: sits in the composer dock above the input card, using
++   only theme label/status tokens and the same 12px/18px scale as composer hints. */
++.notice {
++  display: flex;
++  align-items: center;
++  gap: 7px;
++  box-sizing: border-box;
++  min-width: 0;
++  max-width: 100%;
++  padding: 2px 2px 6px;
++  color: var(--dsw-alias-state-warn-primary, var(--dsw-alias-label-secondary, inherit));
++  font-size: 12px;
++  line-height: 18px;
++  font-variant-numeric: tabular-nums;
++}
++
++.dot {
++  flex: none;
++  width: 5px;
++  height: 5px;
++  border-radius: 50%;
++  background: var(--dsh-claude-status-awaiting, var(--dsw-alias-state-warn-primary, currentColor));
++  animation: resident-drain-breathe 1.2s ease-in-out infinite;
++}
++
++.text {
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++
++@keyframes resident-drain-breathe {
++  0%, to { opacity: 0.3; }
++  50% { opacity: 1; }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .dot { animation: none; opacity: 0.8; }
++}
++
++:global(body[data-dsh-claude-motion="reduced"]) .dot {
++  animation: none;
++  opacity: 0.8;
++}
++
++@media (max-width: 767px) {
++  .notice {
++    padding-inline: 0;
++  }
++}
+diff -ruN a/src/client/chat/ResidentDrainNotice.tsx b/src/client/chat/ResidentDrainNotice.tsx
+--- a/src/client/chat/ResidentDrainNotice.tsx	1970-01-01 08:00:00.000000000 +0800
++++ b/src/client/chat/ResidentDrainNotice.tsx	2026-12-20 15:32:54.483166442 +0800
+@@ -0,0 +1,22 @@
++/** Draining notice above the composer: shown while a graceful stop is generating its wrap-up summary. */
++import { useSyncExternalStore } from 'react'
++import css from './ResidentDrainNotice.module.css'
++
++export function ResidentDrainNotice({ residentDrain, t }: any) {
++  const live = useSyncExternalStore(residentDrain.subscribe, residentDrain.getSnapshot) as any
++  if (live?.draining !== true) return null
++  const notice = t('resident.draining.notice')
++  return (
++    <div
++      className={css.notice}
++      role="status"
++      aria-live="polite"
++      data-resident-draining="true"
++      data-resident-drain-reason={typeof live.drainReason === 'string' && live.drainReason !== '' ? live.drainReason : undefined}
++      data-resident-drain-requested-at={typeof live.drainRequestedAt === 'number' ? String(live.drainRequestedAt) : undefined}
++    >
++      <span className={css.dot} aria-hidden="true" />
++      <span className={css.text}>{notice}</span>
++    </div>
++  )
++}
 diff -ruN a/src/client/chat/ResidentSessionSwitch.module.css b/src/client/chat/ResidentSessionSwitch.module.css
 --- a/src/client/chat/ResidentSessionSwitch.module.css	1970-01-01 08:00:00.000000000 +0800
 +++ b/src/client/chat/ResidentSessionSwitch.module.css	2026-12-17 13:12:30.405315535 +0800
@@ -2613,8 +2805,8 @@ diff -ruN a/src/client/chat/ResidentSessionSwitch.tsx b/src/client/chat/Resident
 +}
 diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.tsx
 --- a/src/client/chat/ResidentViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/ResidentViews.tsx	2026-12-19 22:56:30.680968874 +0800
-@@ -0,0 +1,362 @@
++++ b/src/client/chat/ResidentViews.tsx	2026-12-20 15:39:15.533338972 +0800
+@@ -0,0 +1,372 @@
 +/** Renderers for the turn-resident outer process control and per-entry headers. */
 +import { memo, useCallback, useEffect, useState } from 'react'
 +import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -2792,7 +2984,13 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +  if (resident === undefined || resident.active !== true) return null
 +  if (turnData?.hasProcess === false) return null
 +  const roundCount = typeof resident.roundCount === 'number' ? resident.roundCount : 0
-+  const status = residentTurnStatus(turnData)
++  const baseStatus = residentTurnStatus(turnData)
++  // v0.0.8 graceful stop: a successful wrap-up ends the DSH turn as completed
++  // while Host status reports drainOutcome:'summarized' / stopRequested:true;
++  // the outer process row shows Stopped for that outcome (force ends via
++  // interrupted/cancelled and already resolves to Stopped).
++  const stoppedByDrain = resident.stopRequested === true || resident.drainOutcome === 'summarized'
++  const status = stoppedByDrain && baseStatus === 'completed' ? 'stopped' : baseStatus
 +  const durationMs = residentTurnDurationMs(turnData, live ? now : undefined)
 +  const durationText = formatDuration(durationMs, t)
 +  const headerText = t('resident.header.status', { status: t(`resident.status.label.${status}`), duration: durationText })
@@ -2874,6 +3072,10 @@ diff -ruN a/src/client/chat/ResidentViews.tsx b/src/client/chat/ResidentViews.ts
 +        data-resident-pending-holds={resident.pendingHolds?.length ? resident.pendingHolds.join('|') : undefined}
 +        data-resident-finish-outcome={resident.finishOutcome ?? undefined}
 +        data-resident-finish-reminders={resident.finishReminderCount > 0 ? String(resident.finishReminderCount) : undefined}
++        data-resident-outer-draining={resident.draining === true ? 'true' : undefined}
++        data-resident-drain-outcome={resident.drainOutcome ?? undefined}
++        data-resident-stop-requested={resident.stopRequested === true ? 'true' : undefined}
++        data-resident-drain-reason={resident.drainReason ?? undefined}
 +        {...waitAttrs}
 +        title={waitingActive && waitText !== ''
 +          ? `${headerText} — ${waitText}`
@@ -3685,8 +3887,8 @@ diff -ruN a/src/client/conversation-nodes/turn-process-presentation.ts b/src/cli
      hasExternalProcess,
 diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 --- a/src/client/locale.ts	2026-12-18 11:05:37.824579031 +0800
-+++ b/src/client/locale.ts	2026-12-19 22:54:24.720815783 +0800
-@@ -5,6 +5,85 @@
++++ b/src/client/locale.ts	2026-12-20 15:32:54.473166201 +0800
+@@ -5,6 +5,86 @@
  
  /** Simplified Chinese dictionary and key-set source of truth. */
  export const zh = {
@@ -3721,12 +3923,13 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} 轮',
 +  'resident.switch.label': '长轮次模式',
 +  'resident.switch.hint': '按会话开启/关闭长轮次过程展示；默认开启',
++  'resident.draining.notice': '正在生成收尾总结（再次点击立即强停）',
 +  'resident.settings.title': '长轮次模式',
 +  'resident.settings.description': '控制主代理会话的长轮次生命周期与过程收纳，以及子代理的自主决策协议。',
 +  'resident.settings.global.label': '全局长轮次',
 +  'resident.settings.global.description': '开启：所有主代理会话自动启用长轮次；仍可在每个会话输入框下方单独关闭（opt-out）。关闭：全局停用本插件功能，所有会话立即还原 DSH 原生表现；输入框开关与 /long-turn 均不可用。',
-+  'resident.settings.subagent.label': '子代理决策协议',
-+  'resident.settings.subagent.description': '开启：子代理/子会话接收 Lead/Executor 决策协议提示，并可用 turn_resident_lead_decision 批量上报重大闸门（[NEED_LEAD_DECISION]）。关闭：不注入提示，工具返回 disabled。仅作用于子代理，不影响主代理会话。',
++  'resident.settings.subagent.label': '子代理决策协议（默认关闭）',
++  'resident.settings.subagent.description': '默认关闭（opt-in）。开启后仅对 DSH 子代理/子会话注入 Lead/Executor 协议提示，并启用 turn_resident_lead_decision 批量上报重大闸门（[NEED_LEAD_DECISION]）；关闭时工具始终注册但返回 disabled。不控制、不改变 AgentTeams 成员与 lead 之间的协作或消息协议，也不影响主代理会话。',
 +  'resident.settings.loading': '正在加载配置…',
 +  'resident.settings.unavailable': '配置不可用（插件未提供配置或 Host 未启用）。',
 +  'resident.settings.readonly': '当前配置为只读，无法保存。',
@@ -3772,7 +3975,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': '正在分析请求',
    'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
    'message.stepProcess.read': '正在读取文件',
-@@ -234,6 +313,85 @@
+@@ -234,6 +314,86 @@
  
  /** English dictionary, checked against the Chinese key set. */
  export const en = {
@@ -3807,12 +4010,13 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
 +  'resident.settings.global.description': 'On: every main session enables long-turn automatically; each session can still opt out from its composer switch. Off: the plugin is disabled globally and every session returns to native DSH behavior immediately; the composer switch and /long-turn are unavailable.',
-+  'resident.settings.subagent.label': 'Subagent decision protocol',
-+  'resident.settings.subagent.description': 'On: child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]). Off: no prompt is injected and the tool reports disabled. Child sessions only; main sessions are unaffected.',
++  'resident.settings.subagent.label': 'Subagent decision protocol (off by default)',
++  'resident.settings.subagent.description': 'Off by default (opt-in). On: only DSH child/subagent sessions receive the Lead/Executor decision protocol and can batch-escalate real gates with turn_resident_lead_decision ([NEED_LEAD_DECISION]); Off: no prompt is injected and the tool is still registered but reports disabled. Does not control or alter AgentTeams member↔lead collaboration or messaging, and does not affect main sessions.',
 +  'resident.settings.loading': 'Loading configuration…',
 +  'resident.settings.unavailable': 'Configuration unavailable (not served by the plugin or Host).',
 +  'resident.settings.readonly': 'Configuration is read-only; changes cannot be saved.',
@@ -3858,7 +4062,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyzing the request',
    'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
    'message.stepProcess.read': 'Reading files',
-@@ -460,6 +618,74 @@
+@@ -460,6 +620,75 @@
  
  /** Japanese copy, checked against the English keys. */
  export const ja = {
@@ -3883,6 +4087,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'ロングターンモード',
 +  'resident.switch.hint': 'セッションごとのロングターン表示；既定でオン',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -3933,7 +4138,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'リクエストを分析中',
    'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
    'message.stepProcess.read': 'ファイルを読み取り中',
-@@ -686,6 +912,74 @@
+@@ -686,6 +915,75 @@
  
  /** Spanish dictionary, checked against the English keys. */
  export const es = {
@@ -3958,6 +4163,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -4008,7 +4214,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analizando la solicitud',
    'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
    'message.stepProcess.read': 'Leyendo archivos',
-@@ -912,6 +1206,74 @@
+@@ -912,6 +1210,75 @@
  
  /** French dictionary, checked against the English keys. */
  export const fr = {
@@ -4033,6 +4239,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -4083,7 +4290,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyser la demande',
    'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
    'message.stepProcess.read': 'Lecture de fichiers',
-@@ -1138,6 +1500,74 @@
+@@ -1138,6 +1505,75 @@
  
  /** German dictionary, checked against the English keys. */
  export const de = {
@@ -4108,6 +4315,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -4158,7 +4366,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Analyse der Anfrage',
    'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
    'message.stepProcess.read': 'Dateien lesen',
-@@ -1364,6 +1794,74 @@
+@@ -1364,6 +1800,75 @@
  
  /** Russian dictionary, checked against the English keys. */
  export const ru = {
@@ -4183,6 +4391,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -4233,7 +4442,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
    'message.stepProcess.thinking': 'Анализ запроса',
    'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
    'message.stepProcess.read': 'Чтение файлов',
-@@ -1590,6 +2088,74 @@
+@@ -1590,6 +2095,75 @@
  
  /** Portuguese dictionary, checked against the English keys. */
  export const pt = {
@@ -4258,6 +4467,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.process.rounds': '· {count} rounds',
 +  'resident.switch.label': 'Long-turn mode',
 +  'resident.switch.hint': 'Per-session long-turn process view; default on',
++  'resident.draining.notice': 'Generating a wrap-up summary (click again to force stop)',
 +  'resident.settings.title': 'Long-turn mode',
 +  'resident.settings.description': 'Controls the main-session long-turn lifecycle and process fold, and the subagent decision protocol.',
 +  'resident.settings.global.label': 'Global long-turn',
@@ -4391,8 +4601,8 @@ diff -ruN a/src/client/presentation-policy.ts b/src/client/presentation-policy.t
  }
 diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-turn.ts
 --- a/src/client/resident/resident-turn.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/resident/resident-turn.ts	2026-12-19 22:56:11.305483858 +0800
-@@ -0,0 +1,769 @@
++++ b/src/client/resident/resident-turn.ts	2026-12-20 15:33:12.644603619 +0800
+@@ -0,0 +1,786 @@
 +/**
 + * Turn-resident two-level process projection (DSH 0.3.0-rc.4 contract v1).
 + * Reads only durable session events: standard interaction events plus
@@ -5123,14 +5333,24 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +  /** v0.0.7 explicit finish declaration (complete/gate) and reminder count. */
 +  readonly finishOutcome?: 'complete' | 'gate' | null
 +  readonly finishReminderCount?: number
++  /** v0.0.8 graceful stop: draining in progress, outcome retained until next turn/start. */
++  readonly draining?: boolean
++  readonly drainRequestedAt?: number | null
++  readonly drainReason?: string | null
++  readonly gracefulStopAvailable?: boolean
++  readonly drainOutcome?: 'summarized' | 'forced' | null
++  readonly stopRequested?: boolean
++  readonly drainSummary?: string | null
 +}
 +
 +const residentLiveByStore = new WeakMap<object, ReturnType<typeof createSnapshotStore<ResidentLiveStatus>>>()
-+const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
++export const EMPTY_LIVE_STATUS: ResidentLiveStatus = {
 +  mode: 'off', pendingHolds: [], turnAuto: false,
 +  waiting: false, waitReason: null, boundSources: [], awaitUser: false, waitDeadline: null,
 +  waitMode: null, recentWake: null, emptyWakeCount: 0, finishDetach: false,
 +  finishOutcome: null, finishReminderCount: 0,
++  draining: false, drainRequestedAt: null, drainReason: null, gracefulStopAvailable: undefined,
++  drainOutcome: null, stopRequested: false, drainSummary: null,
 +}
 +
 +function residentLiveStore(nodeStore: object) {
@@ -5154,6 +5374,13 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +    && prev.emptyWakeCount === status.emptyWakeCount && prev.finishDetach === status.finishDetach
 +    && (prev.finishOutcome ?? null) === (status.finishOutcome ?? null)
 +    && (prev.finishReminderCount ?? 0) === (status.finishReminderCount ?? 0)
++    && (prev.draining === true) === (status.draining === true)
++    && (prev.drainRequestedAt ?? null) === (status.drainRequestedAt ?? null)
++    && (prev.drainReason ?? null) === (status.drainReason ?? null)
++    && (prev.gracefulStopAvailable ?? null) === (status.gracefulStopAvailable ?? null)
++    && (prev.drainOutcome ?? null) === (status.drainOutcome ?? null)
++    && (prev.stopRequested === true) === (status.stopRequested === true)
++    && (prev.drainSummary ?? null) === (status.drainSummary ?? null)
 +    && sameList(prev.pendingHolds, status.pendingHolds) && sameList(prev.boundSources, status.boundSources)) return
 +  store.set(status)
 +}
@@ -5271,8 +5498,8 @@ diff -ruN a/src/client/settings/ResidentSettings.module.css b/src/client/setting
 +}
 diff -ruN a/src/client/settings/ResidentSettings.tsx b/src/client/settings/ResidentSettings.tsx
 --- a/src/client/settings/ResidentSettings.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/settings/ResidentSettings.tsx	2026-12-19 22:55:13.355033216 +0800
-@@ -0,0 +1,108 @@
++++ b/src/client/settings/ResidentSettings.tsx	2026-12-20 15:34:51.941993877 +0800
+@@ -0,0 +1,110 @@
 +/** Long-turn plugin settings page: global master switch + subagent decision protocol.
 + *  Shared by the Plugins bundle page (plugins.bundle.config keyed dsh-longer-turn)
 + *  and the guarded Settings section; writes only these two volatile fields through
@@ -5281,7 +5508,7 @@ diff -ruN a/src/client/settings/ResidentSettings.tsx b/src/client/settings/Resid
 +import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 +import css from './ResidentSettings.module.css'
 +
-+const DEFAULTS = { globalLongTurnEnabled: true, subagentDecisionProtocol: true } as const
++const DEFAULTS = { globalLongTurnEnabled: true, subagentDecisionProtocol: false } as const
 +type ResidentField = keyof typeof DEFAULTS
 +
 +interface SettingsFeedback {
@@ -5298,7 +5525,9 @@ diff -ruN a/src/client/settings/ResidentSettings.tsx b/src/client/settings/Resid
 +  const ready = status === 'ready' && snapshot?.value !== null && typeof snapshot?.value === 'object'
 +  const writable = snapshot?.writable !== false
 +  const value = ready ? snapshot.value : {}
-+  const read = (field: ResidentField): boolean => value[field] !== false
++  // v0.0.8: subagent protocol is opt-in; a missing field means false, while the
++  // global master switch stays on unless explicitly disabled.
++  const read = (field: ResidentField): boolean => field === 'subagentDecisionProtocol' ? value[field] === true : value[field] !== false
 +  const startRevision = snapshot?.revision
 +  const toggle = async (field: ResidentField, next: boolean): Promise<void> => {
 +    if (pendingField !== null || !ready || !writable) return
