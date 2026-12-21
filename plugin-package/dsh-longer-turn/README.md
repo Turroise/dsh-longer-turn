@@ -2,7 +2,7 @@
 
 Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
 
-**Current release: v0.0.8** (2026-12-21; previous v0.0.7). Offline final matrix: Host core **105/105** + final-exposure **24/24**, independent verify **17/17** (including 30h virtual clock t49 13/13), UI **205/205**, watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143). **Real profile live acceptance: PASS 56/56** (Timeline 11/11, short QA 11/11, drain 25/25, settings 9/9); dsh-Go runtime final exposure **NOT_RUN** (structural assertions only).
+**Current release: v0.0.9** (2026-12-21; previous v0.0.8). v0.0.9 offline: Host core **123/123** + final-exposure **24/24**, independent verify **18/18** (t46 10/10, t50 12/12), UI **211/211** (theme 0.23.5), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**. **Real profile live acceptance: PASS 56/56** (slash bubble/steer **19/19**; 10-minute parked regression **25/25**; digest/no-compaction **12/12**; theme 0.23.5, 0 new sessions); v0.0.8 passed REAL 56/56 + 10-minute parked 19/19 + 2-hour 21/21. dsh-Go runtime final exposure **NOT_RUN** (structural assertions only).
 
 ## Why this plugin
 
@@ -26,6 +26,14 @@ This bundle nests turns triggered by external messages for the same user goal as
 - **Plugins settings page:** `globalLongTurnEnabled` (default true) and `subagentDecisionProtocol` (default **false**) via configForms entry `turn-resident`. Global OFF is a master gate (all disabled, fail-open, `/long-turn` rejected); ON restores main agents with per-session opt-out. The subagent decision protocol is a separate low-coupling module (prompt `turn-resident:subagent-decision-protocol` + `turn_resident_lead_decision`), DSH subagents/child sessions only; AgentTeams is unaffected. **Do not add `config:` on the `turn-resident` patch row** (defaults come from the Host Config schema); residual profile config is detected, backed up and safely cleaned by `scripts/install.sh` (home patch is reported read-only; `profile-migrate.py --check` inspects read-only).
 - **Timeline guard shipped in the bundle:** vendored `@deepseek-ai/dsh-timeline` 0.3.0-rc.4 (`turn-resident-timeline`, relative path) replaces the official `timeline-experimental` row: Timeline reports pause while a turn is parked, summary retries are bounded to 3 (exponential backoff), and failures include `finishKind`/`usage` diagnostics — no separate local runtime patch is needed.
 - **Two-level WebUI:** per-response process entries collapse as they settle; running rounds auto-expand, completed rounds collapse; outer process collapses after a qualified final report; folded nodes stay mounted (GenUI state survives). Plugins-page bundle entry with component rows and switches; disabling the bundle restores the built-in `agent-loop` and `ui-chat` rows.
+
+## v0.0.9: normal user bubble `/long-turn`, same-turn steering, no compaction digest injection, ledgerDigest (released 2026-12-21)
+
+- **`/long-turn <task>`** uses the normal user source and renders as an ordinary user bubble (no "Execution requested" synthetic trigger). While a long turn is open it steers into the same turn; when idle it starts a forced turn; arm semantics unchanged.
+- **Compaction digest auto-injection removed**: no `[turn-resident compaction digest]` user/steer message, no new turn and no extra model call after compaction; checkpoint persistence stays passive. Historical compaction digest messages are hidden in the UI.
+- **`ledgerDigest`** in `turn_resident_finish` / `turn_resident_status` / `turn_resident_wait` tool results (all retained rounds, up to 60 rounds / ~18k, early outputs; output tails truncated when oversized) replaces the removed compaction injection for early-round synthesis.
+- **Timeline guard unchanged**: vendored patched `@deepseek-ai/dsh-timeline` 0.3.0-rc.4 (`timeline-experimental` disabled + relative `turn-resident-timeline`); pauses reports while parked, bounded 3-retry backoff, `finishKind`/`usage` diagnostics.
+- v0.0.9 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`.
 
 ## Install and manage
 

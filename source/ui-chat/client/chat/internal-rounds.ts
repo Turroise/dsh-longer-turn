@@ -58,6 +58,11 @@ const INJECTED_CONTEXT_KINDS = new Set([
   'runtime-context', 'system', 'agent-instructions', 'skill-catalog', 'time-context',
   'dsh-mnemon', 'session-reference', 'plan-mode', 'compact-checkpoint', 'spine-checkpoint',
   'turn-resident-degraded',
+  // Legacy sessions created by v0.0.8 auto-injected a compaction digest
+  // (source.kind 'turn-resident/compaction'); v0.0.9 removed that injection.
+  // Treat any historical record as injected context, never as a round trigger
+  // or synthetic user prompt.
+  'turn-resident/compaction',
   'system-prompt', 'developer', 'context',
 ])
 

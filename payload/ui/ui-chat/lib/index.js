@@ -1,7 +1,7 @@
-// dsh-longer-turn/source/ui-chat/index.ts
+// source/ui-chat/index.ts
 import z2 from "@deepseek-ai/schemastery";
 
-// dsh-longer-turn/source/ui-chat/chat-settings.ts
+// source/ui-chat/chat-settings.ts
 import z from "@deepseek-ai/schemastery";
 var CHAT_SETTINGS_NAMESPACE = "ui-chat";
 var TRANSCRIPT_VIEW_FIELD = "transcriptView";
@@ -37,7 +37,7 @@ var ChatSettingsFields = {
 };
 var ChatSettingsSchema = z.object(ChatSettingsFields);
 
-// dsh-longer-turn/source/ui-chat/index.ts
+// source/ui-chat/index.ts
 var Config = z2.object({
   [TRANSCRIPT_VIEW_FIELD]: ChatSettingsFields[TRANSCRIPT_VIEW_FIELD].volatile(),
   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),

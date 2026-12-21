@@ -16,6 +16,7 @@ var __copyProps = (to, from2, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
+// source/ui-chat/client/index.ts
 var index_exports = {};
 __export(index_exports, {
   EMPTY_CHAT_SNAPSHOT: () => EMPTY_CHAT_SNAPSHOT,
@@ -40,6 +41,7 @@ function sessionDirectory(sessions, sessionId) {
   return (typeof live === "string" ? live : void 0) ?? selectSessionDirectory(sessions.list.getSnapshot(), sessionId);
 }
 
+// source/ui-chat/client/apply.ts
 var import_dsh_client_store8 = require("@deepseek-ai/dsh-client-store");
 
 var FILE_ADDRESS_PREFIX = "dsh-resource://file/";
@@ -73,6 +75,7 @@ function fileMediaUrl(base, path) {
   return new URL(`api/file?path=${encodeURIComponent(path)}`, base).href;
 }
 
+// source/ui-chat/client/contract/snapshot.ts
 var EMPTY_LIST = [];
 var EMPTY_TIMELINE = { turnOrder: EMPTY_LIST, turns: /* @__PURE__ */ new Map() };
 var EMPTY_NODE_SOURCE = {
@@ -122,6 +125,7 @@ var EMPTY_CHAT_SNAPSHOT = {
   }
 };
 
+// source/ui-chat/client/chat/ApprovalCommand.tsx
 function commandOf(call) {
   if (call === void 0) return void 0;
   try {
@@ -143,18 +147,22 @@ function ApprovalCommand({ callId, useChat }) {
   return command ?? null;
 }
 
+// source/ui-chat/client/file-path.ts
 function sessionFilePath(ctx, sessionId) {
   return (path) => resolveWorkspacePath(sessionDirectory(ctx.sessions, sessionId), path);
 }
 
+// source/ui-chat/client/chat/ChatView.tsx
 var import_react11 = require("react");
 var import_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/contract/group-tree.ts
 var DEPTH = { exchange: 0, input: 1, turn: 2, process: 3 };
 function isAtOrOutside(node, position) {
   return node.groupTree !== void 0 && DEPTH[node.groupTree] <= DEPTH[position];
 }
 
+// source/ui-chat/client/markdown-labels.ts
 function markdownLabels(t) {
   return {
     code: { copyLabel: t("copy"), copiedLabel: t("copied"), toolbarLabels: { codeLabel: t("codeBlock.title"), wrapLabel: t("codeBlock.wrap"), unwrapLabel: t("codeBlock.unwrap") } },
@@ -162,11 +170,13 @@ function markdownLabels(t) {
   };
 }
 
+// source/ui-chat/client/chat/TurnNavigator.tsx
 var import_react = require("react");
 var import_react_virtual = require("@tanstack/react-virtual");
 
 var TurnNavigator_default = { "slot": "uic_2b5afd56_slot", "frame": "uic_2b5afd56_frame", "scroller": "uic_2b5afd56_scroller", "fadeTop": "uic_2b5afd56_fadeTop", "fadeBottom": "uic_2b5afd56_fadeBottom", "marks": "uic_2b5afd56_marks", "mark": "uic_2b5afd56_mark", "markUnloaded": "uic_2b5afd56_markUnloaded", "markPreview": "uic_2b5afd56_markPreview", "markBusy": "uic_2b5afd56_markBusy", "markActive": "uic_2b5afd56_markActive", "preview": "uic_2b5afd56_preview", "previewPrompt": "uic_2b5afd56_previewPrompt", "previewResponse": "uic_2b5afd56_previewResponse" };
 
+// source/ui-chat/client/chat/TurnNavigator.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var TURN_SPACING_PX = 10;
 var RAIL_INSET_PX = 6;
@@ -423,10 +433,12 @@ function TurnNavigatorRail({ items, activeTurn, busyTurn, onNavigate, onHiddenBl
 }
 var TurnNavigator = (0, import_react.memo)((0, import_react.forwardRef)(TurnNavigatorRail));
 
+// source/ui-chat/client/chat/ChatAside.tsx
 var import_react2 = require("react");
 
 var ChatView_default = { "frame": "uic_fc09df10_frame", "root": "uic_fc09df10_root", "scroll": "uic_fc09df10_scroll", "column": "uic_fc09df10_column", "textInteraction": "uic_fc09df10_textInteraction", "flowItem": "uic_fc09df10_flowItem", "older": "uic_fc09df10_older", "running": "uic_fc09df10_running", "turnSpacer": "uic_fc09df10_turnSpacer", "callRow": "uic_fc09df10_callRow", "hint": "uic_fc09df10_hint", "runningDivider": "uic_fc09df10_runningDivider", "runningContent": "uic_fc09df10_runningContent", "runningText": "uic_fc09df10_runningText", "runningIcon": "uic_fc09df10_runningIcon", "runningWhaleAnimated": "uic_fc09df10_runningWhaleAnimated", "runningWhaleStill": "uic_fc09df10_runningWhaleStill", "openError": "uic_fc09df10_openError", "historyHidden": "uic_fc09df10_historyHidden", "asideSlot": "uic_fc09df10_asideSlot", "toBottomSlot": "uic_fc09df10_toBottomSlot", "toBottom": "uic_fc09df10_toBottom", "modalAction": "uic_fc09df10_modalAction" };
 
+// source/ui-chat/client/chat/ChatAside.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var ChatAside = (0, import_react2.memo)(function ChatAside2({ renderSlot }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: ChatView_default.asideSlot, "data-chat-aside": "", children: renderSlot("conversation.chat.aside", {}) });
@@ -466,6 +478,7 @@ function SessionSeq(value) {
   return brandNumber(value);
 }
 
+// source/ui-chat/client/chat/turn-rail-items.ts
 var EMPTY_ITEMS = [];
 function outlineEntry(value) {
   if (typeof value !== "object" || value === null) return void 0;
@@ -507,8 +520,10 @@ function mergeTurnRailItems(loaded, outline) {
   return [...byTurn.values()].sort((left, right) => left.turn - right.turn);
 }
 
+// source/ui-chat/client/chat/text-interaction.ts
 var import_react3 = require("react");
 
+// source/ui-chat/client/chat/text-selection.ts
 var PROJECTED_BLOCK_TAGS = /* @__PURE__ */ new Set([
   "ADDRESS",
   "ARTICLE",
@@ -671,6 +686,7 @@ function selectedText(selection) {
   return text === "" ? null : text;
 }
 
+// source/ui-chat/client/chat/text-interaction.ts
 function rectBounds(rect) {
   return { left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height };
 }
@@ -961,8 +977,10 @@ function useTextInteraction(rootRef, surfaceRef, dispatchInteraction, registered
   return { active, dismiss, readText, clearSelection };
 }
 
+// source/ui-chat/client/chat/use-chat-scroll.ts
 var import_react10 = require("react");
 
+// source/ui-chat/client/chat/use-chat-navigation.ts
 var import_react4 = require("react");
 var ChatNavigation = class {
   constructor(viewport, reading2, input, onBusyTurn, onHistoryIntent = () => {
@@ -1221,8 +1239,10 @@ function useChatNavigation(viewport, reading2, input) {
   return { navigation, busyTurn, historyPending: historyIntent === "manual", historyProcessing: historyIntent !== "none" };
 }
 
+// source/ui-chat/client/chat/use-chat-reading.ts
 var import_react6 = require("react");
 
+// source/ui-chat/client/chat/use-scroll-follow.ts
 var import_react5 = require("react");
 function scrollMetrics(element) {
   const height = element.clientHeight;
@@ -1380,6 +1400,7 @@ function useScrollFollow(initial, threshold) {
   return follow;
 }
 
+// source/ui-chat/client/chat/use-chat-reading.ts
 var FOLLOW_THRESHOLD = 24;
 var SCROLL_SAMPLE_INTERVAL_MS = 500;
 var ChatReading = class {
@@ -1618,10 +1639,13 @@ function useChatReading(viewport, store, initialTurn) {
   return { reading: reading2, state };
 }
 
+// source/ui-chat/client/chat/use-chat-viewport.ts
 var import_react9 = require("react");
 
+// source/ui-chat/client/chat/flow-motion.ts
 var import_react8 = require("react");
 
+// source/ui-chat/client/chat/searchable-hidden.ts
 var import_react7 = require("react");
 function useSearchableHidden(hidden, reveal, transition) {
   const ref = (0, import_react7.useRef)(null);
@@ -1650,6 +1674,7 @@ function useSearchableHidden(hidden, reveal, transition) {
   return ref;
 }
 
+// source/ui-chat/client/chat/flow-motion.ts
 var FADE_OUT_MS = 70;
 var CLOSE_DELAY_MS = 50;
 var CLOSE_MS = 110;
@@ -2082,6 +2107,7 @@ function useMotionHidden(ref, hidden, motion) {
   }, [ref, hidden, transition]);
 }
 
+// source/ui-chat/client/chat/use-chat-viewport.ts
 var READING_INTENTS = ["wheel", "touchstart", "pointerdown", "keydown", "beforematch"];
 var SCROLL_KEYS = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 var ChatViewport = class {
@@ -3049,6 +3075,7 @@ function useChatViewport() {
   return { viewport, listRef, columnRef };
 }
 
+// source/ui-chat/client/chat/use-chat-scroll.ts
 function useChatScroll(input) {
   const {
     isOpen,
@@ -3255,6 +3282,7 @@ function useChatScroll(input) {
   };
 }
 
+// source/ui-chat/client/chat/ChatView.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
 function openFailureMessage(error, fallback) {
   const message = error instanceof Error ? error.message : String(error);
@@ -3615,6 +3643,7 @@ function FileOpenErrorDialog({
   );
 }
 
+// source/ui-chat/client/chat/ChatFlow.tsx
 var import_react28 = require("react");
 
 var SIMPLE_ESCAPES = {
@@ -4238,10 +4267,12 @@ function assertNever(value, context) {
   throw new Error(`unreachable variant${context ? ` in ${context}` : ""}: ${rendered}`);
 }
 
+// source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_react13 = require("react");
 var import_client2 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_dsh_client_store3 = require("@deepseek-ai/dsh-client-store");
 
+// source/ui-chat/client/contract/assistant-content.ts
 function hasAssistantReplyContent(blocks) {
   return blocks.some((block) => {
     if (block.kind === "reasoning" || block.kind === "tool-call") return false;
@@ -4250,6 +4281,7 @@ function hasAssistantReplyContent(blocks) {
   });
 }
 
+// source/ui-chat/client/contract/turn-process.ts
 function sameTurnProcessSpec(left, right) {
   return left.turn === right.turn && left.controlAnchorSeq === right.controlAnchorSeq && left.processStartSeq === right.processStartSeq && left.answerAnchorSeq === right.answerAnchorSeq && left.answerStep === right.answerStep && left.inlineReasoning === right.inlineReasoning && left.messageCount === right.messageCount && left.toolCallCount === right.toolCallCount && left.subagentCount === right.subagentCount;
 }
@@ -4263,6 +4295,7 @@ function turnProcessAlwaysOpen(node) {
   return location.turn.status === "open" || reason === "aborted" || reason === "interrupted" || reason === "error";
 }
 
+// source/ui-chat/client/stores.ts
 var import_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 function storedTurnProcessEntry(state, turn) {
   return state.turnProcesses.find((entry) => entry.turn === turn);
@@ -4316,6 +4349,7 @@ function createChatStore() {
   });
 }
 
+// source/ui-chat/client/resident/resident-turn.ts
 var import_dsh_client_store2 = require("@deepseek-ai/dsh-client-store");
 var import_react12 = require("react");
 function eventTurn(event) {
@@ -4817,6 +4851,7 @@ function useResidentLiveStatus(nodeStore) {
   return (0, import_react12.useSyncExternalStore)(store.subscribe, store.getSnapshot);
 }
 
+// source/ui-chat/client/chat/internal-rounds.ts
 var INJECTED_CONTEXT_KINDS = /* @__PURE__ */ new Set([
   "runtime-context",
   "system",
@@ -4829,6 +4864,11 @@ var INJECTED_CONTEXT_KINDS = /* @__PURE__ */ new Set([
   "compact-checkpoint",
   "spine-checkpoint",
   "turn-resident-degraded",
+  // Legacy sessions created by v0.0.8 auto-injected a compaction digest
+  // (source.kind 'turn-resident/compaction'); v0.0.9 removed that injection.
+  // Treat any historical record as injected context, never as a round trigger
+  // or synthetic user prompt.
+  "turn-resident/compaction",
   "system-prompt",
   "developer",
   "context"
@@ -5017,6 +5057,7 @@ function aggregateRoundStats(rounds) {
   };
 }
 
+// source/ui-chat/client/chat/step-process.ts
 function stepRunsGrouped(grouping, turnOpen, deferCollapse) {
   return grouping === "collapsed" || grouping === "history" && !turnOpen && !deferCollapse;
 }
@@ -5043,6 +5084,7 @@ function thinkingTitle(summary, t) {
 
 var Resident_default = { "member": "uic_0edb307f_member", "entry": "uic_0edb307f_entry", "process": "uic_0edb307f_process", "chevron": "uic_0edb307f_chevron", "processRow": "uic_0edb307f_processRow", "source": "uic_0edb307f_source", "summary": "uic_0edb307f_summary", "preview": "uic_0edb307f_preview", "time": "uic_0edb307f_time", "status": "uic_0edb307f_status", "processLabel": "uic_0edb307f_processLabel", "count": "uic_0edb307f_count", "roundStatus": "uic_0edb307f_roundStatus", "waitDetail": "uic_0edb307f_waitDetail", "waitGlyph": "uic_0edb307f_waitGlyph", "waitText": "uic_0edb307f_waitText", "degraded": "uic_0edb307f_degraded", "degradedTitle": "uic_0edb307f_degradedTitle", "degradedBody": "uic_0edb307f_degradedBody", "degradedText": "uic_0edb307f_degradedText", "roundMember": "uic_0edb307f_roundMember", "roundNested": "uic_0edb307f_roundNested", "roundHeader": "uic_0edb307f_roundHeader", "roundToggle": "uic_0edb307f_roundToggle", "roundStatic": "uic_0edb307f_roundStatic", "roundLeading": "uic_0edb307f_roundLeading", "roundActivityIcon": "uic_0edb307f_roundActivityIcon", "roundChevron": "uic_0edb307f_roundChevron", "roundTitle": "uic_0edb307f_roundTitle", "roundEventsIndicators": "uic_0edb307f_roundEventsIndicators", "roundEventIndicator": "uic_0edb307f_roundEventIndicator", "roundSource": "uic_0edb307f_roundSource", "triggerIcon": "uic_0edb307f_triggerIcon", "roundTriggerText": "uic_0edb307f_roundTriggerText", "roundTime": "uic_0edb307f_roundTime", "roundDuration": "uic_0edb307f_roundDuration", "statsRowClip": "uic_0edb307f_statsRowClip", "statsRow": "uic_0edb307f_statsRow", "statsTitle": "uic_0edb307f_statsTitle", "statItem": "uic_0edb307f_statItem", "roundBlock": "uic_0edb307f_roundBlock", "roundEventsFrame": "uic_0edb307f_roundEventsFrame", "roundScrollBody": "uic_0edb307f_roundScrollBody", "roundScrollContent": "uic_0edb307f_roundScrollContent", "rollValue": "uic_0edb307f_rollValue" };
 
+// source/ui-chat/client/chat/ChatNodeSeat.tsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
 function turnDataOf(node) {
   const location = node?.location;
@@ -5377,9 +5419,11 @@ var ChatNodeSeat = (0, import_react13.memo)(function ChatNodeSeat2({
   );
 });
 
+// source/ui-chat/client/chat/ChatGroupSeat.tsx
 var import_react16 = require("react");
 var import_client3 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/render-entry.ts
 function chatRenderKey(entry) {
   switch (entry.kind) {
     case "node":
@@ -5391,6 +5435,7 @@ function chatRenderKey(entry) {
   }
 }
 
+// source/ui-chat/client/chat/use-disclosure.ts
 var import_react14 = require("react");
 function useDisclosure(version = 0) {
   const [expandedVersion, setExpandedVersion] = (0, import_react14.useState)(null);
@@ -5412,6 +5457,7 @@ function bindDisclosure(reset) {
   };
 }
 
+// source/ui-chat/client/chat/use-process-scroll.ts
 var import_react15 = require("react");
 var AT_REST = { canScrollUp: false, canScrollDown: false };
 var SCROLL_KEYS2 = /* @__PURE__ */ new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
@@ -5488,6 +5534,7 @@ function useProcessScroll(bodyRef, contentRef, open, grouped) {
 
 var ChatGroupSeat_default = { "root": "uic_fb0a3e15_root", "title": "uic_fb0a3e15_title", "leading": "uic_fb0a3e15_leading", "activityIcon": "uic_fb0a3e15_activityIcon", "chevron": "uic_fb0a3e15_chevron", "body": "uic_fb0a3e15_body", "label": "uic_fb0a3e15_label", "fadeTop": "uic_fb0a3e15_fadeTop", "fadeBottom": "uic_fb0a3e15_fadeBottom", "content": "uic_fb0a3e15_content", "expandedBody": "uic_fb0a3e15_expandedBody" };
 
+// source/ui-chat/client/chat/ChatGroupSeat.tsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
 var import_react17 = require("react");
 var PROCESS_TITLE_MINIMUM_MS = 150;
@@ -5742,9 +5789,11 @@ var ChatGroupSeat = (0, import_react16.memo)(function ChatGroupSeat2({ groupKey,
   );
 });
 
+// source/ui-chat/client/chat/InternalRoundViews.tsx
 var import_react19 = require("react");
 var import_client5 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/ResidentViews.tsx
 var import_react18 = require("react");
 var import_client4 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime6 = require("react/jsx-runtime");
@@ -6049,6 +6098,7 @@ var ResidentDegradedNotice = (0, import_react18.memo)(function ResidentDegradedN
   );
 });
 
+// source/ui-chat/client/chat/InternalRoundViews.tsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
 function roundDurationText(ms) {
   const total = Math.max(0, Math.round(ms / 1e3));
@@ -6284,9 +6334,11 @@ var ResidentRoundBlock = (0, import_react19.memo)(function ResidentRoundBlock2({
   );
 });
 
+// source/ui-chat/client/chat/MessageItem.tsx
 var import_react26 = require("react");
 var import_client11 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/CommandStatusRow.tsx
 var import_react20 = require("react");
 var import_client6 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
@@ -6294,6 +6346,7 @@ var accessibility_default = { "visuallyHidden": "uic_9cc6cb5a_visuallyHidden" };
 
 var CommandStatusRow_default = { "root": "uic_af2e82a8_root", "leading": "uic_af2e82a8_leading", "title": "uic_af2e82a8_title", "separator": "uic_af2e82a8_separator", "summary": "uic_af2e82a8_summary", "body": "uic_af2e82a8_body" };
 
+// source/ui-chat/client/chat/CommandStatusRow.tsx
 var import_jsx_runtime8 = require("react/jsx-runtime");
 var COMMAND_ICON = /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(import_client6.IconApiOutlineRegular, { size: 14 });
 var CommandStatusRow = (0, import_react20.memo)(function CommandStatusRow2({ title, state, summary, body, t }) {
@@ -6331,11 +6384,13 @@ var CommandStatusRow = (0, import_react20.memo)(function CommandStatusRow2({ tit
   ] });
 });
 
+// source/ui-chat/client/chat/CompactionItem.tsx
 var import_react21 = require("react");
 var import_client7 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var MessageItem_default = { "userRow": "uic_76b56425_userRow", "userStack": "uic_76b56425_userStack", "referenceSummary": "uic_76b56425_referenceSummary", "contextRow": "uic_76b56425_contextRow", "inheritedHistoryRow": "uic_76b56425_inheritedHistoryRow", "inheritedHistoryLine": "uic_76b56425_inheritedHistoryLine", "inheritedHistoryCaption": "uic_76b56425_inheritedHistoryCaption", "inheritedHistoryIcon": "uic_76b56425_inheritedHistoryIcon", "inheritedHistoryLabel": "uic_76b56425_inheritedHistoryLabel", "compactionRow": "uic_76b56425_compactionRow", "compactionButton": "uic_76b56425_compactionButton", "compactionLeading": "uic_76b56425_compactionLeading", "compactionContextIcon": "uic_76b56425_compactionContextIcon", "compactionOpenIcon": "uic_76b56425_compactionOpenIcon", "compactionTitle": "uic_76b56425_compactionTitle", "compactionSep": "uic_76b56425_compactionSep", "compactionSummary": "uic_76b56425_compactionSummary", "retryRow": "uic_76b56425_retryRow", "retryLeading": "uic_76b56425_retryLeading", "retryTitle": "uic_76b56425_retryTitle", "retrySeparator": "uic_76b56425_retrySeparator", "retryProgress": "uic_76b56425_retryProgress", "retryBesideGroups": "uic_76b56425_retryBesideGroups", "retryDetails": "uic_76b56425_retryDetails", "retryDetailLabel": "uic_76b56425_retryDetailLabel", "turnErrorRow": "uic_76b56425_turnErrorRow", "turnErrorDot": "uic_76b56425_turnErrorDot", "turnErrorCopy": "uic_76b56425_turnErrorCopy", "turnErrorTitle": "uic_76b56425_turnErrorTitle", "turnErrorMessage": "uic_76b56425_turnErrorMessage", "turnErrorCode": "uic_76b56425_turnErrorCode", "maxTokensTitle": "uic_76b56425_maxTokensTitle", "attachmentRow": "uic_76b56425_attachmentRow", "fileCard": "uic_76b56425_fileCard", "fileIcon": "uic_76b56425_fileIcon", "fileContent": "uic_76b56425_fileContent", "fileName": "uic_76b56425_fileName", "fileMeta": "uic_76b56425_fileMeta" };
 
+// source/ui-chat/client/chat/CompactionItem.tsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var CompactionItem = (0, import_react21.memo)(function CompactionItem2({
   node,
@@ -6406,14 +6461,17 @@ var CompactionItem = (0, import_react21.memo)(function CompactionItem2({
   ] });
 });
 
+// source/ui-chat/client/chat/ContextInjectionRow.tsx
 var import_react23 = require("react");
 var import_client9 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/ContextBody.tsx
 var import_react22 = require("react");
 var import_client8 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var ContextBody_default = { "text": "uic_2269cd51_text", "fields": "uic_2269cd51_fields", "field": "uic_2269cd51_field", "fieldKey": "uic_2269cd51_fieldKey", "fieldValue": "uic_2269cd51_fieldValue", "files": "uic_2269cd51_files", "file": "uic_2269cd51_file", "filePath": "uic_2269cd51_filePath", "fileAction": "uic_2269cd51_fileAction", "catalogNotice": "uic_2269cd51_catalogNotice", "entries": "uic_2269cd51_entries", "entry": "uic_2269cd51_entry", "entryName": "uic_2269cd51_entryName", "entryDescription": "uic_2269cd51_entryDescription", "sections": "uic_2269cd51_sections", "section": "uic_2269cd51_section", "sectionName": "uic_2269cd51_sectionName", "sectionText": "uic_2269cd51_sectionText", "sectionNotice": "uic_2269cd51_sectionNotice", "relaySender": "uic_2269cd51_relaySender", "recalls": "uic_2269cd51_recalls", "recall": "uic_2269cd51_recall", "recallLabel": "uic_2269cd51_recallLabel", "recallCounts": "uic_2269cd51_recallCounts" };
 
+// source/ui-chat/client/chat/ContextBody.tsx
 var import_jsx_runtime10 = require("react/jsx-runtime");
 var MAX_CHARS = 2e4;
 var MAX_ENTRIES = 200;
@@ -6675,6 +6733,7 @@ function contextBody(form, props) {
 
 var ContextInjectionRow_default = { "root": "uic_a7810207_root", "chevron": "uic_a7810207_chevron", "sep": "uic_a7810207_sep", "source": "uic_a7810207_source", "summary": "uic_a7810207_summary", "body": "uic_a7810207_body", "toolChanges": "uic_a7810207_toolChanges" };
 
+// source/ui-chat/client/chat/ContextInjectionRow.tsx
 var import_jsx_runtime11 = require("react/jsx-runtime");
 function ContextInjectionRow({ content, source, producer, form, t }) {
   const [open, setOpen] = (0, import_react23.useState)(false);
@@ -6723,9 +6782,11 @@ function ContextInjectionRow({ content, source, producer, form, t }) {
   );
 }
 
+// source/ui-chat/client/chat/MessageIconActions.tsx
 var import_react25 = require("react");
 var import_client10 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/message-chrome.ts
 var LIVE_RUN_CLOCK_INTERVAL_MS = 1e3;
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -6767,6 +6828,7 @@ function formatMessageClock(time, t, now = Date.now()) {
   return `${md} ${clock}`;
 }
 
+// source/ui-chat/client/chat/use-calendar-day.ts
 var import_react24 = require("react");
 function useCalendarDay() {
   const [day, setDay] = (0, import_react24.useState)(() => startOfLocalDay(Date.now()));
@@ -6787,6 +6849,7 @@ function useCalendarDay() {
 
 var MessageIconActions_default = { "actions": "uic_f20d57cf_actions", "timeStart": "uic_f20d57cf_timeStart", "timeEnd": "uic_f20d57cf_timeEnd", "endInfo": "uic_f20d57cf_endInfo", "action": "uic_f20d57cf_action", "visuallyHidden": "uic_f20d57cf_visuallyHidden" };
 
+// source/ui-chat/client/chat/MessageIconActions.tsx
 var import_jsx_runtime12 = require("react/jsx-runtime");
 function MessageIconActions({
   text,
@@ -6828,6 +6891,7 @@ function MessageIconActions({
   ] });
 }
 
+// source/ui-chat/client/chat/MessageItem.tsx
 var import_jsx_runtime13 = require("react/jsx-runtime");
 var EMPTY_TEXT_FACTS = {};
 function contentParts(content) {
@@ -7192,9 +7256,11 @@ var UnknownNodeView = (0, import_react26.memo)(function UnknownNodeView2({ node,
   ) });
 });
 
+// source/ui-chat/client/chat/RunningStatus.tsx
 var import_react27 = require("react");
 var import_client12 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/RunningWhaleTail.tsx
 var import_jsx_runtime14 = require("react/jsx-runtime");
 var REST_PATH = "M8.844 13.742C8.967 12.328 8.45 10.4 8.45 9.65C8.45 8.94 8.88 8.43 9.6 8.43C11.285 8.43 12.106 8.281 12.685 8.104C13.71 7.791 14.585 6.768 15.055 5.945C15.137 5.803 14.99 5.641 14.829 5.671C13.829 5.86 12.828 5.376 11.827 4.978C10.659 4.514 9.491 4.707 8.935 4.876C8.805 4.915 8.658 4.819 8.636 4.686C8.468 3.643 7.405 2.615 5.498 2.238C4.54 2.048 3.748 1.574 3.347 1.202C3.252 1.113 3.088 1.125 3.03 1.242C2.628 2.059 2.168 3.82 5.248 6.115C5.82 6.494 6.31 6.785 6.574 7.637C6.72 8.104 6.157 9.168 6.061 9.368C5.157 11.27 5.089 12.19 4.926 13.742";
 function RunningWhaleTail() {
@@ -7204,6 +7270,7 @@ function RunningWhaleTail() {
   ] });
 }
 
+// source/ui-chat/client/chat/RunningStatus.tsx
 var import_jsx_runtime15 = require("react/jsx-runtime");
 var RunningStatus = (0, import_react27.memo)(function RunningStatus2({ startTime, paused, holding = false, t }) {
   const [now, setNow] = (0, import_react27.useState)(Date.now);
@@ -7230,6 +7297,7 @@ var RunningStatus = (0, import_react27.memo)(function RunningStatus2({ startTime
   ] });
 });
 
+// source/ui-chat/client/chat/ChatFlow.tsx
 var import_jsx_runtime16 = require("react/jsx-runtime");
 var import_react29 = require("react");
 function isLocalSubmission(item) {
@@ -7589,8 +7657,10 @@ var ChatFlow = (0, import_react28.memo)(function ChatFlow2({
   ];
 });
 
+// source/ui-chat/client/chat/compaction-preview.ts
 var import_dsh_client_store4 = require("@deepseek-ai/dsh-client-store");
 
+// source/ui-chat/client/locale.ts
 var NS = "chat";
 var zh = {
   "resident.source.user": "\u7528\u6237",
@@ -9959,6 +10029,7 @@ var pt = {
   "clock.ymd": "{y}-{m}-{d}"
 };
 
+// source/ui-chat/client/chat/compaction-preview.ts
 function compactionRows(ctx) {
   const compactionPreview = (0, import_dsh_client_store4.createSnapshotStore)(false);
   const t = ctx.locale.bind(NS);
@@ -10017,14 +10088,18 @@ function summaryText(event) {
   return markdown.trim() === "" ? void 0 : markdown;
 }
 
+// source/ui-chat/client/chat/AssistantNodeView.tsx
 var import_react32 = require("react");
 
+// source/ui-chat/client/chat/AssistantMarkdown.tsx
 var import_react31 = require("react");
 var import_client14 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/ReasoningRow.tsx
 var import_react30 = require("react");
 var import_client13 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/reasoning-text.ts
 function reasoningText(text) {
   if (text[0] !== "<") return text;
   const opening = "<signature>";
@@ -10044,6 +10119,7 @@ function reasoningText(text) {
 
 var ReasoningRow_default = { "root": "uic_68a9ac30_root", "row": "uic_68a9ac30_row", "leading": "uic_68a9ac30_leading", "title": "uic_68a9ac30_title", "separator": "uic_68a9ac30_separator", "summary": "uic_68a9ac30_summary", "summaryText": "uic_68a9ac30_summaryText", "thinkBody": "uic_68a9ac30_thinkBody" };
 
+// source/ui-chat/client/chat/ReasoningRow.tsx
 var import_jsx_runtime17 = require("react/jsx-runtime");
 var THINK_ICON = /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(import_client13.IconThinkOutlineRegular, { size: 14 });
 function firstLine3(text) {
@@ -10123,6 +10199,7 @@ var ReasoningRow = (0, import_react30.memo)(function ReasoningRow2({
 
 var AssistantMarkdown_default = { "root": "uic_c37a53db_root", "body": "uic_c37a53db_body", "reasoning": "uic_c37a53db_reasoning", "md-table-wide": "uic_c37a53db_md-table-wide", "stopped": "uic_c37a53db_stopped", "actions": "uic_c37a53db_actions" };
 
+// source/ui-chat/client/chat/AssistantMarkdown.tsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
 function localPathMediaUrl(base, value) {
   let path;
@@ -10253,6 +10330,7 @@ function ProcessReasoning({ hidden, reveal, useGroupAction, children }) {
 var NOOP = () => {
 };
 
+// source/ui-chat/client/chat/AssistantNodeView.tsx
 var import_jsx_runtime19 = require("react/jsx-runtime");
 var AssistantNodeView = (0, import_react32.memo)(function AssistantNodeView2({
   node,
@@ -10314,8 +10392,10 @@ var AssistantNodeView = (0, import_react32.memo)(function AssistantNodeView2({
   );
 });
 
+// source/ui-chat/client/chat/CommandNodeView.tsx
 var import_react34 = require("react");
 
+// source/ui-chat/client/chat/GenericCommandCard.tsx
 var import_react33 = require("react");
 var import_jsx_runtime20 = require("react/jsx-runtime");
 var GenericCommandCard = (0, import_react33.memo)(function GenericCommandCard2({ node, t, runningSummary }) {
@@ -10327,6 +10407,7 @@ var GenericCommandCard = (0, import_react33.memo)(function GenericCommandCard2({
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(CommandStatusRow, { title, state, summary, body, t });
 });
 
+// source/ui-chat/client/chat/CompactionCommandCard.tsx
 var import_jsx_runtime21 = require("react/jsx-runtime");
 function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   if (compaction !== void 0) {
@@ -10345,6 +10426,7 @@ function CompactionCommandCard({ node, compaction, openCompaction, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(GenericCommandCard, { node, t, runningSummary: t("message.compaction.running") });
 }
 
+// source/ui-chat/client/chat/CommandNodeView.tsx
 var import_jsx_runtime22 = require("react/jsx-runtime");
 var CommandNodeView = (0, import_react34.memo)(function CommandNodeView2({ node, renderSlot, t }) {
   const command = node.data;
@@ -10373,6 +10455,7 @@ var ManualCompactionNodeView = (0, import_react34.memo)(function ManualCompactio
   ) });
 });
 
+// source/ui-chat/client/chat/ReasoningContent.tsx
 var import_react35 = require("react");
 var import_client15 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime23 = require("react/jsx-runtime");
@@ -10384,6 +10467,7 @@ function DefaultReasoningBody({ text, running, renderFactorySlot }) {
   return renderFactorySlot("conversation.chat.reasoning.content", { text, running });
 }
 
+// source/ui-chat/client/chat/SystemPromptRow.tsx
 var import_react36 = require("react");
 var import_client16 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime24 = require("react/jsx-runtime");
@@ -10421,11 +10505,13 @@ var SystemPromptNodeView = (0, import_react36.memo)(function SystemPromptNodeVie
   return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(SystemPromptRow, { text: node.data.text, update: node.data.update === true, message: node.data.message, t });
 });
 
+// source/ui-chat/client/chat/TurnProcessNodeView.tsx
 var import_react37 = require("react");
 var import_client17 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var TurnProcessNodeView_default = { "root": "uic_2dda1d43_root", "chevron": "uic_2dda1d43_chevron", "label": "uic_2dda1d43_label", "durationNumber": "uic_2dda1d43_durationNumber" };
 
+// source/ui-chat/client/chat/TurnProcessNodeView.tsx
 var import_jsx_runtime25 = require("react/jsx-runtime");
 var TurnProcessNodeView = (0, import_react37.memo)(function TurnProcessNodeView2({
   node,
@@ -10473,11 +10559,14 @@ var TurnProcessNodeView = (0, import_react37.memo)(function TurnProcessNodeView2
   ] });
 });
 
+// source/ui-chat/client/chat/TurnTailNodeView.tsx
 var import_react39 = require("react");
 
+// source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_react_dom = require("react-dom");
 var import_client19 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/token-format.ts
 function formatTokens(value, t) {
   const scaled = (candidate) => candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10);
   if (value < 1e3) return String(value);
@@ -10542,6 +10631,7 @@ function formatCacheHitPercent(cacheReadTokens, promptTokens, decimalPlaces = 0)
   return `99.${"9".repeat(distinguishingPlaces - 1)}${10 - roundedLoss}`;
 }
 
+// source/ui-chat/client/chat/stat-dialog.ts
 var import_react38 = require("react");
 var import_client18 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 function useStatDialog() {
@@ -10574,6 +10664,7 @@ var TurnUsagePanel_default = { "root": "uic_8ff8731b_root", "trigger": "uic_8ff8
 
 var stat_dialog_default = { "panel": "uic_ab51daef_panel", "title": "uic_ab51daef_title", "titleRule": "uic_ab51daef_titleRule", "titleValue": "uic_ab51daef_titleValue", "titleLabel": "uic_ab51daef_titleLabel", "details": "uic_ab51daef_details", "route": "uic_ab51daef_route", "reasoning": "uic_ab51daef_reasoning" };
 
+// source/ui-chat/client/chat/TurnUsagePanel.tsx
 var import_jsx_runtime26 = require("react/jsx-runtime");
 function formatCompactCount(value, t) {
   return t("message.turnUsage.count", { count: formatTokens(value, t) });
@@ -10654,12 +10745,14 @@ function TurnUsagePanel({ usage, t }) {
   ] });
 }
 
+// source/ui-chat/client/chat/turn-assistant.ts
 function assistantText(blocks) {
   return blocks.flatMap((block) => block.kind === "text" ? [block.text] : []).join("");
 }
 
 var TurnTailNodeView_default = { "root": "uic_76ab278d_root", "actions": "uic_76ab278d_actions" };
 
+// source/ui-chat/client/chat/TurnTailNodeView.tsx
 var import_jsx_runtime27 = require("react/jsx-runtime");
 function lastContent(snapshot2, turn, skipWarning) {
   const keys = snapshot2.locations.getTurn(turn);
@@ -10728,9 +10821,11 @@ var TurnTailNodeView = (0, import_react39.memo)(function TurnTailNodeView2({
   );
 });
 
+// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
 var import_react40 = require("react");
 var import_client20 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/chat/turn-trigger.ts
 function record2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 }
@@ -10807,6 +10902,7 @@ function turnTriggerDetails(node) {
 
 var TurnTriggerNodeView_default = { "root": "uic_78bd8b90_root", "header": "uic_78bd8b90_header", "icon": "uic_78bd8b90_icon", "continuation": "uic_78bd8b90_continuation", "title": "uic_78bd8b90_title", "time": "uic_78bd8b90_time", "chevron": "uic_78bd8b90_chevron", "openChevron": "uic_78bd8b90_openChevron", "body": "uic_78bd8b90_body", "explanation": "uic_78bd8b90_explanation", "content": "uic_78bd8b90_content" };
 
+// source/ui-chat/client/chat/TurnTriggerNodeView.tsx
 var import_jsx_runtime28 = require("react/jsx-runtime");
 var TRIGGER_ICONS = {
   continue: import_client20.IconPlayOutlineRegular,
@@ -10851,6 +10947,7 @@ function TurnTriggerNodeView({ node, t }) {
   ] });
 }
 
+// source/ui-chat/client/chat/register-node-renderers.ts
 function registerChatNodeRenderers(ctx, performanceUsage) {
   const injectCompaction = compactionRows(ctx);
   ctx.effect(() => ctx.slots.registerFactory({
@@ -10960,6 +11057,7 @@ function registerChatNodeRenderers(ctx, performanceUsage) {
   ));
 }
 
+// source/ui-chat/client/chat/UserContent.tsx
 var import_react41 = require("react");
 var import_client21 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime29 = require("react/jsx-runtime");
@@ -10990,10 +11088,12 @@ function UserContent({ content, loadImage, facts, interactive = false, ellipsis 
   ] });
 }
 
+// source/ui-chat/client/chat/StatsPills.tsx
 var import_react42 = require("react");
 var import_react_dom2 = require("react-dom");
 var import_client22 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
+// source/ui-chat/client/contract/turn-metrics.ts
 function usageOutputTokens(usage) {
   if (typeof usage !== "object" || usage === null) return null;
   const value = usage.outputTokens;
@@ -11008,6 +11108,7 @@ function assistantStepReading(node) {
 
 var StatsPills_default = { "anchor": "uic_420d59bc_anchor", "pill": "uic_420d59bc_pill", "label": "uic_420d59bc_label", "sep": "uic_420d59bc_sep" };
 
+// source/ui-chat/client/chat/StatsPills.tsx
 var import_jsx_runtime30 = require("react/jsx-runtime");
 function deriveStats(nodes) {
   const turns = /* @__PURE__ */ new Set();
@@ -11206,6 +11307,7 @@ var UsagePill = (0, import_react42.memo)(function UsagePill2({ useProjection, us
   );
 });
 
+// source/ui-chat/client/conversation-nodes/common.ts
 var CHAT_SYNTHETIC_SEQ_OFFSETS = {
   interruptedAssistant: -0.9,
   interruptedFollowup: -0.8,
@@ -11235,6 +11337,7 @@ function chatNode(context, kind, anchorSeq, data, options = {}) {
   };
 }
 
+// source/ui-chat/client/conversation-nodes/event-projection.ts
 function asRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
@@ -11345,6 +11448,7 @@ function isTokenDelta(chunk) {
   }
 }
 
+// source/ui-chat/client/conversation-nodes/assistant.ts
 function initialState2(turn, step) {
   return {
     turn,
@@ -11632,8 +11736,10 @@ function registerAssistantConversationNode(ctx) {
   });
 }
 
+// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
 var import_dsh_client_store5 = require("@deepseek-ai/dsh-client-store");
 
+// source/ui-chat/client/contract/chat-nodes.ts
 function isSettledTool(block) {
   return "kind" in block;
 }
@@ -11641,6 +11747,7 @@ function isRunningTool(block) {
   return !isSettledTool(block);
 }
 
+// source/ui-chat/client/contract/chat-visibility.ts
 function isVisibleChatNode(node) {
   if (node.kind === "command") {
     if (node.data.name === "permission") return false;
@@ -11652,6 +11759,7 @@ function isVisibleChatNode(node) {
   return node.visibility === "visible" && (node.kind !== "system-prompt" || node.data.message !== void 0);
 }
 
+// source/ui-chat/client/conversation-nodes/group-tree-segments.ts
 var NO_TURNS = [];
 var GroupTreeSegments = class {
   /** @param position - group-tree position whose Nodes open a segment. */
@@ -11726,6 +11834,7 @@ var GroupTreeSegments = class {
   }
 };
 
+// source/ui-chat/client/conversation-nodes/turn-navigation.ts
 var PROMPT_PREVIEW_LIMIT = 50;
 var RESPONSE_PREVIEW_LIMIT = 120;
 function preview(parts, limit) {
@@ -11777,6 +11886,7 @@ function turnNavigationItem(turn, locations, nodes) {
   };
 }
 
+// source/ui-chat/client/conversation-nodes/turn-process-presentation.ts
 function nodeTurn(node) {
   const location = node?.location;
   return location?.kind === "turn" || location?.kind === "step" ? location.turn.turn : void 0;
@@ -11882,6 +11992,7 @@ var ChatTurnProcessProjector = class {
   }
 };
 
+// source/ui-chat/client/conversation-nodes/chat-snapshot-builder.ts
 var EMPTY_KEYS = [];
 var EMPTY_TURNS = [];
 var EMPTY_ITEMS2 = [];
@@ -12814,6 +12925,7 @@ function registerChatConversationView(ctx) {
   ctx.uiConversation.views.register(chatViewDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/command.ts
 var COMPACT_KIND = "compact-checkpoint";
 function commandFromRun(match) {
   if (match.event.type !== "command/run") throw new Error("command start requires command/run");
@@ -12942,6 +13054,7 @@ function registerCommandConversationNode(ctx) {
   ctx.uiConversation.events.register(commandDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/compaction.ts
 function fallbackState4(context) {
   const ended = context.matches.find((match) => match.event.type === "compaction/end");
   const summary = context.matches.find((match) => match.event.type === "compaction/summary");
@@ -12989,6 +13102,7 @@ function registerCompactionConversationNode(ctx) {
   ctx.uiConversation.events.register(compactionDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/fallback.ts
 var unknownFallbackDefinition = {
   kind: "unknown-surface",
   target: "chat",
@@ -13007,6 +13121,7 @@ function registerUnknownConversationFallback(ctx) {
   ctx.uiConversation.events.registerFallback(unknownFallbackDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/inbox.ts
 var EMPTY_PENDING = { kind: "snapshot", ids: [] };
 var EMPTY_CURRENT_CLAIMED = /* @__PURE__ */ new Set();
 function materializePending(state) {
@@ -13082,6 +13197,7 @@ function registerInboxConversationNodes(ctx) {
   ctx.uiConversation.events.register(nextTurnInboxDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/inherited-history.ts
 var inheritedHistoryDefinition = {
   kind: "inherited-history",
   target: "chat",
@@ -13101,6 +13217,7 @@ function registerInheritedHistoryConversationNode(ctx) {
   ctx.uiConversation.events.register(inheritedHistoryDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/message.ts
 function isCompactionCheckpoint(event) {
   if (event.type !== "user/message" || !isReplacementSurfaceEvent(event)) return false;
   const source = event.data.source;
@@ -13198,6 +13315,7 @@ function registerMessageConversationNode(ctx) {
   ctx.uiConversation.events.register(developerMessageDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/request-prompt.ts
 function requestPromptAnchor(match, previous, isInitial) {
   if (match.location.kind !== "step") return match.event.seq;
   if (previous === void 0 && !isInitial) return match.event.seq;
@@ -13290,6 +13408,7 @@ function registerRequestPromptConversationNode(ctx) {
   ));
 }
 
+// source/ui-chat/client/conversation-nodes/retry.ts
 function scheduledNode(match) {
   if (match.event.type !== "llm/retry") return void 0;
   return {
@@ -13361,6 +13480,7 @@ function registerRetryConversationNode(ctx) {
   ctx.uiConversation.events.register(retryDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/tool.ts
 var MAX_DEPTH = 256;
 function emptyDispatchTree() {
   return { children: /* @__PURE__ */ new Map(), parents: /* @__PURE__ */ new Map() };
@@ -13645,6 +13765,7 @@ function registerToolConversationNode(ctx) {
   });
 }
 
+// source/ui-chat/client/conversation-nodes/turn-error.ts
 function lastStep(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -13719,6 +13840,7 @@ function registerTurnErrorConversationNode(ctx) {
   ctx.uiConversation.events.register(turnErrorDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/turn-max-tokens.ts
 function lastStep2(context) {
   const location = context.start?.location ?? context.matches[0]?.location;
   if (location?.kind !== "turn" && location?.kind !== "step") return 0;
@@ -13766,6 +13888,7 @@ function registerTurnMaxTokensConversationNode(ctx) {
   ctx.uiConversation.events.register(turnMaxTokensDefinition);
 }
 
+// source/ui-chat/client/conversation-nodes/turn-process.ts
 function eventTurn2(event) {
   const data = event.data;
   return typeof data.turn === "number" ? data.turn : void 0;
@@ -14295,6 +14418,7 @@ function deriveTurnTokenUsage(events) {
   return invalid || !sawEnd || state.kind !== "idle" ? void 0 : aggregateAttempts(attempts);
 }
 
+// source/ui-chat/client/conversation-nodes/turn-tail.ts
 function isSessionEvent(event) {
   return event.type !== "assistant/live-chunk";
 }
@@ -14395,6 +14519,7 @@ function registerTurnTailConversationNode(ctx) {
   });
 }
 
+// source/ui-chat/client/conversation-nodes/process-activity.ts
 function activity(name) {
   if (name === "read") return "read";
   if (name === "read_image") return "readImage";
@@ -14546,6 +14671,7 @@ function processActivity(nodes) {
   };
 }
 
+// source/ui-chat/client/conversation-nodes/process-groups.ts
 function turnOf2(node) {
   const location = node.location;
   return location.kind === "turn" || location.kind === "step" ? location.turn.turn : void 0;
@@ -14804,6 +14930,7 @@ var processGroupDefinition = {
   buildGroups: (context) => context.state.output()
 };
 
+// source/ui-chat/client/conversation-nodes/register.ts
 function registerConversationNodes(ctx) {
   registerInboxConversationNodes(ctx);
   registerMessageConversationNode(ctx);
@@ -14824,6 +14951,7 @@ function registerConversationNodes(ctx) {
   ctx.uiConversation.groups.register(processGroupDefinition);
 }
 
+// source/ui-chat/client/fence/FenceLayers.tsx
 var import_react43 = require("react");
 var import_client24 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime31 = require("react/jsx-runtime");
@@ -14835,6 +14963,7 @@ function DiffFenceLayer({ lang, code, streaming, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(import_client24.FenceCodeBlock, { lang, code, streaming, labels, diff: true });
 }
 
+// source/ui-chat/client/fence/register.ts
 function registerFenceLayers(ctx) {
   ctx.slots.inject("conversation.chat.markdown.fence", () => ctx.slots.register({
     name: "conversation.chat.markdown.fence",
@@ -14855,6 +14984,7 @@ function registerFenceLayers(ctx) {
   }, DiffFenceLayer));
 }
 
+// source/ui-chat/client/chat/QuotaNoticeHost.tsx
 var import_react44 = require("react");
 var import_client25 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 var import_jsx_runtime32 = require("react/jsx-runtime");
@@ -14872,11 +15002,13 @@ function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, renderSlotC
   }) }, `quota-notice-${String(notice.seq)}`);
 }
 
+// source/ui-chat/client/chat/ResidentSessionSwitch.tsx
 var import_react45 = require("react");
 var import_client26 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var ResidentSessionSwitch_default = { "entry": "uic_14cad869_entry", "control": "uic_14cad869_control", "label": "uic_14cad869_label", "error": "uic_14cad869_error" };
 
+// source/ui-chat/client/chat/ResidentSessionSwitch.tsx
 var import_jsx_runtime33 = require("react/jsx-runtime");
 var TRUE_STORE = { getSnapshot: () => true, subscribe: () => () => {
 } };
@@ -14943,11 +15075,13 @@ function ResidentSessionSwitch({ residentSwitch, t }) {
   );
 }
 
+// source/ui-chat/client/settings/ResidentSettings.tsx
 var import_react46 = require("react");
 var import_client27 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var ResidentSettings_default = { "page": "uic_6c920ba3_page", "head": "uic_6c920ba3_head", "title": "uic_6c920ba3_title", "description": "uic_6c920ba3_description", "rows": "uic_6c920ba3_rows", "row": "uic_6c920ba3_row", "text": "uic_6c920ba3_text", "label": "uic_6c920ba3_label", "desc": "uic_6c920ba3_desc", "control": "uic_6c920ba3_control", "note": "uic_6c920ba3_note", "saved": "uic_6c920ba3_saved", "error": "uic_6c920ba3_error" };
 
+// source/ui-chat/client/settings/ResidentSettings.tsx
 var import_jsx_runtime34 = require("react/jsx-runtime");
 function ResidentSettings({ residentSettings, t }) {
   const snapshot2 = (0, import_react46.useSyncExternalStore)(residentSettings.subscribe, residentSettings.getSnapshot);
@@ -15046,6 +15180,7 @@ function ResidentSettings({ residentSettings, t }) {
   );
 }
 
+// source/ui-chat/client/settings/TranscriptViewRow.tsx
 var import_react48 = require("react");
 
 function isNullable(value) {
@@ -15912,6 +16047,7 @@ defineMethod("transform", [
   "preserve"
 ], ({ inner }, isInner) => inner.toString(isInner));
 
+// source/ui-chat/chat-settings.ts
 var TRANSCRIPT_VIEW_FIELD = "transcriptView";
 var COLLAPSE_TIMING_FIELD = "collapseTiming";
 var COLLAPSE_TIMINGS = ["completion", "next-input"];
@@ -15945,6 +16081,7 @@ var ChatSettingsFields = {
 };
 var ChatSettingsSchema = Schema.object(ChatSettingsFields);
 
+// source/ui-chat/client/presentation-policy.ts
 var POLICIES = {
   compact: {
     mode: "compact",
@@ -16013,11 +16150,13 @@ function derivePresentationPolicy(mode, collapseTiming, foldedReplies, residentP
   };
 }
 
+// source/ui-chat/client/settings/PreferenceRow.tsx
 var import_react47 = require("react");
 var import_client28 = require("@deepseek-ai/dsh-client-ui-primitives/client");
 
 var PreferenceRow_default = { "row": "uic_4f514a19_row", "rowText": "uic_4f514a19_rowText", "title": "uic_4f514a19_title", "desc": "uic_4f514a19_desc", "selector": "uic_4f514a19_selector", "chevron": "uic_4f514a19_chevron" };
 
+// source/ui-chat/client/settings/PreferenceRow.tsx
 var import_jsx_runtime35 = require("react/jsx-runtime");
 function PreferenceRow({ title, description, value, selectedLabel, options, onSelect }) {
   const [open, setOpen] = (0, import_react47.useState)(false);
@@ -16068,6 +16207,7 @@ function PreferenceRow({ title, description, value, selectedLabel, options, onSe
   ] });
 }
 
+// source/ui-chat/client/settings/TranscriptViewRow.tsx
 var import_jsx_runtime36 = require("react/jsx-runtime");
 var LABELS = {
   compact: "settings.transcript.compact",
@@ -16171,6 +16311,7 @@ function TranscriptViewRow({
   ] });
 }
 
+// source/ui-chat/client/transcript-view.ts
 var import_dsh_client_store6 = require("@deepseek-ai/dsh-client-store");
 var TranscriptViewPolicy = class {
   /**
@@ -16248,6 +16389,7 @@ var TranscriptViewPolicy = class {
   }
 };
 
+// source/ui-chat/client/settings/LinkOpeningRow.tsx
 var import_react49 = require("react");
 var import_jsx_runtime37 = require("react/jsx-runtime");
 function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t }) {
@@ -16273,6 +16415,7 @@ function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpening, t
   );
 }
 
+// source/ui-chat/client/settings/PerformanceUsageRow.tsx
 var import_react50 = require("react");
 var import_jsx_runtime38 = require("react/jsx-runtime");
 var OPTIONS = [
@@ -16301,6 +16444,7 @@ function PerformanceUsageRow({ usePerformanceUsage, setPerformanceUsage, t }) {
   );
 }
 
+// source/ui-chat/client/performance-usage.ts
 var import_dsh_client_store7 = require("@deepseek-ai/dsh-client-store");
 var PerformanceUsagePolicy = class {
   /** @param host - Chat settings scope persisted through the Host. */
@@ -16331,6 +16475,7 @@ var PerformanceUsagePolicy = class {
   }
 };
 
+// source/ui-chat/client/chat/use-turn-data.ts
 var import_react51 = require("react");
 var EMPTY_SOURCE = {
   getSnapshot: () => void 0,
@@ -16342,10 +16487,12 @@ function useTurnDataValue(data, key) {
   return (0, import_react51.useSyncExternalStore)(source.subscribe, source.getSnapshot);
 }
 
+// source/ui-chat/client/chat/ResidentDrainNotice.tsx
 var import_react52 = require("react");
 
 var ResidentDrainNotice_default = { "notice": "uic_0b64d000_notice", "dot": "uic_0b64d000_dot", "text": "uic_0b64d000_text" };
 
+// source/ui-chat/client/chat/ResidentDrainNotice.tsx
 var import_jsx_runtime39 = require("react/jsx-runtime");
 function ResidentDrainNotice({ residentDrain, t }) {
   const live = (0, import_react52.useSyncExternalStore)(residentDrain.subscribe, residentDrain.getSnapshot);
@@ -16368,6 +16515,7 @@ function ResidentDrainNotice({ residentDrain, t }) {
   );
 }
 
+// source/ui-chat/client/apply.ts
 var CHAT_FLOW_INJECT = {
   hooks: {
     groupAction: (_standard, { motion }) => function useGroupAction(hidden, reveal) {

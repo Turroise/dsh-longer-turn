@@ -26,7 +26,7 @@
 #                              every other profile change), then install this
 #                              version. The legacy root stays on disk so a
 #                              rollback restores a usable previous install.
-#   --with-theme               mount real dsh-claude-style 0.23.2/0.23.3/0.23.4 read-only
+#   --with-theme               mount real dsh-claude-style 0.23.2-0.23.5 read-only
 #   --with-genui               mount real @changfenhuang/dsh-genui read-only
 #   --with-workspace-changes   mount official @deepseek-ai/dsh-workspace-changes
 #   --deterministic            scripted-model oriented isolated profile: disable
@@ -303,7 +303,7 @@ if [ "$WITH_THEME" = 1 ]; then
   THEME_SRC=$(abs_of "${THEME_DIR:-$REAL_PROFILE_MODULES/dsh-claude-style}")
   [ -f "$THEME_SRC/package.json" ] || { echo "theme package not found: $THEME_SRC" >&2; exit 8; }
   TV=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$THEME_SRC/package.json")
-  case "$TV" in 0.23.2|0.23.3|0.23.4) ;; *) echo "theme version mismatch: required 0.23.2/0.23.3/0.23.4, found $TV" >&2; exit 8 ;; esac
+  case "$TV" in 0.23.2|0.23.3|0.23.4|0.23.5) ;; *) echo "theme version mismatch: required 0.23.2/0.23.3/0.23.4/0.23.5, found $TV" >&2; exit 8 ;; esac
 fi
 if [ "$WITH_GENUI" = 1 ]; then
   GENUI_SRC=$(abs_of "${GENUI_DIR:-$REAL_PROFILE_MODULES/@changfenhuang/dsh-genui}")

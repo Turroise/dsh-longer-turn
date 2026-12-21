@@ -43,7 +43,7 @@ const MAIN_POLICY_MARKER = '[turn-resident main-policy:v1]'
 const MAIN_POLICY_PROMPT = [
   `${MAIN_POLICY_MARKER} This main session uses turn-resident long-turn mode. A new turn starts in STANDBY: if no async hold appears and no explicit long-turn request is made, answer normally in one step; the turn ends natively without finish/wait calls.`,
   'If the current turn becomes RESIDENT (a /long-turn force/arm, an owned async hold such as a background job/subagent/watcher/sentinel wake, or a human steer/queued injection), an ordinary reply does not end it: keep working or waiting, and end only by calling turn_resident_finish with outcome:"complete" (user request fully done) or "gate" (major gate needing user sign-off). The VERY NEXT assistant response must be the complete final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds/results/deliverables and unresolved items; for gate, give gate/options/recommendation/small decisions.',
-  'Use the official ask_user_question card for an initial major gate; make small decisions locally; never use /goal. During resident work keep intermediate visible replies substantive but brief (what was done, key results/decisions, outputs, next step), keep using tools/genUI when useful, and do not dump the full final deliverable early. Wait only via turn_resident_wait bound to live owned sources/awaitUser/timeoutMs; parked waits make zero model requests. Host keeps a round ledger and checkpoint; if context was compacted, rely on the checkpoint/round ledger and saved outputs, not lost early messages. When delegating, tell subagents to follow the subagent decision protocol when enabled (small decisions autonomously; one batched [NEED_LEAD_DECISION] only for a major gate; otherwise one final handoff).',
+  'Use the official ask_user_question card for an initial major gate; make small decisions locally; never use /goal. During resident work keep intermediate visible replies substantive but brief (what was done, key results/decisions, outputs, next step), keep using tools/genUI when useful, and do not dump the full final deliverable early. Wait only via turn_resident_wait bound to live owned sources/awaitUser/timeoutMs; parked waits make zero model requests. Host keeps a round ledger and checkpoint; if earlier messages were compacted, rely on the Host ledger digest in turn_resident_finish/turn_resident_status/turn_resident_wait results for early rounds; the final summary must synthesize ALL rounds. When delegating, tell subagents to follow the subagent decision protocol when enabled (small decisions autonomously; one batched [NEED_LEAD_DECISION] only for a major gate; otherwise one final handoff).',
   'Ending is explicit only for resident turns; OFF/child/standby turns keep native DSH behavior. A user stop of a resident turn enters draining: the next assistant response must be a concise pure-text phase-end summary (completed/key conclusions/output paths/unfinished/next suggestions) with NO tools; a second stop force-aborts immediately.',
 ].join(' ')
 const DRAIN_PROMPT = '[turn-resident drain] 用户已请求停止当前长轮次并进入收尾（draining）。请仅输出纯文本收尾总结，禁止任何工具调用：已完成/关键结论/产出或交付物路径/未完成项/后续建议。用户再次停止会立即强制中止。'
@@ -341,8 +341,8 @@ export function apply(ctx, config = {}) {
         gracefulStopAvailable: gracefulStopAvailableFor(state),
         drainOutcome: state.drainOutcome ?? null,
         stopRequested: state.stopRequested === true,
+        compactionCount: state.compactionCount ?? 0,
         checkpointAvailable: state.checkpointLoaded != null,
-        compactionPending: state.compactionPending === true,
         ...waitStatusFields(state),
       })
     } catch (error) {
@@ -823,41 +823,6 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  function compactionDigestText(state) {
-    const cp = checkpointDigest(state, 'compaction-digest')
-    const lines = [
-      '[turn-resident compaction digest] Earlier conversation messages may have been compacted by DSH. Host ledger/checkpoint is authoritative for turn-resident; do not invent lost rounds:',
-      `- completed round entries: ${(cp.rounds ?? []).slice(-10).map(r => `#${r.step + 1}: ${String(r.preview ?? '').slice(0, 240)}`).join(' | ') || 'none'}`,
-      `- outputs/deliverables: ${(cp.outputs ?? []).slice(-10).join(', ') || 'none recorded'}`,
-      `- unsettled holds: ${(cp.holds ?? []).slice(0, 10).join(', ') || 'none'}`,
-      'When you write the final report, synthesize ALL internal rounds using the ledger/checkpoint and saved outputs above, not only the retained tail.',
-    ]
-    return lines.join('\n')
-  }
-
-  function maybeInjectCompactionDigest(state) {
-    if (!state || !state.compactionPending || !state.turnOpen) return false
-    if (!isResidentTurn(state) || state.draining === true) return false
-    try {
-      const message = createUserMessage({
-        content: [{ type: 'text', text: compactionDigestText(state) }],
-        source: { kind: 'turn-resident/compaction', form: 'notice', label: 'compaction-digest', summary: 'compaction-digest' },
-      })
-      state.agent.steer(message)
-      state.compactionPending = false
-      appendRecordSafe(state, RECORD_EVENT, {
-        v: 1, eventId: `compaction-${state.sessionId}-${state.compactionCount}`, messageId: message.id,
-        sourceKind: 'turn-resident/compaction', target: 'steer', turn: state.turn ?? 0, time: Date.now(),
-      })
-      emitState(state)
-      return true
-    } catch (error) {
-      state.compactionPending = true
-      ctx.logger?.warn?.(`turn-resident: compaction digest injection failed: ${String(error)}`)
-      return false
-    }
-  }
-
   function gracefulStopAvailableFor(state) {
     return Boolean(state && state.mainSession === true && globalLongTurnEnabled()
       && state.turnOpen === true && (state.enabled !== false || isForcedTurn(state))
@@ -1284,8 +1249,8 @@ export function apply(ctx, config = {}) {
       checkpointDelivered: false,
       checkpointLastSeq: null,
       rounds: [],
-      compactionPending: false,
       compactionCount: 0,
+      lastDigestCompactionCount: 0,
       retiredHolds: new Set(),
       waitCounter: 0,
       waitTimer: null,
@@ -1510,7 +1475,10 @@ export function apply(ctx, config = {}) {
     if (state.mainSession !== true || !globalLongTurnEnabled()) return false
     const { message, source, kind } = messageSource(event)
     let detail = null
-    if (kind === 'long-turn-command') {
+    if (kind === 'user' && source?.turnResidentCommand === 'long-turn') {
+      // v0.0.9: /long-turn <task> uses a normal user source (renders as a
+      // normal user/steering bubble) plus this marker for forced-turn semantics.
+      if (state.pendingArmed) state.pendingArmed = null
       detail = {
         cause: 'task',
         commandId: typeof source?.commandId === 'string' ? source.commandId : undefined,
@@ -1622,6 +1590,69 @@ export function apply(ctx, config = {}) {
   // both steps of the two-step final-report attempt (the coverage submission
   // step and the pure-text report step). Non-report responses during
   // finalizing (e.g. a genui fence-repair correction ack) are included.
+  /**
+   * Compact Host-ledger digest (model-visible only via tool results; never a
+   * user message or a wake). Covers ALL retained state.rounds (up to 60) with
+   * step/turn/preview/toolCallCount/hasVisibleText/outputs plus roundsTotal,
+   * ledgerCount, outputs, counts. Bounded to ~18k chars; all round summaries
+   * are preserved first (preview budget shrinks with round count), only the
+   * outputs tail may be omitted and marked truncated/outputsOmitted.
+   */
+  function ledgerDigestFor(state, opts = {}) {
+    try {
+      const sourceRounds = Array.isArray(state.rounds) ? state.rounds : []
+      const roundsTotal = sourceRounds.length
+      const previewLimit = Math.min(360, Math.max(80, Math.floor(14000 / Math.max(1, roundsTotal))))
+      const rounds = sourceRounds.map(entry => ({
+        step: entry.step ?? null,
+        turn: entry.turn ?? state.turn ?? null,
+        hasVisibleText: entry.hasVisibleText === true,
+        toolCallCount: Number(entry.toolCallCount) || 0,
+        preview: String(entry.textPreview ?? entry.preview ?? '').slice(0, previewLimit),
+        outputs: Array.isArray(entry.outputs) ? entry.outputs.slice(0, 20) : [],
+      }))
+      const allOutputs = []
+      const addOutput = (p) => { if (typeof p === 'string' && p.length > 0 && !allOutputs.includes(p)) allOutputs.push(p) }
+      for (const entry of sourceRounds) for (const p of entry.outputs ?? []) addOutput(p)
+      for (const p of state.outputs ?? []) addOutput(p)
+      const holds = []
+      try { for (const hold of collectOwnedHolds(state)) holds.push(hold) } catch { /* contained */ }
+      const digest = {
+        v: 1,
+        kind: 'ledger-digest',
+        reason: opts.reason ?? 'finish',
+        turn: state.turn ?? null,
+        roundsTotal,
+        ledgerCount: (state.ledger ?? []).length,
+        totalRounds: roundsTotal,
+        totalToolCalls: rounds.reduce((sum, r) => sum + (Number(r.toolCallCount) || 0), 0),
+        outputsTotal: allOutputs.length,
+        outputs: allOutputs,
+        rounds,
+        goal: state.goalInfo
+          ? { preview: String(state.goalInfo.preview ?? '').slice(0, 200), digest: state.goalInfo.digest ?? null }
+          : null,
+        unresolvedHolds: holds.slice(0, 10),
+        previewLimit,
+        note: 'Host ledger digest of this long turn (bounded; ALL retained rounds are listed above). Earlier conversation messages may have been compacted by DSH; use this digest plus saved outputs to synthesize ALL internal rounds in the final pure-text summary. Do not invent rounds not listed here.',
+      }
+      let serialized = JSON.stringify(digest)
+      if (serialized.length > 18000 && digest.outputs.length > 0) {
+        let kept = digest.outputs.slice()
+        while (kept.length > 0 && JSON.stringify({ ...digest, outputs: kept }).length > 18000) {
+          kept = kept.slice(0, Math.max(0, kept.length - Math.max(1, Math.ceil(kept.length / 4))))
+        }
+        digest.outputs = kept
+        digest.outputsOmitted = allOutputs.length - kept.length
+        digest.truncated = digest.outputsOmitted > 0
+        serialized = JSON.stringify(digest)
+      }
+      return digest
+    } catch {
+      return null
+    }
+  }
+
   function finishAgent(agent, opts = {}) {
     const state = byAgent.get(agent)
     if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
@@ -1676,6 +1707,8 @@ export function apply(ctx, config = {}) {
       time: state.finishDeclaredAt,
     })
     writeCheckpoint(state, 'finish-declared')
+    const ledgerDigest = ledgerDigestFor(state, { reason: 'finish' })
+    state.lastDigestCompactionCount = state.compactionCount ?? 0
     return {
       accepted: true,
       turn: state.turn,
@@ -1683,9 +1716,10 @@ export function apply(ctx, config = {}) {
       detach,
       reason,
       protocol: 'finish-summary',
+      ledgerDigest,
       instruction: outcome === 'gate'
         ? 'Next assistant response: write the complete visible gate summary as PURE TEXT with NO tool calls (major gate, options, recommendation, small decisions already made). That text is validated and sealed as the final answer.'
-        : 'Next assistant response: write the complete visible final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds, results, deliverables and unresolved items. That text is validated and sealed as the final answer.',
+        : 'Next assistant response: write the complete visible final summary as PURE TEXT with NO tool calls, synthesizing ALL internal rounds, results, deliverables and unresolved items. Use ledgerDigest if earlier context was compacted. That text is validated and sealed as the final answer.',
     }
   }
 
@@ -1888,6 +1922,7 @@ export function apply(ctx, config = {}) {
       gracefulStopAvailable: gracefulStopAvailableFor(state),
       drainOutcome: state.drainOutcome ?? null,
       stopRequested: state.stopRequested === true,
+      compactionCount: state.compactionCount ?? 0,
       ...(durationMs != null ? { durationMs } : {}),
       ...(outerStatus != null ? { outerStatus } : {}),
       ledger: currentLedger(state),
@@ -2817,6 +2852,12 @@ export function apply(ctx, config = {}) {
       declaredAt: now,
     }
     state.finishReminderCount = 0
+    let compactionPendingDigest
+    if ((state.compactionCount ?? 0) > (state.lastDigestCompactionCount ?? 0)) {
+      const digest = ledgerDigestFor(state, { reason: 'wait-compaction' })
+      if (digest) compactionPendingDigest = { compactionCount: state.compactionCount ?? 0, ...digest }
+      state.lastDigestCompactionCount = state.compactionCount ?? 0
+    }
     return jsonSafe({
       accepted: true,
       waitId,
@@ -2826,6 +2867,7 @@ export function apply(ctx, config = {}) {
       ...(timeoutMs > 0 ? { timeoutMs, deadline: state.waitIntent.deadline } : {}),
       ...(reason !== undefined ? { reason } : {}),
       availableHolds,
+      ...(compactionPendingDigest ? { compactionPendingDigest } : {}),
       note: 'Wait intent recorded. The Host binds it at the end of this step; a wait with no live wake path is never parked.',
     })
   }
@@ -2886,7 +2928,6 @@ export function apply(ctx, config = {}) {
       if (state.phase !== 'draining') setPhase(state, 'draining', { reason: 'draining' })
       else emitState(state)
     } else if (payload.reason === 'event' && state.phase === 'parked') setPhase(state, 'active')
-    maybeInjectCompactionDigest(state)
   }))
 
   offs.push(ctx.on('agent/stop-forced', (payload) => {
@@ -3049,15 +3090,12 @@ export function apply(ctx, config = {}) {
 
   function handleSessionEvent(state, event) {
     if (typeof event?.type === 'string' && event.type.startsWith('compaction/')) {
+      // Passive only: count and persist the checkpoint, never inject a
+      // user/steer/followup message or wake the model on compaction.
       state.compactionCount = (state.compactionCount ?? 0) + 1
-      state.compactionPending = true
       state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
       writeCheckpoint(state, `compaction:${event.type}`)
-      // Inject outside the session-append publication boundary; steer inside
-      // the compaction event would append user/message recursively.
-      queueMicrotask(() => {
-        try { maybeInjectCompactionDigest(state) } catch { /* contained */ }
-      })
+      emitState(state)
       return
     }
     if (event.type === RECORD_SETTING) {
@@ -3175,7 +3213,7 @@ export function apply(ctx, config = {}) {
         state.reportDraft = null
         state.postFinishToolCalls = false
         state.turnMarkerFor = null
-        state.compactionPending = false
+        state.lastDigestCompactionCount = state.compactionCount ?? 0
         // Prompt prefix is frozen for the whole turn at turn/start. A forced
         // hint/arm set before the turn starts makes the OFF forced turn eligible;
         // config/toggle changes only take effect at the next turn/start.
@@ -3226,8 +3264,7 @@ export function apply(ctx, config = {}) {
         state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
         maybePromoteForHolds(state, 'step-end')
         if (state.turnResident === true || state.draining === true) writeCheckpoint(state, 'round-end')
-        maybeInjectCompactionDigest(state)
-        return
+            return
       }
       case 'user/message': {
         const { message, source, kind } = messageSource(event)
@@ -3277,8 +3314,7 @@ export function apply(ctx, config = {}) {
             }
           }
           maybePromoteForHolds(state, 'user-message')
-          maybeInjectCompactionDigest(state)
-        }
+              }
         return
       }
       case 'assistant/message': {
@@ -3427,8 +3463,7 @@ export function apply(ctx, config = {}) {
       default: {
         state.checkpointLastSeq = event.seq ?? state.checkpointLastSeq
         maybePromoteForHolds(state, `event:${event.type}`)
-        maybeInjectCompactionDigest(state)
-        return
+            return
       }
     }
   }
@@ -3440,7 +3475,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish a RESIDENT main-agent long turn and produce its final summary. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end a resident long turn. In native STANDBY this tool is rejected (not needed: reply normally to end). Calling it enters finalizing in the same turn: your VERY NEXT assistant response must be the complete visible final summary as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items; for gate, explain the major gate, options, recommendation, and small decisions already made. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final summary.',
+      description: 'Explicitly finish a RESIDENT main-agent long turn and produce its final summary. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end a resident long turn. In native STANDBY this tool is rejected (not needed: reply normally to end). Calling it enters finalizing in the same turn: your VERY NEXT assistant response must be the complete visible final summary as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items; for gate, explain the major gate, options, recommendation, and small decisions already made. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final summary. The tool result includes a compact ledgerDigest (bounded rounds/outputs/counts) so the final pure-text summary still covers early rounds after context compaction.',
       parameters: {
         outcome: {
           type: 'string',
@@ -3472,6 +3507,7 @@ export function apply(ctx, config = {}) {
             detach: { type: 'boolean' },
             outcome: { type: 'string' },
             instruction: { type: 'string' },
+            ledgerDigest: { type: 'object', additionalProperties: true },
           },
         },
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -3523,6 +3559,7 @@ export function apply(ctx, config = {}) {
             availableActions: { type: 'array', items: { type: 'string' } },
             unknownSources: { type: 'array', items: { type: 'string' } },
             hint: { type: 'string' },
+            compactionPendingDigest: { type: 'object', additionalProperties: true },
             note: { type: 'string' },
           },
         },
@@ -3551,6 +3588,7 @@ export function apply(ctx, config = {}) {
             turn: { type: 'number' },
             reason: { type: 'string' },
             lastExit: { type: 'string' },
+            ledgerDigest: { type: 'object', additionalProperties: true },
           },
         },
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -3558,7 +3596,11 @@ export function apply(ctx, config = {}) {
       async execute(_args, exec) {
         const agent = exec?.agent
         if (!agent) return { sessionId: '', mode: 'off', phase: 'off', ledger: [] }
-        return jsonSafe(statusOf(agent.session.id))
+        const state = byAgent.get(agent)
+        const status = statusOf(agent.session.id)
+        const digest = state ? ledgerDigestFor(state, { reason: 'status' }) : null
+        if (state) state.lastDigestCompactionCount = state.compactionCount ?? 0
+        return jsonSafe(digest ? { ...status, ledgerDigest: digest } : status)
       },
     })))
   } catch (error) {
@@ -3602,12 +3644,13 @@ export function apply(ctx, config = {}) {
       const message = createUserMessage({
         content: [{ type: 'text', text }],
         source: {
-          kind: 'long-turn-command',
+          kind: 'user',
           form: 'user',
           ...(typeof invocation.commandId === 'string' ? { commandId: invocation.commandId } : {}),
+          turnResidentCommand: 'long-turn',
         },
       })
-      const busy = state.turnOpen === true || agent.status === 'running'
+      const busy = state.turnOpen === true || agent.status === 'running' || agent.status === 'parked'
       // Prompt-layer hint: the forced turn's system prompt must already carry
       // the round-report style contract before the first step's system prompt
       // is assembled (force is confirmed later on user/message). Active only
@@ -3619,14 +3662,17 @@ export function apply(ctx, config = {}) {
         turnAtHint: state.turn,
       }
       try {
-        agent.followup(message)
+        // Busy/open turn: join the SAME turn as a normal user (steering) bubble
+        // instead of opening a new turn. Idle: followup starts a forced turn.
+        if (busy) agent.steer(message)
+        else agent.followup(message)
       } catch (error) {
         return { kind: 'error', text: `/long-turn could not submit the task: ${String(error)}` }
       }
       return {
         kind: 'success',
         text: busy
-          ? 'Long-turn task queued: the next turn in this session is forced to long-turn mode only (the session switch is not changed).'
+          ? 'Long-turn task added to the current turn as a normal user steering message; this turn is forced to long-turn mode only (the session switch is not changed).'
           : 'Long-turn task submitted: this turn is forced to long-turn mode only (the session switch is not changed).',
       }
     } catch (error) {

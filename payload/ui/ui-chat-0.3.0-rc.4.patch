@@ -3372,8 +3372,8 @@ diff -ruN a/src/client/chat/flow-motion.ts b/src/client/chat/flow-motion.ts
  }
 diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds.ts
 --- a/src/client/chat/internal-rounds.ts	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/internal-rounds.ts	2026-12-16 12:17:08.040377886 +0800
-@@ -0,0 +1,306 @@
++++ b/src/client/chat/internal-rounds.ts	2026-12-21 20:43:23.512265754 +0800
+@@ -0,0 +1,311 @@
 +/**
 + * Internal-round projection for the two-level process presentation.
 + *
@@ -3434,6 +3434,11 @@ diff -ruN a/src/client/chat/internal-rounds.ts b/src/client/chat/internal-rounds
 +  'runtime-context', 'system', 'agent-instructions', 'skill-catalog', 'time-context',
 +  'dsh-mnemon', 'session-reference', 'plan-mode', 'compact-checkpoint', 'spine-checkpoint',
 +  'turn-resident-degraded',
++  // Legacy sessions created by v0.0.8 auto-injected a compaction digest
++  // (source.kind 'turn-resident/compaction'); v0.0.9 removed that injection.
++  // Treat any historical record as injected context, never as a round trigger
++  // or synthetic user prompt.
++  'turn-resident/compaction',
 +  'system-prompt', 'developer', 'context',
 +])
 +

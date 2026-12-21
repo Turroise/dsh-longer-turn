@@ -14,7 +14,15 @@
 
 v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 启动（原生直通）；仅 `/long-turn`、本轮拥有的异步 hold 或人工注入时升级 resident。resident 为 finish-only：调用 `turn_resident_finish`（`outcome: complete` 或 `gate`）后写出综合全部内部轮次的纯文本、无工具调用最终总结（3 次提醒与 3 次 final 后违规 fail-open）。`subagentDecisionProtocol` 默认 OFF；旧 manual 工具（`turn_resident_enable`/`disable`/`report_submit`）已在 v0.0.8 移除。纯文本最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）；宿主 drain 兜底无法伪造 assistant 消息。**不要给 `cordis.patch.yml` 的 `turn-resident` 行添加 `config:` 覆盖**，否则设置页保存会被 configEditor 拒绝；默认值由 Host Config schema 提供。
 
-## v0.0.8：lazy standby 晋升、静态 prompt、协议精简、优雅停止、checkpoint/compaction（候选；未发布）
+## v0.0.9：`/long-turn` 正常用户气泡与同 turn steer、移除 compaction digest 自动注入、ledgerDigest（2026-12-21 已发布）
+
+- **`/long-turn <task>`** 改用 normal user source（`kind:'user', form:'user', turnResidentCommand:'long-turn'`），呈现为普通用户气泡，不再有“收到执行请求”合成触发条；长轮次 open/busy 时同 turn steer，idle 时起 forced turn；arm 语义不变。
+- **移除 compaction digest 自动注入（Breaking）**：`compaction/*` 后不再注入 `[turn-resident compaction digest]` 用户/steer 消息，不新开 turn、不调用模型；checkpoint 被动持久化；历史 compaction digest 在 UI 归入 injected context 并隐藏。
+- **工具结果 `ledgerDigest`**：`turn_resident_finish`/`turn_resident_status`/`turn_resident_wait` 结果附带模型可见 ledger 摘要（全部保留轮次、≤60 轮/~18k、含早期输出，超长截断输出尾部）用于早期轮次综合；新增 `compactionCount` 状态诊断，移除内部 `compactionPending`；其它契约（`turnResident/stop`、draining/drainOutcome/stopRequested）不变。
+- **Timeline 防护不变**：vendored `@deepseek-ai/dsh-timeline` 0.3.0-rc.4（禁用 `timeline-experimental`、相对路径 `turn-resident-timeline`），parked 暂停 + 3 次有界退避 + finishKind/usage 诊断。
+- **验证**：Host core 123/123 + final-exposure 24/24；独立 verify 18/18（t46 10/10、t50 12/12）；UI 211/211（theme 0.23.5；新增 `/long-turn` 用户气泡 suite 6 checks）；watcher 全量 PASS（未变）；配置/打包 26/26；**真实 profile live PASS 56/56**（slash 气泡/steer 19/19；10 分钟 parked 回归 25/25，parked 590.4s 全 delta=0、整轮 Timeline 1 次 active-setup 请求/0 fail；digest/no-compaction 12/12；0 新会话）。
+
+## v0.0.8：lazy standby 晋升、静态 prompt、协议精简、优雅停止、checkpoint/compaction（已发布）
 
 - **Lazy auto-promotion**：主代理 ON 新 turn 以原生 standby 启动（1 步直接回复；0 插件记录/checkpoint/提醒/额外模型调用）。仅 `/long-turn`、本轮拥有的异步 hold（job/子代理/watcher/sentinel）或 open turn 内人工 steer/排队/异步唤醒时升级为 resident；resident 沿用 finish-only 封口、3 次提醒与 3 次 final 后违规 fail-open。
 - **静态 prompt/tools**：单一静态 `turn-resident:main-policy` section 与静态注册工具，每 turn 冻结（`promptActive` 于 turn/start 冻结；配置/toggle 下一 turn 生效）；无 v2/v3 双标记；promotion/drain/checkpoint/compaction 仅用运行期 `turn-resident/*` 消息。
