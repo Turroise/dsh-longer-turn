@@ -1436,8 +1436,8 @@ diff -ruN a/src/client/chat/ChatNodeSeat.tsx b/src/client/chat/ChatNodeSeat.tsx
          entryKey: routedNode.kind,
 diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRoundViews.tsx
 --- a/src/client/chat/InternalRoundViews.tsx	1970-01-01 08:00:00.000000000 +0800
-+++ b/src/client/chat/InternalRoundViews.tsx	2026-12-19 14:05:35.432170501 +0800
-@@ -0,0 +1,283 @@
++++ b/src/client/chat/InternalRoundViews.tsx	2026-12-23 00:51:50.993810400 +0800
+@@ -0,0 +1,287 @@
 +/** Internal-round blocks: header/event indicators, default-expanded scrollable events, stats footer. */
 +import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 +import {
@@ -1600,11 +1600,15 @@ diff -ruN a/src/client/chat/InternalRoundViews.tsx b/src/client/chat/InternalRou
 +    ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
 +  const open = outerKey === 0 ? true : storedOpen
 +  const collapsed = active && foldable && !open
-+  // v0.0.5+ (t95): completed/waiting rounds default collapsed; the currently
++  // v0.0.5+ (t95): completed rounds default collapsed; the currently
 +  // executing round is auto-expanded while running and auto-collapses once it
-+  // ends (next running round auto-expands). A manual toggle on a completed
-+  // round is stored and respected; outer collapse still hides everything.
-+  const roundDefaultOpen = round.phase === 'running'
++  // ends (next running round auto-expands). v0.1.1 (t149): a round waiting on
++  // a running tool/job/park is still in progress, so `waiting` stays expanded
++  // too — running→waiting must never auto-collapse (and leave a blank gap);
++  // waiting→running stays open, and only the final completed/interrupted phase
++  // collapses by default. A manual toggle is stored and respected; outer
++  // collapse still hides everything.
++  const roundDefaultOpen = round.phase === 'running' || round.phase === 'waiting'
 +  const roundOpen = useStore(state => active && data !== undefined
 +    ? residentRoundOpen(state, data.turn, round.index, roundDefaultOpen) : roundDefaultOpen)
 +  const roundCollapsed = active && !roundOpen

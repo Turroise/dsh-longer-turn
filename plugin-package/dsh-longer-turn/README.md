@@ -2,7 +2,7 @@
 
 Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
 
-**Current release: v0.1.0** (2026-12-22; previous v0.0.9). Offline: Host core **154/154** + final-exposure **24/24**, UI **217/217** (theme 0.23.5), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**, independent verify **19/19** (t51 21/21). **Real profile live acceptance: PASS 33/33** (`100-v010-natural-end`: zh negative/positive + en `wrap up`; hidden `turn-resident/user-end`; finish `user-natural-end` + sealed complete; same turn completed; not Stopped/drain; no fixed summary heading; 0 new sessions); v0.0.9 historical REAL 56/56. dsh-Go runtime final exposure **NOT_RUN** (structural assertions only).
+**Version in tree: v0.1.1** (2026-12-23; committed, not released; latest Release/npm remains **v0.1.0**). Offline: Host core **174/174** + final-exposure **24/24**, UI **223/223** (theme 0.23.5), verify **20/20** (t52 17 checks), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**. **v0.1.1 real profile live acceptance: NOT_RUN**; v0.1.0 (published) passed REAL 33/33; dsh-Go runtime **NOT_RUN**.
 
 ## Why this plugin
 
@@ -42,6 +42,14 @@ This bundle nests turns triggered by external messages for the same user goal as
 - **Natural-language end**: a full-sentence user end instruction in a resident open turn (结束本轮/可以结束了/收尾吧/到此为止, end this turn/stop here/wrap up/we're done, etc.; conservative full-sentence patterns with negative guards) completes normally (`completed`, reason `user-natural-end`, `stopRequested:false`, `drainOutcome:null` — not Stopped/drain); hidden `turn-resident/user-end` notice is not shown as a trigger; same turn, no new turn, user bubble kept; standby/OFF/finalizing/draining ignore it; `/long-turn` markers excluded.
 - **Natural report style**: no fixed "最终总结"/"Final Summary" heading by default; match the user's language/tone, use a meaningful heading only when helpful.
 - All v0.0.9 fixes stay (`/long-turn` normal user bubble, no compaction digest auto-injection, `ledgerDigest` tool results, vendored Timeline guard); theme compatibility 0.23.2–0.23.5 (current 0.23.5). v0.1.0 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`.
+
+## v0.1.1: dsh-bridge cross-session wake/hold, waiting round stays expanded
+
+- **dsh-bridge cross-session continuity**: a new `'dsh-bridge'` async wake source. Sub→Lead messages arrive with source `kind:'dsh-bridge'`/`form:'relay'` and preserve `senderSessionId`/`senderRole`; Lead→Sub messages arrive as `kind:'user'` normal user bubbles (default "Execution requested" trigger mapping unchanged). The source is not treated as human/context/natural-end/goal/forced and is never suppressed; standby/open promotes to resident (`promote:dsh-bridge`), parked messages steer into the same turn.
+- **`probe:dsh-bridge` owned hold**: participates in wait binding and the 30s recheck; holds-gone wakes the same turn. Optional public API `turnResident.notifyHoldChanged(sessionId)` (parked live>0 makes no model call; live=0 with no awaitUser/timeout wakes the same turn; awaitUser/timeout clears boundSources only; active wait clears/narrows; unknown/OFF/child/non-open/draining/finalizing/completed ignored; no new turn).
+- **Waiting rounds stay expanded**: `running` and `waiting` rounds keep events open (no blank gap); only `completed`/`interrupted` default collapsed; manual toggle respected.
+- **Sidebar task-manager popup** is not caused by this plugin: `dsh-better-sidebar` 0.36.0 defaults `autoOpenSubagent`/`autoOpenJobs`; disable them in Settings → Side card.
+- v0.1.1 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`. This version is committed to main only — no tag/Release/npm yet.
 
 ## Install and manage
 

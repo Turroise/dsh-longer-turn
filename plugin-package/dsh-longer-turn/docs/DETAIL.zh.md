@@ -23,6 +23,13 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - **保留**：`/long-turn` 正常用户气泡与 busy 同 turn steer；无 compaction digest 自动注入；`ledgerDigest` 工具结果；历史 digest UI 隐藏；vendored Timeline 防护；主题 0.23.2–0.23.5（当前 0.23.5）。
 - **验证**：Host core 154/154 + final-exposure 24/24；UI 217/217；watcher 全量 PASS（未变）；配置/打包 26/26；独立 verify 19/19（t51 21/21）；**真机 REAL PASS 33/33**（`100-v010-natural-end`：zh 负例/正例 + en `wrap up`、隐藏 notice、同 turn、非 Stopped/drain、无固定标题、0 新会话）；历史 v0.0.9 REAL 56/56；dsh-Go runtime NOT_RUN。
 
+## v0.1.1：dsh-bridge 跨会话 wake/hold、等待轮次保持展开（2026-12-23 已提交，未发布）
+
+- **dsh-bridge async wake 源**：白名单加入 `'dsh-bridge'`；非 human/context/natural-end/goal/forced；不吞；保留 `kind`/`form`/`senderSessionId`/`senderRole`；Sub→Lead `kind:'dsh-bridge'`/`form:'relay'`；Lead→Sub `kind:'user'` 普通气泡（默认 trigger 映射未改）；standby/open 升级 `promote:dsh-bridge`，parked 同 turn steer。
+- **`probe:dsh-bridge` owned hold + 可选 `turnResident.notifyHoldChanged(sessionId)`**：参与 wait 绑定与 30s recheck；holds-gone 同 turn 唤醒；notify 语义（parked live>0 不调模型；live=0 且无 awaitUser/timeout 同 turn 唤醒；awaitUser/timeout 仅清 boundSources；active wait 清/缩窄；未知/OFF/child/非 open/draining/finalizing/completed/global OFF 忽略；不开新 turn）。
+- **UI waiting 修复**：`InternalRoundViews` 中 `running || waiting` 保持展开（仅 completed/interrupted 默认折叠；手动 toggle 尊重）；无空白间隙。
+- **验证**：Host core 174/174 + final-exposure 24/24；独立 verify 20/20（t52 17 checks）；UI 223/223（theme 0.23.5）；watcher 全量 PASS；配置/打包 26/26。v0.1.1 真机：NOT_RUN（仅 commit+push；最新 Release/npm v0.1.0）。侧栏弹出调查：第三方 dsh-better-sidebar 0.36.0 默认（Settings → Side card 关闭），非本插件。
+
 ## v0.0.9：`/long-turn` 正常用户气泡与同 turn steer、移除 compaction digest 自动注入、ledgerDigest（2026-12-21 已发布）
 
 - **`/long-turn <task>`** 改用 normal user source（`kind:'user', form:'user', turnResidentCommand:'long-turn'`），呈现为普通用户气泡，不再有“收到执行请求”合成触发条；长轮次 open/busy 时同 turn steer，idle 时起 forced turn；arm 语义不变。

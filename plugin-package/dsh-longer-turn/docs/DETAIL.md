@@ -23,6 +23,13 @@ In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native
 - **Retained**: `/long-turn` normal user bubble + busy same-turn steer; no compaction digest auto-injection; `ledgerDigest` via finish/status/wait; historical digest UI hiding; vendored Timeline guard (parked pause, 3-retry backoff, finishKind/usage); theme 0.23.2–0.23.5 (current 0.23.5).
 - **Verification**: Host core 154/154 + final-exposure 24/24; UI 217/217; watcher full PASS (unchanged); config/packaging 26/26; independent verify 19/19 (t51 21/21); **real profile live PASS 33/33** (`100-v010-natural-end`, zh negative/positive + en `wrap up`, hidden notice, same turn, not Stopped/drain, no fixed heading, 0 new sessions); historical v0.0.9 REAL 56/56; dsh-Go runtime NOT_RUN.
 
+## v0.1.1: dsh-bridge cross-session wake/hold, waiting round stays expanded (committed 2026-12-23; not released)
+
+- **dsh-bridge async wake source**: `'dsh-bridge'` added to the async wake whitelist; not human/context/natural-end/goal/forced; never suppressed; metadata `kind`/`form`/`senderSessionId`/`senderRole` retained; Sub→Lead `kind:'dsh-bridge'`/`form:'relay'`; Lead→Sub `kind:'user'` normal bubble (default trigger mapping unchanged); standby/open promotes (`promote:dsh-bridge`), parked steers into the same turn.
+- **`probe:dsh-bridge` owned hold + optional `turnResident.notifyHoldChanged(sessionId)`**: wait binding and 30s recheck; holds-gone same-turn wake; notify semantics (parked live>0 no model call; live=0 with no awaitUser/timeout wakes same turn; awaitUser/timeout clears boundSources only; active wait clears/narrows; unknown/OFF/child/non-open/draining/finalizing/completed/global OFF ignored; no new turn).
+- **UI waiting fix**: `InternalRoundViews` keeps `running || waiting` rounds expanded (only completed/interrupted default collapsed; manual toggle respected); no blank gap.
+- **Verification**: Host core 174/174 + final-exposure 24/24; independent verify 20/20 (t52 17 checks); UI 223/223 (theme 0.23.5); watcher full PASS; config/packaging 26/26. Real profile live v0.1.1: NOT_RUN (commit+push only; latest Release/npm v0.1.0). Sidebar popup audit: third-party dsh-better-sidebar 0.36.0 defaults (Settings → Side card off), not this plugin.
+
 ## v0.0.9: normal user bubble `/long-turn`, same-turn steering, no compaction digest injection, ledgerDigest (released 2026-12-21)
 
 - **`/long-turn <task>`** now injects a normal user source (`kind:'user', form:'user', turnResidentCommand:'long-turn'`) and renders as an ordinary user bubble — no synthetic "Execution requested" trigger. While a long turn is open/busy it steers into the same turn; when idle it starts a forced turn; arm semantics unchanged.

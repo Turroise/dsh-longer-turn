@@ -6220,7 +6220,7 @@ var ResidentRoundBlock = (0, import_react19.memo)(function ResidentRoundBlock2({
   const storedOpen = useStore((state) => active && data !== void 0 && outerKey !== 0 ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen);
   const open = outerKey === 0 ? true : storedOpen;
   const collapsed = active && foldable && !open;
-  const roundDefaultOpen = round.phase === "running";
+  const roundDefaultOpen = round.phase === "running" || round.phase === "waiting";
   const roundOpen = useStore((state) => active && data !== void 0 ? residentRoundOpen(state, data.turn, round.index, roundDefaultOpen) : roundDefaultOpen);
   const roundCollapsed = active && !roundOpen;
   const revealOuter = (0, import_react19.useCallback)(() => {

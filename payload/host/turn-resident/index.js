@@ -913,6 +913,9 @@ export function apply(ctx, config = {}) {
       const source = message.source ?? {}
       const kind = typeof source.kind === 'string' ? source.kind : ''
       if (kind === 'user' || kind === 'skill-invocation') return false
+      // dsh-bridge relay messages always wake/resume the turn, even while a
+      // drain is pending; they are never stale holds.
+      if (kind === 'dsh-bridge') return false
       const asyncKind = ASYNC_WAKE_KINDS.has(kind) || kind === 'tool-jobs' || kind === 'watcher' || kind === 'sentinel' || kind === 'subagent-settled'
       if (!asyncKind) return false
       if (state.draining === true) return true
@@ -2069,6 +2072,73 @@ export function apply(ctx, config = {}) {
       return finishAgent(agent, opts)
     },
     status: statusOf,
+    /**
+     * Immediately recheck a parked/active wait after a hold probe's state
+     * changed (e.g. dsh-bridge pending cleared). Returns true when a synthetic
+     * same-turn wake was injected or exhausted bound sources were cleared; false
+     * when nothing changed or the state is not waitable. Never opens a new turn
+     * and never calls the model if the hold is still live.
+     */
+    notifyHoldChanged(sessionId) {
+      try {
+        const sid = sessionIdOf(sessionId)
+        const state = sid ? bySession.get(sid) : null
+        if (!state) return false
+        if (!globalLongTurnEnabled()) return false
+        if (state.mainSession !== true) return false
+        if (state.enabled === false && !isForcedTurn(state)) return false
+        if (state.turnOpen !== true) return false
+        if (state.draining === true || state.phase === 'finalizing' || state.phase === 'completed') return false
+        if (state.parkedSince === undefined) {
+          // Active turn: if a declared waitIntent lost its bound probe/limits,
+          // update the intent without injecting a message or calling the model.
+          const intent = state.waitIntent
+          if (!intent || !Array.isArray(intent.boundSources) || intent.boundSources.length === 0) return false
+          const holds = collectHolds(state)
+          const liveIntent = intent.boundSources.filter(key => holds.some(hold => holdKeyOf(hold) === key))
+          if (liveIntent.length > 0) return false
+          if (intent.awaitUser === true || Number(intent.timeoutMs) > 0) {
+            intent.boundSources = []
+          } else {
+            state.waitIntent = null
+          }
+          emitState(state)
+          return true
+        }
+        const active = state.activeWait
+        if (!active) {
+          const owned = collectOwnedHolds(state)
+          if (owned.length > 0) return false
+          const result = injectSyntheticWake(state, 'holds-gone', { waitId: null, counted: false, boundSources: [] })
+          return result?.injected === true
+        }
+        const { live } = liveBoundHolds(state, active.boundSources)
+        if (live.length > 0) {
+          // Still pending: no model call; keep the recheck timer as fallback.
+          if (active.boundSources.length > 0) scheduleRecheck(state, active.waitId)
+          return false
+        }
+        if (active.awaitUser === true || active.timeoutMs > 0) {
+          // Wait remains wakeable by the user or its timer; drop exhausted
+          // bound sources without ending or waking the turn.
+          active.boundSources = []
+          state.boundSources = []
+          state.pendingHolds = []
+          clearRecheckTimer(state)
+          emitState(state)
+          return true
+        }
+        clearRecheckTimer(state)
+        const result = injectSyntheticWake(state, 'holds-gone', {
+          waitId: active.waitId,
+          counted: false,
+          boundSources: active.boundSources,
+        })
+        return result?.injected === true
+      } catch {
+        return false
+      }
+    },
     registerHoldProbe(id, fn) {
       if (typeof id !== 'string' || id.length === 0 || typeof fn !== 'function') return () => {}
       const key = id.slice(0, 80)
@@ -2206,7 +2276,9 @@ export function apply(ctx, config = {}) {
       } else if (kind === 'sentinel') {
         if (sentinelNow > base.sentinelCount) owned.push(text)
       } else if (kind === 'probe') {
-        if (!base.keys.has(key)) owned.push(text)
+        // dsh-bridge pending relay is task-related even if the probe was
+        // registered before this turn started; keep the turn alive for it.
+        if (!base.keys.has(key) || key === 'probe:dsh-bridge') owned.push(text)
       } else if (!base.keys.has(key)) {
         owned.push(text)
       }
@@ -3043,6 +3115,7 @@ export function apply(ctx, config = {}) {
   const ASYNC_WAKE_KINDS = new Set([
     'watcher', 'sentinel', 'tool-jobs', 'subagent-settled', 'subagent-report',
     'agent-message', 'team-message', 'webhook', 'turn-resident-lead-decision',
+    'dsh-bridge',
   ])
   const SYNTHETIC_CONTEXT_KINDS = new Set([
     'runtime-context', 'agent-instructions', 'time-context', 'dsh-mnemon',

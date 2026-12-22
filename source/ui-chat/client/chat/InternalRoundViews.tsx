@@ -160,11 +160,15 @@ export const ResidentRoundBlock = memo(function ResidentRoundBlock({
     ? residentOuterOpen(state, data.turn, outerKey, defaultOpen) : defaultOpen)
   const open = outerKey === 0 ? true : storedOpen
   const collapsed = active && foldable && !open
-  // v0.0.5+ (t95): completed/waiting rounds default collapsed; the currently
+  // v0.0.5+ (t95): completed rounds default collapsed; the currently
   // executing round is auto-expanded while running and auto-collapses once it
-  // ends (next running round auto-expands). A manual toggle on a completed
-  // round is stored and respected; outer collapse still hides everything.
-  const roundDefaultOpen = round.phase === 'running'
+  // ends (next running round auto-expands). v0.1.1 (t149): a round waiting on
+  // a running tool/job/park is still in progress, so `waiting` stays expanded
+  // too — running→waiting must never auto-collapse (and leave a blank gap);
+  // waiting→running stays open, and only the final completed/interrupted phase
+  // collapses by default. A manual toggle is stored and respected; outer
+  // collapse still hides everything.
+  const roundDefaultOpen = round.phase === 'running' || round.phase === 'waiting'
   const roundOpen = useStore(state => active && data !== undefined
     ? residentRoundOpen(state, data.turn, round.index, roundDefaultOpen) : roundDefaultOpen)
   const roundCollapsed = active && !roundOpen
