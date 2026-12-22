@@ -2,7 +2,7 @@
 
 Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
 
-**Current release: v0.0.9** (2026-12-21; previous v0.0.8). v0.0.9 offline: Host core **123/123** + final-exposure **24/24**, independent verify **18/18** (t46 10/10, t50 12/12), UI **211/211** (theme 0.23.5), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**. **Real profile live acceptance: PASS 56/56** (slash bubble/steer **19/19**; 10-minute parked regression **25/25**; digest/no-compaction **12/12**; theme 0.23.5, 0 new sessions); v0.0.8 passed REAL 56/56 + 10-minute parked 19/19 + 2-hour 21/21. dsh-Go runtime final exposure **NOT_RUN** (structural assertions only).
+**Current release: v0.1.0** (2026-12-22; previous v0.0.9). Offline: Host core **154/154** + final-exposure **24/24**, UI **217/217** (theme 0.23.5), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**, independent verify **19/19** (t51 21/21). **Real profile live acceptance: PASS 33/33** (`100-v010-natural-end`: zh negative/positive + en `wrap up`; hidden `turn-resident/user-end`; finish `user-natural-end` + sealed complete; same turn completed; not Stopped/drain; no fixed summary heading; 0 new sessions); v0.0.9 historical REAL 56/56. dsh-Go runtime final exposure **NOT_RUN** (structural assertions only).
 
 ## Why this plugin
 
@@ -34,6 +34,14 @@ This bundle nests turns triggered by external messages for the same user goal as
 - **`ledgerDigest`** in `turn_resident_finish` / `turn_resident_status` / `turn_resident_wait` tool results (all retained rounds, up to 60 rounds / ~18k, early outputs; output tails truncated when oversized) replaces the removed compaction injection for early-round synthesis.
 - **Timeline guard unchanged**: vendored patched `@deepseek-ai/dsh-timeline` 0.3.0-rc.4 (`timeline-experimental` disabled + relative `turn-resident-timeline`); pauses reports while parked, bounded 3-retry backoff, `finishKind`/`usage` diagnostics.
 - v0.0.9 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`.
+
+## v0.1.0: concise stage notes, current-turn final scope, natural-language end
+
+- **Concise stage notes** for intermediate internal rounds (2–4 short bullets or 1–3 sentences: what this round did / key result or decision / next step; no restating earlier rounds or mini final report; tools/genUI still used).
+- **Final report covers only this long turn**: no repetition of completed prior long turns; `ledgerDigest` is filtered to the current turn (`scope`/`currentTurn`/`turn`/`omittedPriorTurns`); finish/validation/reminders/DRAIN/USER_END follow the same scope.
+- **Natural-language end**: a full-sentence user end instruction in a resident open turn (结束本轮/可以结束了/收尾吧/到此为止, end this turn/stop here/wrap up/we're done, etc.; conservative full-sentence patterns with negative guards) completes normally (`completed`, reason `user-natural-end`, `stopRequested:false`, `drainOutcome:null` — not Stopped/drain); hidden `turn-resident/user-end` notice is not shown as a trigger; same turn, no new turn, user bubble kept; standby/OFF/finalizing/draining ignore it; `/long-turn` markers excluded.
+- **Natural report style**: no fixed "最终总结"/"Final Summary" heading by default; match the user's language/tone, use a meaningful heading only when helpful.
+- All v0.0.9 fixes stay (`/long-turn` normal user bubble, no compaction digest auto-injection, `ledgerDigest` tool results, vendored Timeline guard); theme compatibility 0.23.2–0.23.5 (current 0.23.5). v0.1.0 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`.
 
 ## Install and manage
 

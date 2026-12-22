@@ -63,6 +63,9 @@ const INJECTED_CONTEXT_KINDS = new Set([
   // Treat any historical record as injected context, never as a round trigger
   // or synthetic user prompt.
   'turn-resident/compaction',
+  // v0.1.0: natural-language end instruction notice from the Host; it is a
+  // hidden runtime instruction, never a user-visible trigger/context row.
+  'turn-resident/user-end',
   'system-prompt', 'developer', 'context',
 ])
 

@@ -4,7 +4,7 @@
 
 Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
 
-> **Current release: v0.0.9** (2026-12-21; previous v0.0.8). Release notes live only in [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases); notes for v0.0.9: [`docs/releases/v0.0.9.md`](docs/releases/v0.0.9.md).
+> **Current release: v0.1.0** (2026-12-22; previous v0.0.9). Release notes live only in [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases); notes for v0.1.0: [`docs/releases/v0.1.0.md`](docs/releases/v0.1.0.md).
 
 ## At a Glance
 
@@ -27,12 +27,13 @@ Event-driven long-turn residency and collapsible task-container presentation for
 
 ## Capabilities & Boundaries
 
-**Capabilities (v0.0.9)**
+**Capabilities (v0.1.0)**
 - **Lazy auto-promotion (standby native pass-through):** a main-agent ON turn starts in standby; ordinary messages/pure-text replies end natively in one step (zero extra tools/reminders/records/delay/calls); only `/long-turn`, a turn-owned async hold (subagent/job/watcher/sentinel), or human injection promotes to resident.
 - **`/long-turn` as a normal user bubble:** `/long-turn <task>` uses the normal user source and renders as an ordinary user bubble (no "Execution requested" trigger); while a long turn is open it steers into the same turn; when idle it starts a forced turn; arm semantics unchanged.
-- **Explicit finish:** a resident main agent uses `turn_resident_finish` (`complete`/`gate`) + a pure-text final summary synthesizing all internal rounds; missing finish gets 3 reminders, 3 post-final violations fail open; dsh-Go final-report exposure preserved.
-- **Graceful stop:** the first resident stop enters `draining` and injects a wrap-up summary (success `drainOutcome:'summarized'`); a second stop/force aborts immediately; 60s/error/violation fails open with a host fallback summary; UI shows the draining notice and Stopped; standby/OFF/child stop natively.
-- **Checkpoint / compaction:** persist `$DSH_HOME/longer-turn/checkpoints/<sessionId>.json` at round end/hold change/finish/graceful abort/turn end/compaction; no timers while parked; restart loads read-only and injects recovery context on the successor's first turn; **compaction no longer auto-injects a digest/user message** (no new turn/model call); early-round synthesis comes from `ledgerDigest` in `turn_resident_finish`/`status`/`wait` tool results (up to 60 rounds/~18k, early outputs; output tail truncation); historical compaction digest messages are hidden in the UI.
+- **Intermediate concise stage notes + final covers only this long turn:** internal-round visible replies are concise stage notes (2–4 short bullets or 1–3 sentences: what this round did / key result or decision / next step; no restating earlier rounds, no mini final report; tools/genUI still used). The final report synthesizes only **this long turn's** rounds, results, deliverables and unresolved items and never repeats prior completed long turns; `ledgerDigest` is filtered to the current turn (`scope/currentTurn/turn/omittedPriorTurns`) and finish/validation/reminders/DRAIN/USER_END follow suit.
+- **Explicit finish, natural-language end and report style:** a resident main agent uses `turn_resident_finish` (`complete`/`gate`) + a pure-text final report; 3 missing-finish reminders and 3 post-final tool violations fail open. During a resident open turn, a full-sentence user end instruction (结束本轮/可以结束了/收尾吧/到此为止, end this turn/stop here/wrap up/we're done, etc.; conservative full-sentence patterns with negative guards) completes normally as `completed` (reason `user-natural-end`, `stopRequested:false`, `drainOutcome:null` — not Stopped/drain); the hidden notice `turn-resident/user-end` is not shown as a trigger; same turn completes, no new turn, user bubble preserved; standby/OFF/finalizing/draining ignore it and `/long-turn` markers are excluded. No fixed "最终总结"/"Final Summary" heading by default; match the user's language/tone and use a meaningful heading only when helpful (the literal wording was removed from prompts).
+- **Graceful stop:** the first resident stop enters `draining` and injects a wrap-up summary; a second stop/force aborts immediately; 60s/error/violation fails open with a host fallback summary; UI shows the draining notice and Stopped; standby/OFF/child stop natively.
+- **Checkpoint / compaction / Timeline:** persist checkpoint; no timers while parked; restart loads read-only and injects recovery context; **compaction no longer auto-injects a digest/user message** (no new turn/model call); synthesis uses `ledgerDigest` in finish/status/wait results (up to 60 rounds/~18k, early outputs); historical digests are hidden in the UI; the vendored Timeline guard is unchanged (pauses while parked, bounded 3-retry backoff, `finishKind`/`usage` diagnostics).
 - **Two-level folding UI:** per-event folding, auto-expand while running, collapse on completion; nodes stay mounted (GenUI state preserved); OFF restores theme-native styling.
 - **Protocol slimming & static prompt/tools:** removed `report_submit`/`enable`/`disable` and manual/old report validation; kept `finish`/`wait`/read-only `status`/`/long-turn`; `lead_decision` is an independent module, `subagentDecisionProtocol` defaults **OFF** (DSH subagents only); system prompt/tools frozen per turn (one `main-policy`, no v2/v3); config/toggle changes apply next turn.
 
@@ -61,7 +62,7 @@ bash scripts/install.sh \
 ### 2. Real installation
 
 > [!IMPORTANT]
-> A real install writes to `~/.dsh/profiles/web` and may trigger hot reload, interrupting an active turn. Back up, confirm no long turn is active, and pass `--allow-real-profile` only with explicit approval. The installer never modifies the global DSH install; restart `dsh web` from the user/host terminal and refresh. v0.0.9 includes Host/UI changes, so upgrading requires rerunning the installer (UI rebuilt); written paths are shown by the installer.
+> A real install writes to `~/.dsh/profiles/web` and may trigger hot reload, interrupting an active turn. Back up, confirm no long turn is active, and pass `--allow-real-profile` only with explicit approval. The installer never modifies the global DSH install; restart `dsh web` from the user/host terminal and refresh. v0.1.0 includes Host/UI changes, so upgrading requires rerunning the installer (UI rebuilt); written paths are shown by the installer.
 
 ```bash
 cd dsh-longer-turn
@@ -73,7 +74,7 @@ bash scripts/install.sh --dsh-home "$HOME/.dsh" --profile web --allow-real-profi
 
 Dispatch tasks normally (standby has zero overhead); use `/long-turn <task>` (or `/long-turn` to arm the next message) for a forced long turn; on a resident task the main agent calls `turn_resident_finish` and writes a pure-text final report. Settings: Plugins → **Longer Turn (dsh-longer-turn)**.
 
-| Component / entry | Default (v0.0.9) | Scope | OFF / exception behavior |
+| Component / entry | Default (v0.1.0) | Scope | OFF / exception behavior |
 | --- | --- | --- | --- |
 | Global long-turn `globalLongTurnEnabled` | ON | All main agents | Master gate: all disabled/fail open; `/long-turn` rejected; ON restores (per-session opt-out kept) |
 | Session switch (composer bottom) | ON | One session | Immediate native fallback; persisted in session log; other sessions unaffected |
@@ -114,8 +115,9 @@ DSH 0.3.0-rc.4 has no public extension point to park a turn without blocking `ag
 
 ### Known limits
 
-- Pinned to DSH 0.3.0-rc.4; upgrades require regenerating kernel patch/UI and re-validating. Standby ordinary tasks do not use finish/reminders.
-- Graceful draining 60s/error/violation fails open with a forced stop; the host fallback summary cannot fabricate an assistant message (if no pure-text summary is produced, dsh-Go may only see ordinary messages and Stopped).
+- Pinned to DSH 0.3.0-rc.4; upgrades require regenerating patches/UI. Standby ordinary tasks do not use finish/reminders; only resident turns do.
+- Intermediate-round length and stage-note style are prompt-guided (no hard token cap); natural-end matching is conservative full-sentence zh/en patterns with negative guards, and unlisted phrasing relies on the model's judgment via prompt; final scope relies on the current-turn `ledgerDigest` (≤60 rounds/~18k, output tails truncated).
+- Graceful draining 60s/error/violation fails open with a forced stop; the host fallback summary cannot fabricate an assistant message (dsh-Go may only see Stopped).
 - Compaction: no automatic digest/user-message injection (no new turn/model call); early-round synthesis relies on the finish/status/wait `ledgerDigest` (up to 60 rounds/~18k; output tail truncation; verbatim access not guaranteed); historical compaction digests are hidden in the UI; restart recovery injects a new turn.
 - Finish/gate is model-guided (no structured gate classifier); 3 reminders / 3 post-final violations fail open. Prompt/tools are frozen per turn; config/toggle changes apply next turn; ON→OFF→ON history retains earlier `system/message`.
 - `subagentDecisionProtocol` defaults OFF, DSH subagents only; AgentTeams tool schema does not expose `lead_decision` (members use their own messaging + batched `[NEED_LEAD_DECISION]`).
@@ -124,14 +126,14 @@ DSH 0.3.0-rc.4 has no public extension point to park a turn without blocking `ag
 
 ### Real profile live acceptance
 
-- **v0.0.9 (released)**: real profile live **PASS 56/56** (theme 0.23.5, 0 new sessions) — slash bubble/steer **19/19** (idle `/long-turn <task>` normal user bubble + no trigger + forced + finish; parked `/long-turn` same-turn steer, no new turn, job settles same turn), 10-minute parked regression **25/25** (parked 590.4s, 38 samples, all parked deltas 0; whole-turn Timeline 1 normal active-setup request/0 failures/parked 0; ledger +7/+$0.022641138), digest/no-compaction **12/12** (no injection/record; finish `ledgerDigest`; final `V008_10MIN_DONE`).
-- **v0.0.8**: REAL 56/56 + 10-minute parked 19/19 + 2-hour 21/21.
+- **v0.1.0 (published)**: real profile live **PASS 33/33** (100-v010-natural-end, existing session, 0 new sessions): zh negative stays open; zh "结束本轮" (real background job sleep 120) → normal user bubble, hidden `turn-resident/user-end` not rendered, finish `user-natural-end`/`user-end` + sealed complete, same turn completed, **not Stopped/drain**, final 241 chars natural opening (no fixed "最终总结" heading), stage replies 115/107/280 chars, job settle no new turn; en `wrap up` similarly (final 242 chars, stages 117/274). Offline verify **19/19** (t51 21/21).
+- **v0.0.9**: real profile live **PASS 56/56** (slash 19/19, 10-minute parked 25/25, digest 12/12).
 
 ### Unverified items (marked honestly; not claimed live-verified)
 
 - **dsh-Go runtime: NOT_RUN** (structural assertions/offline only); upstream sentinel vitest, paid-model long tasks: NOT_RUN.
-- `/long-turn` rejection with global OFF, protocol-OFF child prompt, `ask_user_question` gate, checkpoint restart recovery, real compaction: core/fixtures/offline; not separately re-tested live.
-- Whole-turn Timeline is not literally zero: 1 active-setup request (parked 0, no failure); 98 attempt1 was a harness assertion issue (not a product bug).
+- `/long-turn` rejection with global OFF, protocol-OFF child prompt, `ask_user_question`, checkpoint restart, real compaction: offline; not separately live-tested.
+- Whole-turn Timeline has 1 active-setup request (parked 0); 98/100 attempts 1–3 were harness timing/assertion issues (not product bugs); one in-flight tool rejection after natural-end is the designed revision path (same turn).
 
 ### Permissions and security boundaries
 

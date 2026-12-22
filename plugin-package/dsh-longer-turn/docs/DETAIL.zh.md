@@ -14,6 +14,15 @@
 
 v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 启动（原生直通）；仅 `/long-turn`、本轮拥有的异步 hold 或人工注入时升级 resident。resident 为 finish-only：调用 `turn_resident_finish`（`outcome: complete` 或 `gate`）后写出综合全部内部轮次的纯文本、无工具调用最终总结（3 次提醒与 3 次 final 后违规 fail-open）。`subagentDecisionProtocol` 默认 OFF；旧 manual 工具（`turn_resident_enable`/`disable`/`report_submit`）已在 v0.0.8 移除。纯文本最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）；宿主 drain 兜底无法伪造 assistant 消息。**不要给 `cordis.patch.yml` 的 `turn-resident` 行添加 `config:` 覆盖**，否则设置页保存会被 configEditor 拒绝；默认值由 Host Config schema 提供。
 
+## v0.1.0：中间轮简洁阶段记录、最终仅当前长轮次、自然语言结束（2026-12-22 已发布）
+
+- **中间轮**：静态 main prompt 引导简洁阶段记录（2–4 短点/1–3 句：做了什么/关键结果或决定/下一步），不复述早期轮次、不写迷你终报；仍用工具/genUI。
+- **最终范围**：最终汇报/`ledgerDigest` 仅覆盖当前长轮次（`finish`/`status`/digest 增加 `scope`/`currentTurn`/`turn`/`omittedPriorTurns`），校验/提醒/DRAIN/USER_END 同步；不重复已完成长轮次。
+- **自然语言结束**：resident open turn 中用户整句结束指令（结束本轮/可以结束了/收尾吧/到此为止、end this turn/stop here/wrap up/we're done 等；保守整句 + 负向守卫）→ 正常 completed（`user-natural-end`、`stopRequested:false`、`drainOutcome:null`，非 Stopped/drain）；隐藏注入 `turn-resident/user-end`（UI 隐藏）；同 turn 完成、无新 turn、保留用户气泡；standby/OFF/finalizing/draining 忽略；`/long-turn` 排除。
+- **汇报风格**：默认不套“最终总结”/“Final Summary”固定标题；prompt 移除字面词；按用户语言/语气，有意义才加标题。
+- **保留**：`/long-turn` 正常用户气泡与 busy 同 turn steer；无 compaction digest 自动注入；`ledgerDigest` 工具结果；历史 digest UI 隐藏；vendored Timeline 防护；主题 0.23.2–0.23.5（当前 0.23.5）。
+- **验证**：Host core 154/154 + final-exposure 24/24；UI 217/217；watcher 全量 PASS（未变）；配置/打包 26/26；独立 verify 19/19（t51 21/21）；**真机 REAL PASS 33/33**（`100-v010-natural-end`：zh 负例/正例 + en `wrap up`、隐藏 notice、同 turn、非 Stopped/drain、无固定标题、0 新会话）；历史 v0.0.9 REAL 56/56；dsh-Go runtime NOT_RUN。
+
 ## v0.0.9：`/long-turn` 正常用户气泡与同 turn steer、移除 compaction digest 自动注入、ledgerDigest（2026-12-21 已发布）
 
 - **`/long-turn <task>`** 改用 normal user source（`kind:'user', form:'user', turnResidentCommand:'long-turn'`），呈现为普通用户气泡，不再有“收到执行请求”合成触发条；长轮次 open/busy 时同 turn steer，idle 时起 forced turn；arm 语义不变。
