@@ -4,7 +4,7 @@
 
 为 DeepSeek Harness（DSH 0.3.0-rc.4）提供事件驱动的长轮次常驻与可折叠任务容器呈现。
 
-> **当前树版本：v0.1.1**（2026-12-23，已提交未发布；最新 Release/npm 仍 **v0.1.0**）。版本说明见 [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases) 与 [`docs/releases/v0.1.1.md`](docs/releases/v0.1.1.md)。
+> **当前发布版本：v0.1.1**（2026-12-23；上一版本 v0.1.0）。版本说明见 [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases) 与 [`docs/releases/v0.1.1.md`](docs/releases/v0.1.1.md)。
 
 ## 速览
 
@@ -101,7 +101,7 @@ DSH 0.3.0-rc.4 无公开扩展点能停驻 turn 或改变整轮折叠。bundle �
 | 项目 | 支持 / 验证状态 |
 | --- | --- |
 | DSH | **0.3.0-rc.4**（`agent-loop`、`ui-chat` 0.3.0-rc.4）；其它版本未验证 |
-| 可选主题/集成 | `dsh-claude-style` **0.23.2–0.23.5**（0.23.5 当前环境；未装回退宿主令牌；0.23.3–0.23.5 Plugins 开关可能触发主题 `pageerror`）；`@changfenhuang/dsh-genui` 0.18.2；dsh-Go 报告外露 |
+| 可选主题/集成 | `dsh-claude-style` **0.23.2–0.23.5**（0.23.5 当前环境；0.23.3–0.23.5 Plugins 开关可能触发主题 `pageerror`）；`@changfenhuang/dsh-genui` 0.18.2；dsh-Go 报告外露 |
 | 运行时/安装 | Node.js ≥ 20；Python 3；`--shadow`/`--fresh-profile` 隔离；真实 profile 需 `--allow-real-profile` |
 | 不支持 | 非 0.3.0-rc.4 DSH；`dsh-sentinel` 0.16/0.17 之外；无主题时无主题化外观 |
 
@@ -112,28 +112,28 @@ DSH 0.3.0-rc.4 无公开扩展点能停驻 turn 或改变整轮折叠。bundle �
 
 ### 已知限制
 
-- 锁定 DSH 0.3.0-rc.4；升级需重生成补丁/UI。Standby 不启用 finish/提醒；中间轮长度/风格为 prompt 引导（非硬 token 上限）；自然结束为保守整句中英，未列措辞由模型判断；最终范围依赖当前 turn `ledgerDigest`（≤60 轮/~18k，尾部截断）。
+- 锁定 DSH 0.3.0-rc.4。Standby 不启用 finish/提醒；中间轮长度/风格为 prompt 引导；自然结束为保守整句中英；最终范围依赖当前 turn `ledgerDigest`（≤60 轮/~18k，尾部截断）。
 - Graceful draining 60s/报错/违规 fail-open 强停；兜底摘要不能伪造 assistant 消息（dsh-Go 可能只见 Stopped）；完成/闸门由模型遵循 prompt；prompt/tools 每 turn 冻结。
 - Compaction 不再注入 digest/用户消息；历史 digest UI 隐藏；重启恢复注入新 turn；`subagentDecisionProtocol` 默认 OFF、仅 DSH 子代理。
 - UI/主题：跑马灯单次、column 框 shadow、计数 roll；Sodium pageerror；Plugins 显示本机路径。
-- 侧栏任务管理自动弹出**非本插件行为**：`dsh-better-sidebar` 0.36.0 默认 `autoOpenSubagent`/`autoOpenJobs`，在 Settings → Side card 关闭。
+- 侧栏自动弹出**非本插件**（`dsh-better-sidebar` 0.36.0 默认；Settings → Side card 关闭）；可选 agent-identity v0.0.5 bubble（Sub→Lead `{kind:'user',form:'user'}`）按 human steer 同 turn（默认推荐 dsh-bridge；整句结束短语可触发 natural-end；armed `/long-turn` 可被消费）。
 - 旧 profile/home patch 残留 `turn-resident` `config:` 会使设置页保存失败；安装器只清 profile 残留并只读告警 home patch。
 
 ### 真机验收
 
-- **v0.1.1（当前树，已提交未发布）**：未部署，real profile live **NOT_RUN**；离线 Host 174/174+24/24、UI 223/223、verify 20/20、watcher 全量、migrate 26/26。
-- **v0.1.0（最新 Release/npm）**：real profile live **PASS 33/33**；verify 19/19。
+- **v0.1.1（当前发布）**：已 on-disk 安装，运行中进程待统一重启激活；real profile live **NOT_RUN**；离线 Host 174/174+24/24、UI 223/223、verify 20/20、watcher 全量、migrate 26/26。
+- **v0.1.0（上一发布）**：real profile live **PASS 33/33**；verify 19/19。
 
 ### 未真机项（如实标注，不宣称已验证）
 
-- **dsh-Go runtime：NOT_RUN**；上游 sentinel vitest、付费模型长任务：NOT_RUN。
-- **v0.1.1 真机**：NOT_RUN（仅 commit+push，未部署）；`dsh-bridge` 需调用方按契约发送 source；`notifyHoldChanged` 可选。
-- Timeline 整轮 1 次 active setup（parked 0）；98/100 attempts 1–3 为 harness 计时/断言问题（非产品）；natural-end 后 in-flight tool 被拒一次为设计内修订（同 turn）。
+- **dsh-Go runtime / 上游 sentinel vitest / 付费长任务：NOT_RUN**。
+- **v0.1.1 真机**：NOT_RUN（已 on-disk 安装，待统一重启激活）；`dsh-bridge` 需按契约发送 source；`notifyHoldChanged` 可选。
+- Timeline 整轮 1 次 active setup（parked 0）；attempts 1–3 为 harness 问题（非产品）；natural-end 后 in-flight tool 被拒一次为设计内修订（同 turn）。
 
 ### 权限与安全边界
 
 - 真实 `~/.dsh` 写入/安装/升级与 `dsh web` 重启须用户批准；脚本默认只操作隔离目标。
-- 公共树不含本机路径/凭据/session UUID/内部证据路径；已发布历史/tags/releases 不改写。
+- 公共树不含本机路径/凭据/session UUID/内部证据路径；历史/tags/releases 不改写。
 
 ## 许可证与致谢
 

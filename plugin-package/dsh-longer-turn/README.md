@@ -2,7 +2,7 @@
 
 Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.3.0-rc.4).
 
-**Version in tree: v0.1.1** (2026-12-23; committed, not released; latest Release/npm remains **v0.1.0**). Offline: Host core **174/174** + final-exposure **24/24**, UI **223/223** (theme 0.23.5), verify **20/20** (t52 17 checks), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**. **v0.1.1 real profile live acceptance: NOT_RUN**; v0.1.0 (published) passed REAL 33/33; dsh-Go runtime **NOT_RUN**.
+**Current release: v0.1.1** (2026-12-23; previous v0.1.0). Installed on disk in the profile; the running `dsh web` awaits the coordinated restart. Offline: Host core **174/174** + final-exposure **24/24**, UI **223/223** (theme 0.23.5), verify **20/20** (t52 17 checks), watcher full **PASS** (73/73, 61/61, 12/12, 10/10, 143/143), config/packaging **26/26**. **v0.1.1 real profile live acceptance: NOT_RUN**; v0.1.0 (previous release) passed REAL 33/33; dsh-Go runtime **NOT_RUN**.
 
 ## Why this plugin
 
@@ -49,7 +49,7 @@ This bundle nests turns triggered by external messages for the same user goal as
 - **`probe:dsh-bridge` owned hold**: participates in wait binding and the 30s recheck; holds-gone wakes the same turn. Optional public API `turnResident.notifyHoldChanged(sessionId)` (parked live>0 makes no model call; live=0 with no awaitUser/timeout wakes the same turn; awaitUser/timeout clears boundSources only; active wait clears/narrows; unknown/OFF/child/non-open/draining/finalizing/completed ignored; no new turn).
 - **Waiting rounds stay expanded**: `running` and `waiting` rounds keep events open (no blank gap); only `completed`/`interrupted` default collapsed; manual toggle respected.
 - **Sidebar task-manager popup** is not caused by this plugin: `dsh-better-sidebar` 0.36.0 defaults `autoOpenSubagent`/`autoOpenJobs`; disable them in Settings → Side card.
-- v0.1.1 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`. This version is committed to main only — no tag/Release/npm yet.
+- v0.1.1 changes Host and UI: rerun `scripts/install.sh` (UI rebuilt); `turn-resident` row must not carry `config:`. v0.1.1 is released and installed on disk; the running `dsh web` awaits the coordinated restart.
 
 ## Install and manage
 
