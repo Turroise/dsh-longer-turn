@@ -11,8 +11,8 @@ import time
 
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
 
-# Upstream pins for @deepseek-ai/dsh 0.3.0-rc.4.
-DSH_VERSION = '0.3.0-rc.4'
+# Upstream pins for @deepseek-ai/dsh 0.3.0-rc.5.
+DSH_VERSION = '0.3.0-rc.5'
 AGENT_LOOP_SHA256 = '0fd3fdba8bc06c1b88e364495b93ee19809f6ea55eb9d00ab52268b2dc3c14d0'
 BUNDLE_NAME = 'dsh-longer-turn'
 BUNDLE_DIR = 'plugin-package/' + BUNDLE_NAME
@@ -72,21 +72,21 @@ for dirpath, dirnames, filenames in os.walk(root):
 bundle_pkg = os.path.join(root, BUNDLE_DIR, 'package.json')
 manifest = {
     'package': BUNDLE_NAME,
-    'packageVersion': ver(bundle_pkg) or '0.1.1',
+    'packageVersion': ver(bundle_pkg) or '0.1.3',
     'generatedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     'pins': {
         'dsh': DSH_VERSION,
-        'dsh-longer-turn': ver(bundle_pkg) or '0.1.1',
+        'dsh-longer-turn': ver(bundle_pkg) or '0.1.3',
         'dsh-claude-style': '0.23.4',
         'dsh-client-ui-chat': DSH_VERSION,
         'dsh-agent-loop': DSH_VERSION,
         'dsh-genui': '0.18.2',
-        'agent-loop-patch': '0.3.0-rc.4-longer-turn-v1',
-        'ui-chat-patch': '0.3.0-rc.4-longer-turn-v1',
+        'agent-loop-patch': '0.3.0-rc.5-longer-turn-v1',
+        'ui-chat-patch': '0.3.0-rc.5-longer-turn-v1',
     },
     'bundle': {
         'name': BUNDLE_NAME,
-        'version': ver(bundle_pkg) or '0.1.1',
+        'version': ver(bundle_pkg) or '0.1.3',
         'dir': BUNDLE_DIR,
         'declares': 'dsh.bundle.patch -> ./cordis.patch.yml',
     },

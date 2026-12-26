@@ -1,6 +1,6 @@
 # dsh-longer-turn
 
-事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.3.0-rc.4）。
+事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.3.0-rc.5）。
 
 这个 bundle 把三部分作为一个可在 Plugins 页面管理的条目一起安装：
 
@@ -12,7 +12,37 @@
 
 安装后 `dsh-longer-turn` 会出现在侧栏 **Plugins** 的 **Installed plugins** 列表中，显示标题、描述与组件行。关闭该 bundle 会移除 bundle 层并恢复内置 `agent-loop`/`ui-chat` 行；重新开启即恢复完整功能。组件行 `turn-resident-agent-loop`、`turn-resident`、`turn-watcher`、`turn-resident-ui-chat` 支持常规的行开关与插件管理 API。
 
-v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 启动（原生直通）；仅 `/long-turn`、本轮拥有的异步 hold 或人工注入时升级 resident。resident 为 finish-only：调用 `turn_resident_finish`（`outcome: complete` 或 `gate`）后写出综合全部内部轮次的纯文本、无工具调用最终总结（3 次提醒与 3 次 final 后违规 fail-open）。`subagentDecisionProtocol` 默认 OFF；旧 manual 工具（`turn_resident_enable`/`disable`/`report_submit`）已在 v0.0.8 移除。纯文本最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）；宿主 drain 兜底无法伪造 assistant 消息。**不要给 `cordis.patch.yml` 的 `turn-resident` 行添加 `config:` 覆盖**，否则设置页保存会被 configEditor 拒绝；默认值由 Host Config schema 提供。
+v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 启动（原生直通）；仅 `/long-turn`、本轮拥有的异步 hold 或人工注入时升级 resident。resident 为 finish-only：调用 `turn_resident_finish`（`outcome: complete` 或 `gate`）后写出综合全部内部轮次的纯文本、无工具调用最终总结（v0.1.3 最终：无提醒注入；有 hold 静默 park、无 hold 隐式完成、不合规 final 按 `finish-summary-rejected` fail-open；`registerFinishGuard` 单次调用内结束前检查）。`subagentDecisionProtocol` 默认 OFF；旧 manual 工具（`turn_resident_enable`/`disable`/`report_submit`）已在 v0.0.8 移除。纯文本最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）；宿主 drain 兜底无法伪造 assistant 消息。**不要给 `cordis.patch.yml` 的 `turn-resident` 行添加 `config:` 覆盖**，否则设置页保存会被 configEditor 拒绝；默认值由 Host Config schema 提供。
+
+
+## v0.1.3 final：DSH 0.3.0-rc.5、无提醒停点、waitIntent 修复、registerFinishGuard、dsh-agent-factory 0.0.8（最终候选 2026-12-26；含未发布的 v0.1.2）
+
+- **DSH 0.3.0-rc.5 适配**：agent-loop/timeline/ui-chat payload 全部 0.3.0-rc.5；`engines.dsh: >=0.3.0-rc.5 <0.3.0`；修复 rc.5 兼容门禁把 rc.4 Timeline 行禁用的问题（Timeline 恢复：parked 暂停、3 次退避、诊断）。
+- **无提醒停点架构**：移除 `turn-resident/reminder` 与 `turn-resident/decision`；有 owned live holds 且未 finish/wait → 静默 auto-park（`autoFinishWhenUndecided=true` + 可见纯文本 → `undecided-auto-finish`；`probe:cost-gate*` 例外仍 auto-park）；无 hold 可见纯文本 → `implicit-complete`；tool-only/空停点 → fail-open `no-visible-completion`；不合规 final → rejected 记录 + `finish-summary-rejected` fail-open；无 Review Packet 前置。
+- **waitIntent 保留**：合成 `time-context`/`runtime-context`/instructions/插件通知不再清掉 timeout/deferred 等待（回归 `timeout-wait-time-context`）。
+- **registerFinishGuard API**：`turnResident.registerFinishGuard(id, fn)` 在单次 finish 调用内、状态变更前运行同步/异步检查；拒绝返回普通工具结果 `{accepted:false, code, message}`；抛错 fail-open；dsh-agent-factory 0.0.8 已接入（agent-factory 负责 Review Packet/收口策略）。
+- **设置页与组件行**：三张可展开卡片 + 始终开启徽标；host-only 行通过 `row-locale` 本地化；Timeline/ui-chat 行保留相对路径（DSH client-modules 不接受包子路径行）并显示原始路径；重建 client 隐藏 Timeline 行开关（0×0、不可聚焦）。
+- **dsh-later 1.21.0 报告（Host 无需改动）**：长轮次打开期间待发定时提醒仍显示红色/已到期，因为 dsh-later 的忙时路径等待空闲、并在投递后才追加 `schedule/change dispatch`；本插件把 dsh-later 消息按真实人类输入处理。上游 PR #18 已提交（OPEN，未合入、未在已安装版验证）：dispatch 写盘补偿 + overdue 中性等待样式/文案，https://github.com/dsh-plugin-collection/dsh-later/pull/18。
+- **工具指南**：`docs/TOOLS.md`（简体中文）与通用 `docs/templates/TOOLS_TEMPLATE.md`（不随 npm 打包）。
+- **验证**：Host core 220/220 + final-exposure 24/24；UI 234/234；verify 22/22；watcher 143/143；配置/打包 26/26；plugin-list 8/8 PASS；joint smoke 22/22 + 22/22 PASS。真实 profile live v0.1.3：NOT_RUN。
+
+## v0.1.2：模型决策停点提示、autoFinishWhenUndecided 设置、cost-gate auto-park、辅助自然结束（未发布；并入 v0.1.3）
+
+- **有 hold 停点决策提示**：live holds 且无 finish/wait → 同 turn 一次隐藏中性 `turn-resident/decision` notice（`source.kind='turn-resident/decision'`、`form:'notice'`、`label:'stop-decision'`）；模型选择 finish（结束本轮、holds 保留）或 wait/继续；首停不自动 park/finish；每停点最多一次。
+- **`autoFinishWhenUndecided`**（全局 volatile Config，默认 **false**；设置页第三开关）：忽略提示 + 纯文本停点 → false 自动 park；true → `undecided-auto-finish`（declared+sealed complete/source `undecided`，最后纯文本即 final，同 turn completed，holds 不取消）；status 暴露；不进静态 prompt/tools 前缀。
+- **Cost-gate 例外**：`probe:cost-gate*` live 时跳过提示 auto-park 到低价（0 额外调用；设置 true 也不自动结束；显式 finish/natural-end 仍可结束）。
+- **保留**：无 hold `implicit-complete`（不返回 ledgerDigest、不取消 holds）；显式 finish/gate/wait；辅助子句级 natural-end；静态中性 prompt `Ending decision`（marker v1）。
+- **UI**：设置页第三开关（autoFinishWhenUndecided 默认 OFF，8 语言字典）+ 隐藏 decision notice；waiting 轮保持展开；client 更新、index/package 不变。
+- **当时验证**：Host 204/204 + final-exposure 24/24；UI 229/229；配置/打包 26/26；plugin-list 8/8；joint smoke 22/22+22/22。最终 UI/verify 数值见 v0.1.3；真实 profile live：NOT_RUN。
+
+
+## v0.1.1：dsh-bridge 跨会话 wake/hold、等待轮次保持展开（2026-12-23 已发布）
+
+- **dsh-bridge async wake 源**：白名单加入 `'dsh-bridge'`；非 human/context/natural-end/goal/forced；不吞；保留 `kind`/`form`/`senderSessionId`/`senderRole`；Sub→Lead `kind:'dsh-bridge'`/`form:'relay'`；Lead→Sub `kind:'user'` 普通气泡（默认 trigger 映射未改）；standby/open 升级 `promote:dsh-bridge`，parked 同 turn steer。
+- **`probe:dsh-bridge` owned hold + 可选 `turnResident.notifyHoldChanged(sessionId)`**：参与 wait 绑定与 30s recheck；holds-gone 同 turn 唤醒；notify 语义（parked live>0 不调模型；live=0 且无 awaitUser/timeout 同 turn 唤醒；awaitUser/timeout 仅清 boundSources；active wait 清/缩窄；未知/OFF/child/非 open/draining/finalizing/completed/global OFF 忽略；不开新 turn）。
+- **UI waiting 修复**：`InternalRoundViews` 中 `running || waiting` 保持展开（仅 completed/interrupted 默认折叠；手动 toggle 尊重）；无空白间隙。
+- **验证**：Host core 174/174 + final-exposure 24/24；独立 verify 20/20（t52 17 checks）；UI 223/223（theme 0.23.5）；watcher 全量 PASS；配置/打包 26/26。v0.1.1 真机：NOT_RUN（已 on-disk 安装；运行中进程待统一重启激活；上一发布 v0.1.0）。侧栏弹出调查：第三方 dsh-better-sidebar 0.36.0 默认（Settings → Side card 关闭），非本插件。可选 agent-identity v0.0.5 bubble 模式（Sub→Lead source `{kind:'user',form:'user'}`）按 human steer 同 turn 处理（无需改代码；默认推荐 dsh-bridge/relay；整句结束短语可能触发 natural-end；armed `/long-turn` 可能被消费）。
+
 
 ## v0.1.0：中间轮简洁阶段记录、最终仅当前长轮次、自然语言结束（2026-12-22 已发布）
 
@@ -23,12 +53,6 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - **保留**：`/long-turn` 正常用户气泡与 busy 同 turn steer；无 compaction digest 自动注入；`ledgerDigest` 工具结果；历史 digest UI 隐藏；vendored Timeline 防护；主题 0.23.2–0.23.5（当前 0.23.5）。
 - **验证**：Host core 154/154 + final-exposure 24/24；UI 217/217；watcher 全量 PASS（未变）；配置/打包 26/26；独立 verify 19/19（t51 21/21）；**真机 REAL PASS 33/33**（`100-v010-natural-end`：zh 负例/正例 + en `wrap up`、隐藏 notice、同 turn、非 Stopped/drain、无固定标题、0 新会话）；历史 v0.0.9 REAL 56/56；dsh-Go runtime NOT_RUN。
 
-## v0.1.1：dsh-bridge 跨会话 wake/hold、等待轮次保持展开（2026-12-23 已发布）
-
-- **dsh-bridge async wake 源**：白名单加入 `'dsh-bridge'`；非 human/context/natural-end/goal/forced；不吞；保留 `kind`/`form`/`senderSessionId`/`senderRole`；Sub→Lead `kind:'dsh-bridge'`/`form:'relay'`；Lead→Sub `kind:'user'` 普通气泡（默认 trigger 映射未改）；standby/open 升级 `promote:dsh-bridge`，parked 同 turn steer。
-- **`probe:dsh-bridge` owned hold + 可选 `turnResident.notifyHoldChanged(sessionId)`**：参与 wait 绑定与 30s recheck；holds-gone 同 turn 唤醒；notify 语义（parked live>0 不调模型；live=0 且无 awaitUser/timeout 同 turn 唤醒；awaitUser/timeout 仅清 boundSources；active wait 清/缩窄；未知/OFF/child/非 open/draining/finalizing/completed/global OFF 忽略；不开新 turn）。
-- **UI waiting 修复**：`InternalRoundViews` 中 `running || waiting` 保持展开（仅 completed/interrupted 默认折叠；手动 toggle 尊重）；无空白间隙。
-- **验证**：Host core 174/174 + final-exposure 24/24；独立 verify 20/20（t52 17 checks）；UI 223/223（theme 0.23.5）；watcher 全量 PASS；配置/打包 26/26。v0.1.1 真机：NOT_RUN（已 on-disk 安装；运行中进程待统一重启激活；上一发布 v0.1.0）。侧栏弹出调查：第三方 dsh-better-sidebar 0.36.0 默认（Settings → Side card 关闭），非本插件。可选 agent-identity v0.0.5 bubble 模式（Sub→Lead source `{kind:'user',form:'user'}`）按 human steer 同 turn 处理（无需改代码；默认推荐 dsh-bridge/relay；整句结束短语可能触发 natural-end；armed `/long-turn` 可能被消费）。
 
 ## v0.0.9：`/long-turn` 正常用户气泡与同 turn steer、移除 compaction digest 自动注入、ledgerDigest（2026-12-21 已发布）
 
@@ -37,6 +61,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - **工具结果 `ledgerDigest`**：`turn_resident_finish`/`turn_resident_status`/`turn_resident_wait` 结果附带模型可见 ledger 摘要（全部保留轮次、≤60 轮/~18k、含早期输出，超长截断输出尾部）用于早期轮次综合；新增 `compactionCount` 状态诊断，移除内部 `compactionPending`；其它契约（`turnResident/stop`、draining/drainOutcome/stopRequested）不变。
 - **Timeline 防护不变**：vendored `@deepseek-ai/dsh-timeline` 0.3.0-rc.4（禁用 `timeline-experimental`、相对路径 `turn-resident-timeline`），parked 暂停 + 3 次有界退避 + finishKind/usage 诊断。
 - **验证**：Host core 123/123 + final-exposure 24/24；独立 verify 18/18（t46 10/10、t50 12/12）；UI 211/211（theme 0.23.5；新增 `/long-turn` 用户气泡 suite 6 checks）；watcher 全量 PASS（未变）；配置/打包 26/26；**真实 profile live PASS 56/56**（slash 气泡/steer 19/19；10 分钟 parked 回归 25/25，parked 590.4s 全 delta=0、整轮 Timeline 1 次 active-setup 请求/0 fail；digest/no-compaction 12/12；0 新会话）。
+
 
 ## v0.0.8：lazy standby 晋升、静态 prompt、协议精简、优雅停止、checkpoint/compaction（已发布）
 
@@ -51,6 +76,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 
 - **t131 hotfix**：context 类注入（agent-instructions/time-context/dsh-mnemon）不再误 promote standby；首停 drain 不再被 in-flight 工具误判；stopped-turn 的 holds 通过 kernel `Agent.setWakeGate` + retiredHolds 不再开新 turn；Host core **105/105** verify + **24/24** final-exposure。
 
+
 ## v0.0.7：主代理 finish-only 生命周期、设置页、子代理协议（2026-12-20 已发布）
 
 - **仅主代理/root 会话**：子代理/子会话（`origin:'subagent'`、`delegationDepth>0` 或 parentSession 链；AgentTeams 成员属子会话）不进入主代理 auto/forced/resident/finish-only 生命周期：status 为 `mainSession:false`/`effectiveEnabled:false`/`mode:'off'`，enable 与 `/long-turn` 被拒绝；只运行原生 turn 并在协议开启时接收子代理决策协议提示。主代理等待仍把 live 子会话计为 owned hold。
@@ -62,6 +88,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - **验证**：UI **195/195**、Host **595/595**（report-structure 31/31）、watcher **142/142**；真实 profile live 验收 **70/70**（finish-only complete/gate、3 次提醒 fail-open、gate→新 turn finish(complete)、v3 提示 primary+v2+v3 恰好一次/稳定/不泄漏、真实 AgentTeams 子会话协议、UI 回归 12/12）与真实设置页验收 **18/18**（global OFF 持久 + composer 禁用、ON 恢复、subagent 协议 OFF/ON 持久；最终两开关恢复 ON；console 干净），均复用同一既有会话、无新会话。v0.0.7 为最新发布，v0.0.6 为前一发布。
 - **未真机项（由离线/core/fixtures 覆盖，不是产品失败）**：全局 OFF 时 `/long-turn` 拒绝；protocol OFF 的真实子会话提示；AgentTeams 成员工具 schema 不暴露 `turn_resident_lead_decision`（成员用自身消息工具；提示写 when available + 批量 `[NEED_LEAD_DECISION]`，普通子会话工具/core 已 headless 验证）；初始 `ask_user_question` live（core fixtures）。已知限制：gate/简洁度由模型遵循（无结构化分类器）；英文提示；ON→OFF→ON 历史保留已 admission 的 system 消息；pendingForcedHint arm 边缘；提醒/final 拒绝上限 3 fail-open；全局 OFF 在飞 turn 不复活；UI 限制（跑马灯单次、column 框 shadow 验证/真实 profile flat、整计数 roll、初始瞬态）。
 
+
 ## v0.0.6：简要轮次报告风格 v2（2026-12-19 已发布）
 
 - 仅 Host 的动态系统提示词 section `turn-resident:round-report-style`：主标记 `[turn-resident round-report-style]` 与 v2 标记 `[turn-resident round-report-style:v2]`（order `PLAN_POLICY + 10`，常量文本，经 `ctx.inject(['systemPrompt'])` 注册并按步求值）。
@@ -69,6 +96,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - 结束时的最终报告综合全部内部轮次，给出完整、自包含的用户报告（完整结果、细节、交付物与未决事项），不是仅重复最后中间轮或指回前面轮次。
 - 对 auto/ON、manual resident 与 `/long-turn` 强制轮生效（OFF 强制轮第一步经 pending hint），普通 OFF 轮不出现；恰好出现一次且 prompt 长度稳定；不新增用户可见消息、tool 结果、会话记录或模型调用。由模型遵循（非结构化拒绝）；两步式报告校验/ledger 覆盖不变。
 - UI、kernel、watcher 保持 v0.0.5.1 不变。离线：Host 564/564、UI 186/186、watcher 142/142。真实 profile live t106 验收在复用既有会话（无新会话）上 **39/39 PASS**：system prompt 标记恰好一次/长度稳定、单 turn 含 2 次 job 唤醒、2 个内部轮次——阶段报告（310 字符/3 要点 + ```dsh-ui 2 行状态表，genUI count 2、outputLen 1755）与最终综合（1179 字符，覆盖两个阶段结果），工具 bash/validate_dsh_ui/skill(genui)，无意外错误。首跑（turn 6）仅因 prompt 允许阻塞 `job_output(wait:true)` 无中间文本；turn 7 通过。已知限制：简洁/综合由模型遵循、英文指引、ON→OFF→ON 历史 system message 保留、pending-forced-hint arm 边缘。v0.0.5.1 为前一发布（不重写；v0.0.5 为更早发布）；v0.0.6 当时为最新发布。
+
 
 ## v0.0.5.1：视觉对齐、运行中轮次自动展开、头部跑马灯（2026-12-19 已发布）
 
@@ -78,6 +106,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - 动效对齐：120ms 反馈、3s title-shine、1.2s waiting breathe、0.16s count roll、sweep/shimmer、hover/focus 与 fade mask 对齐主题 timing/keyframes 与 reduced-motion。
 - 真实 DSH 运行中轮次归属修复（t101）：step 开始注入的非 trigger context 仅在节点级排除（不再作为 group anchor）；group 归属按真实过程内容决定，round-events 模式过滤非 trigger context 成员、空组不渲染；运行中事件留在 round block 内，无原生 step-process 泄漏，完成态折叠保持（新增 `suite-live-context-group` 5 项）。
 - 仅 UI 补丁与发布验证：Host（`ecd3ba4a…`）、kernel、watcher 保持 v0.0.5 不变，不包含 v0.0.6 round-report-style prompt。离线 UI 186/186、Host 550/550、watcher 142/142。真实 profile live 同会话复验（t103）在已安装 v0.0.5.1 上 27/27 通过（运行中事件在 round block 内、outsideCount=0、无原生 step-process 泄漏、稳态 5/5 干净、完成后自动折叠且行保留；t100 首跑 19/21 暴露的泄漏由 t101 修复）。已知限制：A10 count roll 为整计数滚动、跑马灯单次滚动、column 框在 shadow 下验证（真实 profile 为 flat）、轻微瞬时——约前 3 帧可能短暂有 2 条 context 行在外后收敛。v0.0.5 为前一发布（不重写）；v0.0.5.1 当时为最新发布。
+
 
 ## v0.0.5：内联开关、按会话即时 OFF/ON、逐事件轮次
 
@@ -97,6 +126,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - 长轮次生命周期：每个停点由模型声明完成/等待/继续意图；auto 默认只等待本轮拥有且仍 live 的 holds（无关历史 hold 忽略）；`turn_resident_wait` 绑定 live 源/`awaitUser`/一次性 `timeoutMs`，无唤醒路径会被拒绝；`turn_resident_finish({detach:true})` 可在有 hold 时显式完成且不杀 holds；park 空唤醒与 all-gone/超时/丢失 holds 注入同 turn synthetic 系统步骤；连续空唤醒 >3 次 fail-open；不设任意短墙钟上限。等待状态/源/截止时间经 RPC、持久记录与外层 waiting UI 暴露；synthetic 触发显示可读标签（`系统[等待源结束]` 等）。离线覆盖 Host 550/550、UI 160/160。
 - DSH pin 保持 0.3.0-rc.4，两步式 dsh-Go 最终报告与 v0.0.3 行为不变。**v0.0.5 已发布并验证：** 离线检查 UI 160/160、Host 550/550、watcher 142/142、Plugins 8/8、joint smoke 22/22+22/22。最终构建真实 profile live 验收：watcher-min 123/123、job 133/133、`/long-turn` OFF+ON 13/13、lifecycle 5/5（await-user、timeout、finish-detach、no-source、unrelated-hold）、1 小时多事件 auto 11/11（10:11:15–11:14:08 CST，3,773s 单 turn，6 次唤醒 = 4 job + 2 sentinel，5 次 adapter 请求，0 次 idle 请求，合格最终报告）、AgentTeams `--members` turn 114 7/7 与最终部署后 captain turn 118 7/7（6 次完成通知作为同 turn 内部步骤，结束时 4 个成员均 idle）。已知限制：实时 lifecycle 运行中 all-gone live 路径为 NOT_RUN（现场 harness 缺少 silent-disappear 源）；其语义由 headless Host 550/550 与 lifecycle self-test 覆盖；其余 lifecycle 路径均已真机验证。开关 ON 时所有轮次逐事件显示；停止/失败轮次可手动折叠；开关 ON 时 Host 运行 auto 模式，pending holds 来自 job/子代理/watcher/`SentinelCompat.pendingFor`，无 hold 时原生结束。
 
+
 ## v0.0.3：外层任务容器、统计、滚动与会话开关
 
 - 每个符合条件的 turn 有可点击的任务容器头部，显示真实状态（运行中/等待中/已完成/失败/已停止）与来自 `turn/start`/`turn/end` 事件的总耗时；收起时头部仍可见，最终报告、人工消息与停止/错误/降级提示保持在外层之外。
@@ -104,6 +134,7 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - 每个内部轮次的过程体有最大高度上限、独立滚动条与上下渐变遮罩。折叠轮次只折叠思考/工具/过程行；该轮可见的 assistant 输出文本与页脚统计保持可见。只有外层折叠才隐藏全部过程。
 - 输入框下方右对齐的会话级开关只控制当前会话的本插件功能；默认开启，持久化为 session log 的 `plugin:turn-resident/setting` 记录，按会话独立并在刷新、切换会话与宿主重启后保持。开启不会自动进入常驻模式；关闭为 fail-open（parked turn 按原生方式关闭，后续常驻/watcher/sentinel 处理被拒绝或忽略，原生 DSH 不受影响）。
 - 移除用户提示词左侧与收起后的过程/状态行和最终报告之间的装饰竖线。
+
 
 ## 兼容与回滚
 

@@ -5,7 +5,7 @@
 # the whole feature in one manageable bundle row:
 #   - replace the built-in agent-loop with the resident-turn-aware build;
 #   - replace the official Timeline plugin row with a vendored
-#     @deepseek-ai/dsh-timeline 0.3.0-rc.4 build carrying the timeline retry
+#     @deepseek-ai/dsh-timeline 0.3.0-rc.5 build carrying the timeline retry
 #     guard (parked pause, bounded retries, finish/usage diagnostics);
 #   - mount the Host core (`turn-resident`) and the watcher/sentinel compat
 #     plugin (`turn-watcher`);
@@ -17,12 +17,20 @@
 # this disable row takes effect only when dsh-longer-turn appears AFTER it in
 # dsh.profile.bundles (the profile/installer order).
 #
-# Host rows reference package subpath exports so they resolve through the
-# profile's node_modules link and show stable module names in Plugins; the
-# ui-chat row stays a relative path because client-modules derives the browser
-# package identity (@deepseek-ai/dsh-client-ui-chat) from the nearest manifest
-# beside the resolved file. Relative plugin paths resolve beside this file
-# (DSH loader rule), so the package stays relocatable.
+# Host-only rows (agent-loop, host, watcher) reference package subpath exports so
+# they resolve through the profile's node_modules link and gain
+# row-locale/<key>/{zh,en}.json display metadata (friendly title/description
+# instead of raw ids/paths).
+#
+# Client-bearing rows (turn-resident-timeline, turn-resident-ui-chat) MUST keep
+# relative paths. DSH 0.3.0-rc.5 client-modules locates a row's client package
+# only for bare package names or path-like specifiers (locatePkgJson rejects
+# package subpaths), so a subpath row silently loses its browser client. Each
+# relative target sits beside payload/<...>/package.json (name
+# @deepseek-ai/dsh-timeline / @deepseek-ai/dsh-client-ui-chat with dsh.client),
+# which restores the real client identity for the rebuilt Web UI and the guarded
+# Timeline. Side effect: these two rows show their relative path in the Plugins
+# component list.
 
 - id: agent-loop
   disabled: true
@@ -37,10 +45,11 @@
     - id: turn-resident-agent-loop
       name: 'dsh-longer-turn/agent-loop'
 
-    # Relative path so client-modules derives the @deepseek-ai/dsh-timeline
-    # identity (and lib/client.js) from the nearest package.json beside it.
+    # Relative path keeps the guarded @deepseek-ai/dsh-timeline browser client
+    # discoverable (payload/kernel/timeline-0.3.0-rc.5/package.json declares
+    # dsh.client and the client identity); a package subpath would drop the client.
     - id: turn-resident-timeline
-      name: './payload/kernel/timeline-0.3.0-rc.4/lib/index.js'
+      name: './payload/kernel/timeline-0.3.0-rc.5/lib/index.js'
 
     - id: turn-resident
       name: 'dsh-longer-turn/host'

@@ -18,6 +18,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+// v0.1.3: hide only the DSH plugin-manager switch of the cost-guard Timeline row.
+import './chat/plugin-row-guard.module.css'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -145,15 +147,17 @@ export function apply(ctx: Context): void {
     statusSeq: number
   }
   // v0.0.7 global configuration namespace served by the Host plugin entry `turn-resident`.
-  interface ResidentGlobalConfig { readonly globalLongTurnEnabled: boolean; readonly subagentDecisionProtocol: boolean }
+  interface ResidentGlobalConfig { readonly globalLongTurnEnabled: boolean; readonly subagentDecisionProtocol: boolean; readonly autoFinishWhenUndecided: boolean }
   const RESIDENT_CONFIG_NAMESPACE = 'turn-resident'
-  const residentConfigForm = ctx.configForms.get<{ globalLongTurnEnabled?: boolean; subagentDecisionProtocol?: boolean }>(RESIDENT_CONFIG_NAMESPACE)
+  const residentConfigForm = ctx.configForms.get<{ globalLongTurnEnabled?: boolean; subagentDecisionProtocol?: boolean; autoFinishWhenUndecided?: boolean }>(RESIDENT_CONFIG_NAMESPACE)
   const readResidentConfig = (): ResidentGlobalConfig => {
     const value = residentConfigForm.getSnapshot().value
     return {
       globalLongTurnEnabled: value?.globalLongTurnEnabled !== false,
       // v0.0.8: subagent decision protocol is opt-in (default false).
       subagentDecisionProtocol: value?.subagentDecisionProtocol === true,
+      // v0.1.2: auto-finish when the model is undecided is opt-in (default false).
+      autoFinishWhenUndecided: value?.autoFinishWhenUndecided === true,
     }
   }
   const residentGlobal = createSnapshotStore<ResidentGlobalConfig>(readResidentConfig())
@@ -534,7 +538,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => residentConfigForm.subscribe(() => {
     const next = readResidentConfig()
     const prev = residentGlobal.getSnapshot()
-    if (prev.globalLongTurnEnabled === next.globalLongTurnEnabled && prev.subagentDecisionProtocol === next.subagentDecisionProtocol) return
+    if (prev.globalLongTurnEnabled === next.globalLongTurnEnabled && prev.subagentDecisionProtocol === next.subagentDecisionProtocol && prev.autoFinishWhenUndecided === next.autoFinishWhenUndecided) return
     residentGlobal.set(next)
     if (prev.globalLongTurnEnabled !== next.globalLongTurnEnabled) {
       for (const [id, entry] of residentSwitchStores) {

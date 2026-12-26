@@ -1,7 +1,7 @@
 /**
- * dsh-longer-turn Host core (DSH 0.3.0-rc.4; v0.0.7 main-agent finish-only lifecycle).
+ * dsh-longer-turn Host core (DSH 0.3.0-rc.5; v0.0.7 main-agent finish-only lifecycle).
  *
- * Pairs with the minimal agent-loop park patch (work/core/kernel). Keeps one
+ * Pairs with the minimal agent-loop park patch (packaged agent-loop patch). Keeps one
  * turn open across event-driven waits, records durable plugin:turn-resident/*
  * receipts, and runs the explicit finish -> pure-text final summary protocol
  * for main sessions (manual resident keeps the two-step report protocol).
@@ -25,6 +25,7 @@ export const inject = ['agents', 'tools', 'sessions']
 export const Config = Schema.object({
   globalLongTurnEnabled: Schema.boolean().default(true).volatile(),
   subagentDecisionProtocol: Schema.boolean().default(false).volatile(),
+  autoFinishWhenUndecided: Schema.boolean().default(false).volatile(),
 })
 
 const RECORD_TURN = 'plugin:turn-resident/turn'
@@ -42,15 +43,15 @@ const MAIN_POLICY_SECTION = 'turn-resident:main-policy'
 const MAIN_POLICY_MARKER = '[turn-resident main-policy:v1]'
 const MAIN_POLICY_PROMPT = [
   `${MAIN_POLICY_MARKER} This main session uses turn-resident long-turn mode. A new turn starts in STANDBY: if no async hold appears and no explicit long-turn request is made, answer normally in one step; the turn ends natively without finish/wait calls.`,
-  'If the current turn becomes RESIDENT (a /long-turn force/arm, an owned async hold such as a background job/subagent/watcher/sentinel wake, or a human steer/queued injection), an ordinary reply does not end it: keep working or waiting, and end only by calling turn_resident_finish with outcome:"complete" (user request fully done) or "gate" (major gate needing user sign-off). The VERY NEXT assistant response must be the complete visible final report as PURE TEXT with NO tool calls, synthesizing ALL internal rounds/results/deliverables and unresolved items of THIS long turn only; do not re-summarize or repeat conclusions from earlier completed long turns (mention earlier context only if changed or needed). For gate, give gate/options/recommendation/small decisions.',
-  'Keep each intermediate visible reply a concise stage note: 2-4 short bullets or 1-3 sentences covering only what this round did, key results/decisions, outputs if any, and the next step; do not restate earlier rounds or write a mini final report; keep using tools/genUI when useful (do not suppress tool calls).',
-  'An explicit natural-language user request to end or wrap up this long turn (for example "结束本轮", "到此为止", "wrap up", "we\'re done") means end the LONG turn, not an internal round: call turn_resident_finish or, when the Host sends a user-end notice, write the final report; do not continue to another internal round.',
-  'Write the final report as natural user-facing prose in the user\'s language and tone; do NOT open with or wrap it in a fixed boilerplate label such as "Final Summary" or its Chinese equivalent, use meaningful headings only when helpful, and keep it specific to the current long turn.',
-  'Use the official ask_user_question card for an initial major gate; make small decisions locally; never use /goal. Wait only via turn_resident_wait bound to live owned sources/awaitUser/timeoutMs; parked waits make zero model requests. The Host keeps a round ledger and checkpoint scoped to the current turn; if earlier messages were compacted, rely on the Host ledger digest in turn_resident_finish/turn_resident_status/turn_resident_wait results for early rounds of THIS long turn; the final report must synthesize ALL internal rounds of this long turn. When delegating, tell subagents to follow the subagent decision protocol when enabled (small decisions autonomously; one batched [NEED_LEAD_DECISION] only for a major gate; otherwise one final handoff).',
+  'If the current turn becomes RESIDENT (a /long-turn force/arm, an owned async hold such as a background job/subagent/watcher/sentinel wake, or a human steer/queued injection), an ordinary reply does not end it: keep working, waiting, or finish explicitly. To finish, call turn_resident_finish with outcome:"complete" (the user request is fully done) or "gate" (a major user decision is needed). Your VERY NEXT assistant response must be the complete visible final report as PURE TEXT with NO tool calls, covering THIS long turn\'s work, results, deliverables and unresolved items only; do not re-summarize or repeat conclusions from earlier completed long turns (mention earlier context only if changed or needed). For gate, give the gate, options, recommendation and small decisions already made.',
+  'Keep each intermediate visible reply a concise progress update: 2-4 short bullets or 1-3 sentences covering only what this step did, key results/decisions, outputs if any, and the next step; do not restate earlier work or write a mini final report; keep using tools/genUI when useful (do not suppress tool calls).',
+  'Ending decision: you decide whether THIS long turn ends or keeps waiting, based on the user\'s latest intent and the actual task progress. If the user accepted the work, handed it off, or says only a background/sentinel reminder remains, or the task is complete, end this long turn by calling turn_resident_finish(complete) (or gate for a major user decision); watchers, jobs, sentinels and probes remain alive for future turns and are woken by future events, so ending now never cancels them. If the user\'s requirements are unfinished and a live sentinel/watcher/job/subagent is needed to continue the task, keep waiting by calling turn_resident_wait bound to the live holds/sources, or continue working with tools. Holds do not force either choice. If the user says anything meaning end/wrap up this round ("本轮可以结束了", "先到这里", "收工", "圆满收工", "结束本轮", "等待哨兵触发就好", "wrap up", "we\'re done") or the task is complete, call finish rather than only replying or calling wait; an explicit natural-language user request to end or wrap up this long turn means end the long turn. If no holds are live, a plain-text stop is accepted as an implicit completion safety net, but still prefer calling finish so the ledgerDigest is included; if holds are live and you stop without finish/wait, the Host applies its configured default silently (keep waiting by auto-parking unless auto-finish-when-undecided is enabled). A live cost-gate probe means wait for the low-price window; do not end this turn merely because of that gate.',
+  'Write the final report as natural user-facing prose in the user\'s language and tone; do NOT open with or wrap it in a fixed boilerplate label such as "Final Summary" or its Chinese equivalent, use meaningful headings only when helpful, and keep it specific to the current long turn. Do not number or narrate internal steps; there is only this one long turn and its work.',
+  'Use the official ask_user_question card for an initial major gate; make small decisions locally; never use /goal. Wait only via turn_resident_wait bound to live owned sources/awaitUser/timeoutMs; parked waits make zero model requests. The Host keeps a ledger and checkpoint scoped to the current turn; if earlier messages were compacted, rely on the Host ledger digest in turn_resident_finish/turn_resident_status/turn_resident_wait results for earlier work in THIS long turn; the final report must synthesize ALL of this long turn\'s work. When delegating, tell subagents to follow the subagent decision protocol when enabled (small decisions autonomously; one batched [NEED_LEAD_DECISION] only for a major gate; otherwise one final handoff).',
   'Ending is explicit only for resident turns; OFF/child/standby turns keep native DSH behavior. A user stop (stop button/force cancel) enters draining: the next assistant response must be a concise pure-text phase-end summary (completed/key conclusions/output paths/unfinished/next suggestions) for this long turn only, with NO tools and no fixed boilerplate label; a second stop force-aborts immediately.',
 ].join(' ')
 const DRAIN_PROMPT = '[turn-resident drain] 用户已请求停止当前长轮次并进入收尾（draining）。请仅输出纯文本收尾汇报，禁止任何工具调用：只总结本长轮次（当前 turn）的已完成/关键结论/产出或交付物路径/未完成项/后续建议；不要重复更早长轮次；自然措辞，不要以固定套话标题开头或包裹。用户再次停止会立即强制中止。'
-const USER_END_PROMPT = '[turn-resident user-end] 用户已明确要求结束当前长轮次（不是结束某个内部小轮次）。请仅输出面向用户的纯文本最终汇报，禁止任何工具调用：只综合本长轮次（当前 turn）的内部轮次结果、交付物与未决项；不要重复或复述更早完成的其它长轮次（仅在变化/依赖必要时提及）；自然措辞、匹配用户语言与语气，不要以固定套话标题开头或包裹，可按需使用有意义的标题。宿主会校验并以此响应结束本长轮次。'
+const USER_END_PROMPT = '[turn-resident user-end] 用户已明确要求结束当前长轮次（不是结束某个内部小轮次）。请仅输出面向用户的纯文本最终汇报，禁止任何工具调用：只综合本长轮次（当前 turn）的工作成果、结果、交付物与未决项；不要重复或复述更早完成的其它长轮次（仅在变化/依赖必要时提及）；自然措辞、匹配用户语言与语气，不要以固定套话标题开头或包裹，可按需使用有意义的标题。宿主会校验并以此响应结束本长轮次。'
 const MAX_FINISH_REMINDERS = 3
 const MAX_FINISH_REJECTIONS = 3
 const DEFAULT_DRAIN_TIMEOUT_MS = 60000
@@ -237,6 +238,9 @@ export function apply(ctx, config = {}) {
   function subagentDecisionProtocolEnabled() {
     return readConfigBoolean('subagentDecisionProtocol', false)
   }
+  function autoFinishWhenUndecidedEnabled() {
+    return readConfigBoolean('autoFinishWhenUndecided', false)
+  }
   function drainTimeoutMs() {
     const env = Number(process.env.TR_DRAIN_TIMEOUT_MS)
     if (Number.isFinite(env) && env > 0) return env
@@ -308,6 +312,8 @@ export function apply(ctx, config = {}) {
   }
   /** @type {Map<string, (ctxArg: any) => any>} */
   const holdProbes = new Map()
+  /** @type {Map<string, (input: any) => any>} */
+  const finishGuards = new Map()
 
   /** @type {Map<object, any>} */
   const byAgent = new Map()
@@ -337,6 +343,7 @@ export function apply(ctx, config = {}) {
         ...(durationOf(state) != null ? { durationMs: durationOf(state) } : {}),
         globalLongTurnEnabled: globalLongTurnEnabled(),
         subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+        autoFinishWhenUndecided: autoFinishWhenUndecidedEnabled(),
         mainSession: state.mainSession === true,
         effectiveEnabled: effectiveEnabledOf(state),
         draining: state.draining === true,
@@ -791,7 +798,7 @@ export function apply(ctx, config = {}) {
       `[turn-resident checkpoint recovery] Host restart/new-turn successor for session ${state.sessionId}; this is a NEW turn, not the old one. Structured checkpoint (${cp.updatedAt ? new Date(cp.updatedAt).toISOString() : 'unknown time'}):`,
       `- previous turn: ${cp.turn ?? 'unknown'} (${cp.phase ?? 'unknown'}; end=${cp.turnEndReason ?? 'none'}; reason=${cp.reason ?? 'n/a'})`,
       `- goal: ${cp.goal?.preview ?? cp.goal?.digest ?? 'not recorded'}`,
-      `- completed rounds (${Array.isArray(cp.rounds) ? cp.rounds.length : 0}): ${(cp.rounds ?? []).slice(-8).map(r => `#${r.step + 1}${r.turn != null ? `(t${r.turn})` : ''}: ${String(r.preview ?? '').slice(0, 120)}`).join(' | ') || 'none'}`,
+      `- completed work entries (${Array.isArray(cp.rounds) ? cp.rounds.length : 0}): ${(cp.rounds ?? []).slice(-8).map(r => `#${r.step + 1}${r.turn != null ? `(t${r.turn})` : ''}: ${String(r.preview ?? '').slice(0, 120)}`).join(' | ') || 'none'}`,
       `- outputs/deliverables: ${(cp.outputs ?? []).slice(-12).join(', ') || 'none recorded'}`,
       `- unsettled holds/watchers: ${(cp.holds ?? []).slice(0, 12).join(', ') || 'none/lost on restart'}`,
       `- wait: ${cp.wait ? JSON.stringify(cp.wait) : 'none'}`,
@@ -857,7 +864,7 @@ export function apply(ctx, config = {}) {
       const lastVisible = [...rounds].reverse().find(r => r.preview)
       const lines = [
         `[宿主兜底摘要 / host fallback summary] turn ${state.turn ?? '?'} stopped before the model wrote a stop summary (${state.drainFallbackReason ?? state.drainReason ?? 'forced'}).`,
-        `- completed rounds: ${rounds.length}${rounds.length ? `; latest: #${rounds[rounds.length - 1].step + 1} ${String(rounds[rounds.length - 1].preview ?? '').slice(0, 240)}` : ''}`,
+        `- completed work entries: ${rounds.length}${rounds.length ? `; latest: #${rounds[rounds.length - 1].step + 1} ${String(rounds[rounds.length - 1].preview ?? '').slice(0, 240)}` : ''}`,
         `- outputs/deliverables: ${outputs.join(', ') || 'none recorded in checkpoint'}`,
         `- unsettled holds: ${(cp.holds ?? []).join(', ') || 'none recorded'}`,
         `- next suggestion: check the saved files/checkpoint (${checkpointPath(state.sessionId)}) and resume from the last completed round if needed.`,
@@ -867,7 +874,7 @@ export function apply(ctx, config = {}) {
       }
       return lines.join('\n')
     } catch {
-      return `[host fallback summary] turn ${state.turn ?? '?'} stopped; inspect the session ledger/checkpoint for completed rounds and outputs.`
+      return `[host fallback summary] turn ${state.turn ?? '?'} stopped; inspect the session ledger/checkpoint for completed work and outputs.`
     }
   }
 
@@ -1231,6 +1238,7 @@ export function apply(ctx, config = {}) {
       finishDetached: false,
       finishReminderCount: 0,
       finishRejectCount: 0,
+      decisionPrompted: false,
       postFinishToolCalls: false,
       draining: false,
       drainRequestedAt: null,
@@ -1647,7 +1655,7 @@ export function apply(ctx, config = {}) {
           : null,
         unresolvedHolds: holds.slice(0, 10),
         previewLimit,
-        note: 'Host ledger digest scoped to THIS long turn only (current turn; bounded; ALL retained rounds of this turn are listed above; earlier completed long turns are NOT included). Earlier conversation messages may have been compacted by DSH; use this digest plus saved outputs to synthesize ALL internal rounds of THIS long turn in the final pure-text report. Do not repeat earlier long turns and do not invent rounds not listed here.',
+        note: "Host ledger digest scoped to THIS long turn only (current turn; bounded; ALL of this long turn's work captured in the Host ledger of this turn is listed above; earlier completed long turns are NOT included). Earlier conversation messages may have been compacted by DSH; use this digest plus saved outputs to synthesize ALL of this long turn's work in the final pure-text report. Do not repeat earlier long turns and do not invent work not listed here.",
       }
       let serialized = JSON.stringify(digest)
       if (serialized.length > 18000 && digest.outputs.length > 0) {
@@ -1666,37 +1674,47 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  function finishAgent(agent, opts = {}) {
-    const state = byAgent.get(agent)
-    if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
-    if (state.mainSession !== true) return { accepted: false, turn: state.turn, reason: 'not-main-session' }
+  function finishDenialFromGuard(decision) {
+    if (!decision || typeof decision !== 'object' || decision.allow !== false) return null
+    const code = typeof decision.code === 'string' && decision.code.length > 0 ? decision.code : 'UNFINISHED_WORK'
+    const message = typeof decision.message === 'string' && decision.message.length > 0
+      ? decision.message
+      : 'Finish blocked by a finish guard; continue the work or provide the missing completion evidence.'
+    return {
+      accepted: false,
+      code,
+      message,
+      ...(decision.retryAfterMs != null ? { retryAfterMs: decision.retryAfterMs } : {}),
+      ...(decision.review != null ? { review: decision.review } : {}),
+    }
+  }
+
+  function finishStateAfterGuards(state, guardInput) {
+    if (!state || state.agent !== guardInput.agent) return { accepted: false, turn: state?.turn ?? null, reason: 'unknown-agent' }
     if (!globalLongTurnEnabled()) return { accepted: false, turn: state.turn, reason: 'global-disabled' }
     if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
     if (state.draining === true) return { accepted: false, turn: state.turn, reason: 'draining' }
     if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
     if (!state.turnOpen) return { accepted: false, turn: state.turn, reason: 'not-running' }
-    if (state.turnResident !== true && !isForcedTurn(state)) {
-      return {
-        accepted: false,
-        turn: state.turn,
-        reason: 'standby',
-        hint: 'This turn is in native standby: finish is not needed. Reply normally to end it; call finish only after the turn becomes resident.',
-      }
-    }
     if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
-    const outcomeRaw = opts.outcome
-    const outcome = outcomeRaw === 'gate' ? 'gate' : (outcomeRaw === 'complete' || outcomeRaw === undefined || outcomeRaw === null ? 'complete' : null)
-    if (outcome === null) return { accepted: false, turn: state.turn, reason: 'invalid-outcome' }
-    const detach = opts.detach === true
-    const reason = typeof opts.reason === 'string' && opts.reason.length > 0
-      ? opts.reason
-      : (outcome === 'gate' ? 'explicit-gate' : 'explicit-finish')
+    if (state.turnResident !== true && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'standby' }
+    if (state.phase !== guardInput.phase || state.turn !== guardInput.turn) {
+      return { accepted: false, turn: state.turn, reason: 'state-changed' }
+    }
+    return null
+  }
+
+  function commitFinishAgent(state, opts) {
+    const outcome = opts.outcome
+    const detach = opts.detach
+    const reason = opts.reason
     state.finishOutcome = outcome
     state.finishDeclaredAt = Date.now()
     state.finishDetached = detach
     state.finishDetach = detach
     state.finishReminderCount = 0
     state.finishRejectCount = 0
+    state.decisionPrompted = false
     state.postFinishToolCalls = false
     state.waitIntent = null
     clearActiveWait(state, 'disarm', { emit: false })
@@ -1732,8 +1750,76 @@ export function apply(ctx, config = {}) {
       ledgerDigest,
       instruction: outcome === 'gate'
         ? 'Next assistant response: write the visible gate report as PURE TEXT with NO tool calls (major gate, options, recommendation, small decisions already made), scoped to THIS long turn only (do not repeat earlier long turns). Write natural user-facing prose in the user\'s language/tone; do NOT open with or wrap in a fixed boilerplate label. That text is validated and sealed as the final answer.'
-        : 'Next assistant response: write the visible final report as PURE TEXT with NO tool calls, synthesizing ALL internal rounds/results/deliverables and unresolved items of THIS long turn only (do not re-summarize earlier completed long turns; mention earlier context only if changed or needed). Use ledgerDigest if earlier context was compacted. Write natural user-facing prose in the user\'s language/tone; do NOT open with or wrap in a fixed boilerplate label. That text is validated and sealed as the final answer.',
+        : 'Next assistant response: write the visible final report as PURE TEXT with NO tool calls, synthesizing ALL of the work, results, deliverables and unresolved items of THIS long turn only (do not re-summarize earlier completed long turns; mention earlier context only if changed or needed). Use ledgerDigest if earlier context was compacted. Write natural user-facing prose in the user\'s language/tone; do NOT open with or wrap in a fixed boilerplate label. That text is validated and sealed as the final answer.',
     }
+  }
+
+  function finishAgent(agent, opts = {}) {
+    const state = byAgent.get(agent)
+    if (!state) return { accepted: false, turn: null, reason: 'unknown-agent' }
+    if (state.mainSession !== true) return { accepted: false, turn: state.turn, reason: 'not-main-session' }
+    if (!globalLongTurnEnabled()) return { accepted: false, turn: state.turn, reason: 'global-disabled' }
+    if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, turn: state.turn, reason: 'session-disabled' }
+    if (state.draining === true) return { accepted: false, turn: state.turn, reason: 'draining' }
+    if (state.phase === 'finalizing') return { accepted: false, turn: state.turn, reason: 'already-finalizing' }
+    if (!state.turnOpen) return { accepted: false, turn: state.turn, reason: 'not-running' }
+    if (state.turnResident !== true && !isForcedTurn(state)) {
+      return {
+        accepted: false,
+        turn: state.turn,
+        reason: 'standby',
+        hint: 'This turn is in native standby: finish is not needed. Reply normally to end it; call finish only after the turn becomes resident.',
+      }
+    }
+    if (state.phase === 'off' || state.phase === 'degraded') return { accepted: false, turn: state.turn, reason: 'not-active' }
+    const outcomeRaw = opts.outcome
+    const outcome = outcomeRaw === 'gate' ? 'gate' : (outcomeRaw === 'complete' || outcomeRaw === undefined || outcomeRaw === null ? 'complete' : null)
+    if (outcome === null) return { accepted: false, turn: state.turn, reason: 'invalid-outcome' }
+    const detach = opts.detach === true
+    const reason = typeof opts.reason === 'string' && opts.reason.length > 0
+      ? opts.reason
+      : 'explicit-finish'
+    const guardInput = {
+      sessionId: state.sessionId,
+      agent,
+      outcome,
+      reason,
+      phase: state.phase,
+      turn: state.turn,
+      detach,
+      summary: typeof opts.summary === 'string' ? opts.summary : undefined,
+    }
+    const guards = [...finishGuards.entries()]
+    const finishAfterGuards = () => {
+      const blocked = finishStateAfterGuards(state, guardInput)
+      if (blocked) return blocked
+      return commitFinishAgent(state, { ...opts, outcome, reason, detach })
+    }
+    const runGuards = (startIndex) => {
+      for (let index = startIndex; index < guards.length; index += 1) {
+        const [id, fn] = guards[index]
+        let decision
+        try {
+          decision = fn(guardInput)
+        } catch (error) {
+          ctx.logger?.warn?.(`turn-resident: finish guard "${id}" failed (fail-open): ${String(error)}`)
+          continue
+        }
+        if (decision && typeof decision.then === 'function') {
+          return Promise.resolve(decision).then(
+            (value) => finishDenialFromGuard(value) ?? runGuards(index + 1),
+            (error) => {
+              ctx.logger?.warn?.(`turn-resident: finish guard "${id}" failed (fail-open): ${String(error)}`)
+              return runGuards(index + 1)
+            },
+          )
+        }
+        const denial = finishDenialFromGuard(decision)
+        if (denial) return denial
+      }
+      return finishAfterGuards()
+    }
+    return runGuards(0)
   }
 
   function validateFinishSummary(state) {
@@ -1787,36 +1873,12 @@ export function apply(ctx, config = {}) {
       rejectCount: state.finishRejectCount,
       time: Date.now(),
     })
-    if (state.finishRejectCount > MAX_FINISH_REJECTIONS) {
-      state.lastExit = 'finish-summary-rejected-limit'
-      state.reason = 'finish-summary-rejected-limit'
-      state.phase = 'active'
-      state.pendingHolds = []
-      state.finishOutcome = null
-      writeCheckpoint(state, 'finish-limit')
-      try { state.agent.disableTurnResidency?.('finish-summary-rejected-limit') } catch { /* fail-open */ }
-      emitState(state)
-      return false
-    }
-    const message = createUserMessage({
-      content: [{
-        type: 'text',
-        text: `[turn-resident] 上一响应不符合收尾协议（${rejectReason}）。调用 turn_resident_finish 后，下一响应必须是面向用户的可见纯文本最终汇报（只含 TextBlock，禁止任何工具调用/工具调用块），只综合本长轮次（当前 turn）的内部轮次结果、交付物与未决项；不要复述更早长轮次；自然措辞，不要以固定套话标题开头或包裹。请现在仅输出该纯文本最终汇报，不要再调用任何工具。`,
-      }],
-      source: {
-        kind: 'turn-resident/finish-reminder',
-        form: 'notice',
-        label: 'final-summary-only',
-        summary: 'final-summary-only',
-        turn: state.turn,
-        rejectReason,
-      },
-    })
-    try {
-      state.agent.steer(message)
-    } catch (error) {
-      failOpen(state, 'error', { reason: `finish-reminder-inject-failed: ${String(error)}` })
-    }
+    // v0.1.4: an invalid final response must never inject another same-turn
+    // prompt (that would create an extra internal round). Record the rejection
+    // and fail open immediately; the rejected record keeps the evidence.
+    state.lastExit = 'finish-summary-rejected'
+    state.reason = rejectReason
+    failOpen(state, 'finish-summary-rejected', { reason: rejectReason })
     writeCheckpoint(state, 'finish-rejected')
     emitState(state)
     return false
@@ -1894,6 +1956,7 @@ export function apply(ctx, config = {}) {
         pendingHolds: [],
         globalLongTurnEnabled: globalOn,
         subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+        autoFinishWhenUndecided: autoFinishWhenUndecidedEnabled(),
         mainSession,
         effectiveEnabled: mainSession && globalOn && setting.enabled,
         draining: false,
@@ -1914,6 +1977,7 @@ export function apply(ctx, config = {}) {
       enabledSource: state.enabledSource ?? 'default',
       globalLongTurnEnabled: globalLongTurnEnabled(),
       subagentDecisionProtocol: subagentDecisionProtocolEnabled(),
+      autoFinishWhenUndecided: autoFinishWhenUndecidedEnabled(),
       mainSession: state.mainSession === true,
       effectiveEnabled: effectiveEnabledOf(state),
       mode: state.mode,
@@ -2145,6 +2209,20 @@ export function apply(ctx, config = {}) {
       holdProbes.set(key, fn)
       return () => { if (holdProbes.get(key) === fn) holdProbes.delete(key) }
     },
+    /**
+     * Register a finish guard for main-agent resident turns. Guards run in
+     * registration order after turn_resident_finish passes its basic checks
+     * and before finalizing/declared-record/wait cleanup. A guard may return a
+     * boolean-like allow, `{allow:false, code, message, retryAfterMs?, review?}`,
+     * or a Promise of either. Re-registering the same id replaces the previous
+     * guard; the returned function unregisters only this registration.
+     */
+    registerFinishGuard(id, fn) {
+      if (typeof id !== 'string' || id.length === 0 || typeof fn !== 'function') return () => {}
+      const key = id.slice(0, 80)
+      finishGuards.set(key, fn)
+      return () => { if (finishGuards.get(key) === fn) finishGuards.delete(key) }
+    },
     pendingHolds(sessionId) {
       const state = bySession.get(sessionId)
       return state ? [...(state.pendingHolds ?? [])] : []
@@ -2165,10 +2243,11 @@ export function apply(ctx, config = {}) {
       return {
         globalLongTurnEnabled: config?.globalLongTurnEnabled,
         subagentDecisionProtocol: config?.subagentDecisionProtocol,
+        autoFinishWhenUndecided: config?.autoFinishWhenUndecided,
       }
     },
     syncConfig() {
-      applyConfigChange([['globalLongTurnEnabled'], ['subagentDecisionProtocol']])
+      applyConfigChange([['globalLongTurnEnabled'], ['subagentDecisionProtocol'], ['autoFinishWhenUndecided']])
     },
     /** Snapshot helper used by tests/diagnostics; unload uses the same cleanup. */
     shutdown() {
@@ -2635,6 +2714,127 @@ export function apply(ctx, config = {}) {
     if (active.boundSources.length > 0) scheduleRecheck(state, active.waitId)
   }
 
+  /**
+   * Seal the last visible pure-text assistant response as the final answer
+   * without another model call. Used for:
+   *  - implicit-complete: resident stop with NO live owned holds (safety net);
+   *  - undecided-auto-finish: live holds exist, the Host asked once, the model
+   *    still gave no explicit finish/wait, and autoFinishWhenUndecided=true.
+   * Explicit finish stays preferred (it returns ledgerDigest).
+   */
+  function maybeCompleteFromLastVisibleText(state, opts = {}) {
+    try {
+      if (!state || state.mainSession !== true || state.turnOpen !== true) return false
+      if (state.enabled === false && !isForcedTurn(state)) return false
+      if (!globalLongTurnEnabled()) return false
+      if (state.draining === true || state.phase === 'finalizing' || state.phase === 'completed' || state.finishOutcome != null) return false
+      if (!isResidentTurn(state)) return false
+      if (state.waitIntent != null) return false
+      if (opts.requireNoHolds !== false) {
+        const owned = collectOwnedHolds(state)
+        if (owned.length > 0) return false
+      }
+      if (hasQueuedInput(state)) return false
+      const last = (state.ledger ?? []).slice(-1)[0]
+      if (!last || last.hasVisibleText !== true || last.toolCallCount !== 0) return false
+      if (!String(last.textPreview ?? '').trim()) return false
+      const reason = typeof opts.reason === 'string' ? opts.reason : 'implicit-complete'
+      const source = typeof opts.source === 'string' ? opts.source : 'implicit'
+      const now = Date.now()
+      state.finishOutcome = 'complete'
+      state.finishDeclaredAt = now
+      state.finishDetached = false
+      state.finishDetach = false
+      state.finishReminderCount = 0
+      state.finishRejectCount = 0
+      state.decisionPrompted = false
+      state.postFinishToolCalls = false
+      state.reason = reason
+      state.pendingHolds = []
+      state.waitIntent = null
+      clearWaitTimers(state)
+      state.activeWait = null
+      clearWaitFields(state)
+      state.finalizingLedger = currentLedger(state)
+      appendFinishRecord(state, {
+        v: 1,
+        kind: 'finish',
+        phase: 'declared',
+        turn: state.turn,
+        outcome: 'complete',
+        detach: false,
+        reason,
+        source,
+        time: now,
+      })
+      appendFinishRecord(state, {
+        v: 1,
+        kind: 'finish',
+        phase: 'sealed',
+        turn: state.turn,
+        outcome: 'complete',
+        detach: false,
+        reason,
+        source,
+        finalStep: last.step,
+        finalSeq: last.assistantSeq,
+        finalMessageId: last.assistantMessageId,
+        time: now,
+      })
+      state.phase = 'completed'
+      state.turnResident = false
+      writeCheckpoint(state, reason)
+      try { state.agent.sealTurn?.(reason) } catch { /* fail-open */ }
+      emitState(state)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function maybeImplicitComplete(state) {
+    return maybeCompleteFromLastVisibleText(state, { reason: 'implicit-complete', source: 'implicit', requireNoHolds: true })
+  }
+
+  function isCostGateHoldKey(key) {
+    return key === 'probe:cost-gate' || key.startsWith('probe:cost-gate:')
+  }
+
+  function autoParkOnOwnedHolds(state, owned) {
+    state.decisionPrompted = false
+    const boundSources = uniqueStrings(owned.map(holdKeyOf))
+    const waitId = makeWaitId(state)
+    activateWaitPlan(state, {
+      waitId,
+      mode: 'auto',
+      boundSources,
+      awaitUser: false,
+      timeoutMs: 0,
+      deadline: null,
+      reason: 'auto-owned-holds',
+      source: 'auto',
+      pendingHolds: owned,
+    })
+  }
+
+  /**
+   * Natural stop with no owned holds, no explicit wait and no queued input:
+   * seal a visible pure-text response as implicit completion; otherwise end
+   * fail-open (tool-call/empty stop) without injecting any reminder message
+   * that would create another internal round.
+   */
+  function settleNoHoldStop(state) {
+    clearActiveWait(state, 'disarm', { emit: false })
+    state.waitIntent = null
+    state.waiting = false
+    if (hasQueuedInput(state)) {
+      emitState(state)
+      return
+    }
+    if (maybeImplicitComplete(state)) return
+    failOpen(state, 'no-visible-completion', { reason: 'no-visible-completion' })
+  }
+
   function evaluateAutoStop(state, payload) {
     const emptyWake = payload?.emptyWake === true
     if (emptyWake) {
@@ -2645,6 +2845,7 @@ export function apply(ctx, config = {}) {
     const explicit = state.waitIntent ?? null
     if (explicit) {
       state.waitIntent = null
+      state.decisionPrompted = false
       const live = explicit.boundSources.filter(key => holds.some(hold => holdKeyOf(hold) === key))
       const hasWakePath = live.length > 0 || explicit.awaitUser === true || (explicit.timeoutMs > 0)
       if (!hasWakePath) {
@@ -2671,35 +2872,26 @@ export function apply(ctx, config = {}) {
     }
     const owned = collectOwnedHolds(state)
     if (owned.length > 0) {
-      const boundSources = uniqueStrings(owned.map(holdKeyOf))
-      const waitId = makeWaitId(state)
-      activateWaitPlan(state, {
-        waitId,
-        mode: 'auto',
-        boundSources,
-        awaitUser: false,
-        timeoutMs: 0,
-        deadline: null,
-        reason: 'auto-owned-holds',
-        source: 'auto',
-        pendingHolds: owned,
-      })
+      const ownedKeys = uniqueStrings(owned.map(holdKeyOf))
+      // Cost-gate exception: a live cost-gate probe means wait for the
+      // low-price window; never ask the model / end the turn merely for the
+      // gate. Explicit finish/wait and natural-end still take precedence.
+      if (ownedKeys.some(isCostGateHoldKey)) {
+        autoParkOnOwnedHolds(state, owned)
+        return
+      }
+      // v0.1.4: silent auto-park on owned holds (no stop-decision prompt, no
+      // extra model round); auto-finish only when explicitly configured and
+      // the last step is a visible pure-text reply.
+      if (autoFinishWhenUndecidedEnabled() && maybeCompleteFromLastVisibleText(state, {
+        reason: 'undecided-auto-finish',
+        source: 'undecided',
+        requireNoHolds: false,
+      })) return
+      autoParkOnOwnedHolds(state, owned)
       return
     }
-    clearActiveWait(state, 'disarm', { emit: false })
-    state.waitIntent = null
-    state.waiting = false
-    if (hasQueuedInput(state)) {
-      // New user/subagent input is already queued for the next step of this
-      // same turn; process it before nagging for finish.
-      emitState(state)
-      return
-    }
-    // v0.0.7 finish-only lifecycle: no owned holds and no explicit wait is
-    // NOT an end for a main long turn. Remind the model in the same turn to
-    // call turn_resident_finish (complete/gate) or continue/wait; bounded by
-    // MAX_FINISH_REMINDERS, then fail-open end.
-    injectFinishReminder(state)
+    settleNoHoldStop(state)
   }
 
   function hasQueuedInput(state) {
@@ -2709,63 +2901,6 @@ export function apply(ctx, config = {}) {
     } catch {
       return false
     }
-  }
-
-  function injectFinishReminder(state) {
-    if ((state.finishReminderCount ?? 0) >= MAX_FINISH_REMINDERS) {
-      state.lastExit = 'finish-reminder-limit'
-      state.reason = 'finish-reminder-limit'
-      state.finishDetach = false
-      state.finishOutcome = null
-      state.finishDeclaredAt = null
-      state.finishDetached = false
-      try { state.agent.disableTurnResidency?.('finish-reminder-limit') } catch { /* fail-open */ }
-      appendFinishRecord(state, {
-        v: 1,
-        kind: 'finish',
-        phase: 'limit',
-        turn: state.turn,
-        reason: 'finish-reminder-limit',
-        reminderCount: state.finishReminderCount ?? 0,
-        time: Date.now(),
-      })
-      emitState(state)
-      return false
-    }
-    state.finishReminderCount = (state.finishReminderCount ?? 0) + 1
-    const message = createUserMessage({
-      content: [{
-        type: 'text',
-        text: `[turn-resident] 长轮次仍在进行，且当前没有活跃等待源。普通回复不会结束本长轮次：如任务已完成，请调用 turn_resident_finish {"outcome":"complete"}；如遇到需要用户拍板的重大闸门，请调用 turn_resident_finish {"outcome":"gate"}；调用后下一响应必须是面向用户的纯文本最终汇报（禁止任何工具调用，只综合本长轮次（当前 turn）的内部轮次结果/交付物/未决项，不复述更早长轮次，自然措辞，不要用固定套话标题开头）。如仍需等待/继续，请调用 turn_resident_wait 绑定 live 来源/awaitUser/timeoutMs 或继续工作。不要使用 /goal。（提醒 ${state.finishReminderCount}/${MAX_FINISH_REMINDERS}）`,
-      }],
-      source: {
-        kind: 'turn-resident/reminder',
-        form: 'notice',
-        label: 'finish-required',
-        summary: 'finish-required',
-        turn: state.turn,
-        reminderCount: state.finishReminderCount,
-      },
-    })
-    appendFinishRecord(state, {
-      v: 1,
-      kind: 'finish',
-      phase: 'reminder',
-      turn: state.turn,
-      outcome: null,
-      detach: false,
-      reminderCount: state.finishReminderCount,
-      messageId: message.id,
-      time: Date.now(),
-    })
-    try {
-      state.agent.steer(message)
-    } catch (error) {
-      failOpen(state, 'error', { reason: `finish-reminder-inject-failed: ${String(error)}` })
-      return false
-    }
-    emitState(state)
-    return true
   }
 
   function appendFinishRecord(state, data) {
@@ -2873,7 +3008,8 @@ export function apply(ctx, config = {}) {
       emitState(state)
       return
     }
-    injectFinishReminder(state)
+    if (maybeImplicitComplete(state)) return
+    failOpen(state, 'no-visible-completion', { reason: 'empty-wake-no-visible-completion' })
   }
 
   function declareWaitIntent(agent, args) {
@@ -3120,7 +3256,7 @@ export function apply(ctx, config = {}) {
   const SYNTHETIC_CONTEXT_KINDS = new Set([
     'runtime-context', 'agent-instructions', 'time-context', 'dsh-mnemon',
     'skill-catalog', 'spine-checkpoint', 'session-reference', 'goal',
-    'coordinator', 'plugin', 'model', 'tool', 'turn-resident/user-end',
+    'coordinator', 'plugin', 'model', 'tool', 'turn-resident/user-end', 'turn-resident/decision',
   ])
   const SYNTHETIC_CONTEXT_FORMS = new Set([
     'instructions', 'snapshot', 'memory-snapshot', 'bm25-recall', 'catalog', 'recall',
@@ -3162,60 +3298,62 @@ export function apply(ctx, config = {}) {
     return true
   }
 
-  // ---- natural-language end intent (v0.1.0) -------------------------------
-  // Conservative, whole-message matching only: a short explicit request to end
-  // or wrap up THIS long turn. Negative guards reject requests to continue /
-  // not end yet / internal-round talk; long task descriptions never match.
-  const NATURAL_END_ZH_CORES = [
-    '结束本轮', '结束这一轮', '结束这个长轮次', '结束本长轮次', '结束当前长轮次', '结束长轮次',
-    '结束这个轮次', '结束当前轮次', '结束这轮', '停止本轮', '停止这一轮', '停止这个长轮次',
-    '停止本长轮次', '停止当前长轮次', '停止长轮次', '停止这个轮次', '停止这轮',
-    '可以结束了', '可以结束本轮', '可以结束这个长轮次', '可以结束长轮次', '到此为止', '到此结束',
-    '就到这里', '到这里吧', '到这里', '收尾吧', '可以收尾了', '请收尾', '开始收尾', '结束吧',
-    '本轮结束', '这一轮结束', '长轮次结束', '这轮结束', '先结束吧', '现在结束吧',
-  ]
-  const NATURAL_END_ZH_PREFIX = '(?:请|麻烦你|麻烦|那|那就|好的|好|嗯|现在|可以|帮我|谢谢你|谢谢|辛苦你了|辛苦了)*'
-  const NATURAL_END_ZH_SUFFIX = '(?:吧|了|啊|呀|哦|嘛|谢谢|谢谢你|感谢|辛苦你了|辛苦了|就行|就好|就可以|没问题|拜托了)*'
-  const NATURAL_END_ZH_RE = new RegExp(`^${NATURAL_END_ZH_PREFIX}(?:${NATURAL_END_ZH_CORES.join('|')})${NATURAL_END_ZH_SUFFIX}$`)
+  // ---- natural-language end intent (v0.1.2 clause/sentence level) ----------
+  // A real human message may add trailing clauses ("等待哨兵/触发就好/先这样")
+  // after a clear end clause; whole-message negative guards reject continue /
+  // not-yet / internal-round talk. Long task descriptions still never match.
   const NATURAL_END_ZH_NEGATIVES = [
     '不要结束', '别结束', '先别结束', '先不要结束', '暂不结束', '暂时不结束', '还不能结束', '不能结束',
     '不结束', '不用结束', '不要停', '别停', '先别停', '不要收尾', '别收尾', '先别收尾', '不要终止', '别终止',
+    '别收工', '先别收工', '不要收工', '先别收', '别关', '先不', '暂不', '还不结束', '不急着', '不要急',
     '继续', '接着', '下一步', '稍后', '待会', '等会', '等一下', '还没', '还没有', '没结束', '没有结束',
     '没完', '没有完成', '未完成', '先做', '做完再', '完成后', '之后再', '最后再', '内部小轮次', '内部轮次',
     '小轮次',
   ]
-  const NATURAL_END_EN_PREFIX = String.raw`(?:(?:please|kindly|ok|okay|now|so|alright|all right|thanks|thank you|let's|lets|can you|could you|would you|just)\s+)*`
-  const NATURAL_END_EN_CORES = [
-    String.raw`(?:end|finish|stop)\s+(?:this|the)\s+(?:long[\s-]?turn|turn|round|session)`,
-    String.raw`stop\s+here`,
-    String.raw`wrap\s+(?:it\s+|this\s+|things\s+)?up(?:\s+(?:this|the)\s+(?:long[\s-]?turn|turn|round|session))?`,
-    String.raw`(?:we're|we are|i'm|i am)\s+done`,
-    String.raw`that's\s+all`,
-    String.raw`that's\s+it`,
-    String.raw`all\s+done`,
-    String.raw`finish\s+up`,
-  ]
+  const NATURAL_END_ZH_PREFIX = '(?:请|麻烦你|麻烦|那好|那|那就|好吧|好的|好|嗯|行|现在|目前|已经|已|可以|帮我|谢谢你|谢谢|辛苦你了|辛苦了)*'
+  const NATURAL_END_ZH_SUFFIX = '(?:吧|了|啦|啊|呀|哦|嘛|谢谢|谢谢你|感谢|辛苦你了|辛苦了|就行|就好|就可以|没问题|拜托了)*'
+  const NATURAL_END_ZH_CORE = String.raw`(?:(?:本轮|这一轮|这轮|这个长轮次|本长轮次|当前长轮次|长轮次|当前轮次|这个轮次)(?:(?:可以|先|就|已经|已|该|是时候|圆满|顺利)?(?:结束|收工|收尾|到此为止|到此结束|告一段落|到这里))|(?:先|就)?到这里|(?:圆满)?收工|到此为止|到此结束|告一段落|可以结束了|可以收尾了|收尾吧|结束吧|请收尾|开始收尾|(?:结束|停止)(?:本轮|这一轮|这轮|这个长轮次|本长轮次|当前长轮次|长轮次|当前轮次|这个轮次))`
+  const NATURAL_END_ZH_RE = new RegExp(`^${NATURAL_END_ZH_PREFIX}${NATURAL_END_ZH_CORE}${NATURAL_END_ZH_SUFFIX}$`)
+  const NATURAL_END_ZH_TRAIL_RE = new RegExp(`^${NATURAL_END_ZH_PREFIX}${NATURAL_END_ZH_CORE}${NATURAL_END_ZH_SUFFIX}(?:等待|等|先这样|先如此|就这样|其他没了|其它没了|没有别的了|没有其它了|即可|就好).*$`)
+  const NATURAL_END_EN_NEGATIVES = /\b(?:don'?t|do not|not yet|not done|not finished|not over|keep going|keep waiting|continue|hold on|stop after|after (?:you )?finish|once (?:you )?finish|when (?:you )?finish|internal round|before (?:you )?end)\b/
+  const NATURAL_END_EN_PREFIX = String.raw`(?:(?:please|kindly|ok|okay|now|so|alright|all right|right|well|great|good|fine|yes|yeah|thanks|thank you|let's|lets|can you|could you|would you|just)\s+)*`
   const NATURAL_END_EN_SUFFIX = String.raw`(?:\s+(?:please|now|thanks|thank you|for now|ok|okay|then|already|everyone|team|here))*`
-  const NATURAL_END_EN_RE = new RegExp(`^${NATURAL_END_EN_PREFIX}(?:${NATURAL_END_EN_CORES.join('|')})${NATURAL_END_EN_SUFFIX}$`)
-  const NATURAL_END_EN_NEGATIVES = /\b(?:don'?t|do not|not yet|not done|not finished|keep going|continue|hold on|wait|stop after|after (?:you )?finish|once (?:you )?finish|when (?:you )?finish|internal round|before (?:you )?end)\b/
+  const NATURAL_END_EN_CORE = String.raw`(?:(?:this|the|current)\s+(?:long[\s-]?)?(?:turn|round)\s+(?:(?:can|may|should|could)\s+(?:end|be ended|wrap up|be wrapped up|finish|be finished|stop|be stopped)|(?:is|has)\s+(?:done|finished|complete|completed|over))|(?:end|finish|stop)\s+(?:this|the)\s+(?:long[\s-]?)?(?:turn|round)|(?:we(?:'re|\s+are)\s+done|i(?:'m|\s+am)\s+done)|(?:that's|that\s+is)\s+(?:all|it)(?:\s+for\s+now)?|all\s+done|done\s+for\s+now|wrap\s+(?:it\s+|this\s+|things\s+)?up(?:\s+(?:for\s+now))?|wrap\s+up|call\s+it\s+a\s+day|stop\s+here|finish\s+up|we\s+can\s+end\s+here)`
+  const NATURAL_END_EN_RE = new RegExp(`^${NATURAL_END_EN_PREFIX}${NATURAL_END_EN_CORE}${NATURAL_END_EN_SUFFIX}$`)
+  const NATURAL_END_CLAUSE_SPLIT = /[，,。.!！?？;；\n\r]+/
+
+  function normalizeZhClause(clause) {
+    try {
+      return String(clause ?? '')
+        .toLowerCase()
+        .replace(/[\u2705\u2713\u2714\ufe0f\ud83d\ude4f\ud83d\ude0a\ud83d\udc4d\ud83c\udf89]/g, '')
+        .replace(/[\s，,。.!！?？~～、;；:：]/g, '')
+    } catch {
+      return ''
+    }
+  }
 
   function isNaturalUserEndText(text) {
     try {
       if (typeof text !== 'string') return false
       const raw = text.trim()
-      if (raw.length === 0 || raw.length > 180) return false
+      if (raw.length === 0 || raw.length > 400) return false
       const lower = raw.toLowerCase()
-      // English (normalized single spaces, punctuation removed).
-      const en = lower.replace(/[，。,.!！?？~～、;；:：]+/g, ' ').replace(/\s+/g, ' ').trim()
-      if (en.length > 0 && en.length <= 120) {
-        if (NATURAL_END_EN_NEGATIVES.test(en)) return false
-        if (NATURAL_END_EN_RE.test(en)) return true
+      // Whole-message negative guards (conservative): any request to continue /
+      // not end yet / internal-round talk rejects end detection.
+      if (NATURAL_END_EN_NEGATIVES.test(lower)) return false
+      const compactAllZh = normalizeZhClause(lower)
+      for (const neg of NATURAL_END_ZH_NEGATIVES) if (compactAllZh.includes(neg)) return false
+      const clauses = raw.split(NATURAL_END_CLAUSE_SPLIT).map(part => part.trim()).filter(Boolean)
+      for (const clause of clauses) {
+        const en = clause.toLowerCase()
+          .replace(/[，,。.!！?？~～、;；:：]+/g, ' ')
+          .replace(/\s+/g, ' ').trim()
+        if (en.length > 0 && en.length <= 100 && NATURAL_END_EN_RE.test(en)) return true
+        const zh = normalizeZhClause(clause)
+        if (zh.length > 0 && zh.length <= 60 && (NATURAL_END_ZH_RE.test(zh) || NATURAL_END_ZH_TRAIL_RE.test(zh))) return true
       }
-      // Chinese (compact; remove whitespace/punctuation).
-      const zh = lower.replace(/[\s，。,.!！?？~～、;；:：]+/g, '')
-      if (zh.length === 0 || zh.length > 40) return false
-      for (const neg of NATURAL_END_ZH_NEGATIVES) if (zh.includes(neg)) return false
-      return NATURAL_END_ZH_RE.test(zh)
+      return false
     } catch {
       return false
     }
@@ -3234,13 +3372,13 @@ export function apply(ctx, config = {}) {
       state.userEndPending = true
       // Runs outside the session-append publication boundary: finishAgent
       // appends plugin records and the notice is a session message append.
-      queueMicrotask(() => {
+      queueMicrotask(async () => {
         state.userEndPending = false
         try {
           if (!globalLongTurnEnabled() || state.turnOpen !== true) return
           if (state.draining === true || state.phase === 'finalizing' || state.phase === 'completed' || state.finishOutcome != null) return
           if (!isResidentTurn(state)) return
-          const result = finishAgent(state.agent, { outcome: 'complete', reason: 'user-natural-end', source: 'user-end' })
+          const result = await finishAgent(state.agent, { outcome: 'complete', reason: 'user-natural-end', source: 'user-end' })
           if (!result || result.accepted !== true) return
           // Clear waits/holds so this completed turn cannot be parked or woken
           // by a stale hold; normal completion (no draining / stopRequested).
@@ -3326,6 +3464,7 @@ export function apply(ctx, config = {}) {
         state.finishDetached = false
         state.finishReminderCount = 0
         state.finishRejectCount = 0
+        state.decisionPrompted = false
         state.emptyWakeCount = 0
         state.lastStep = null
         state.turnBaseline = null
@@ -3339,6 +3478,7 @@ export function apply(ctx, config = {}) {
         state.finishDetach = false
         state.finishReminderCount = 0
         state.finishRejectCount = 0
+        state.decisionPrompted = false
         state.lastStep = null
         state.turnBaseline = null
         state.turn = event.data.turn
@@ -3348,6 +3488,7 @@ export function apply(ctx, config = {}) {
         state.parkedSince = undefined
         state.turnForced = false
         state.forcedTurn = null
+        state.decisionPrompted = false
       }
       return
     }
@@ -3392,6 +3533,7 @@ export function apply(ctx, config = {}) {
         state.finishDetached = false
         state.finishReminderCount = 0
         state.finishRejectCount = 0
+        state.decisionPrompted = false
         state.emptyWakeCount = 0
         state.lastStep = null
         state.turnBaseline = null
@@ -3462,7 +3604,12 @@ export function apply(ctx, config = {}) {
         if (sourceKind && sourceKind !== 'runtime-context' && sourceKind !== 'turn-resident/reminder') {
           state.finishReminderCount = 0
         }
-        if (sourceKind && sourceKind !== 'runtime-context') state.waitIntent = null
+        // Only genuine user/async input clears a wait intent. Synthetic context
+        // snapshots injected for the next step (time-context, runtime-context,
+        // instructions, mnemon, ...) must not erase a wait declared in the
+        // previous step; otherwise a timeout-only wait is lost before the stop
+        // boundary and turns into a reminder/finish.
+        if (sourceKind && !isContextInjectionSource(source)) state.waitIntent = null
         const turn = state.openTurn
         const step = state.openStep
         if (turn != null && step != null) {
@@ -3486,6 +3633,7 @@ export function apply(ctx, config = {}) {
             }
           }
           if (human) {
+            state.decisionPrompted = false
             if (!state.turnSawInitialInput) {
               // The first genuine human input opens a native standby turn.
               state.turnSawInitialInput = true
@@ -3516,6 +3664,7 @@ export function apply(ctx, config = {}) {
         const hasVisibleText = content.some(block => block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0)
         const hasReasoning = content.some(block => block.type === 'reasoning')
         const toolCallCount = content.filter(block => block.type === 'tool-call').length
+        if (toolCallCount > 0) state.decisionPrompted = false
         const visibleText = content.filter(block => block.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n')
         if ((state.phase === 'finalizing' || state.phase === 'draining') && toolCallCount > 0 && (isResidentTurn(state) || state.phase === 'draining')) {
           state.postFinishToolCalls = true
@@ -3665,7 +3814,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_finish',
       host: 'independent',
-      description: 'Explicitly finish a RESIDENT main-agent long turn and produce its final report. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end a resident long turn. In native STANDBY this tool is rejected (not needed: reply normally to end). Calling it enters finalizing in the same turn: your VERY NEXT assistant response must be the visible final report as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL internal rounds/results/deliverables and unresolved items of THIS long turn only; do not re-summarize earlier completed long turns (mention earlier context only if changed or needed). For gate, explain the major gate, options, recommendation, and small decisions already made. Write natural user-facing prose in the user\'s language and tone; do NOT open with or wrap it in a fixed boilerplate label such as "Final Summary" or its Chinese equivalent; use meaningful headings only when helpful. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final report. The tool result includes a compact ledgerDigest scoped to this long turn only (currentTurn/scope; bounded rounds/outputs/counts) so the final pure-text report still covers early rounds of this turn after context compaction.',
+      description: 'Explicitly finish a RESIDENT main-agent long turn and produce its final report. Call only when the user request is fully complete (outcome:"complete") or a major gate needs user sign-off (outcome:"gate"); an ordinary assistant reply does not end a resident long turn. In native STANDBY this tool is rejected (not needed: reply normally to end). Calling it enters finalizing in the same turn: your VERY NEXT assistant response must be the visible final report as PURE TEXT with NO tool calls; it is validated and sealed as the final answer. For complete, synthesize ALL of the work, results, deliverables and unresolved items of THIS long turn only; do not re-summarize earlier completed long turns (mention earlier context only if changed or needed). For gate, explain the major gate, options, recommendation, and small decisions already made. Write natural user-facing prose in the user\'s language and tone; do NOT open with or wrap it in a fixed boilerplate label such as "Final Summary" or its Chinese equivalent; use meaningful headings only when helpful. detach:true records that remaining live holds should be ignored (live background work is not killed) and still requires the final report. The tool result includes a compact ledgerDigest scoped to this long turn only (currentTurn/scope; bounded step previews/outputs/counts) so the final pure-text report still covers earlier work in this turn after context compaction.',
       parameters: {
         outcome: {
           type: 'string',
@@ -3691,6 +3840,10 @@ export function apply(ctx, config = {}) {
           additionalProperties: true,
           properties: {
             accepted: { type: 'boolean', required: true },
+            code: { type: 'string' },
+            message: { type: 'string' },
+            retryAfterMs: { type: 'number' },
+            review: { type: 'object', additionalProperties: true },
             turn: { type: 'number' },
             reason: { type: 'string' },
             protocol: { type: 'string' },
@@ -3705,7 +3858,7 @@ export function apply(ctx, config = {}) {
       async execute(args, exec) {
         const agent = exec?.agent
         if (!agent) return { accepted: false, reason: 'no-agent' }
-        return jsonSafe(finishAgent(agent, args ?? {}))
+        return jsonSafe(await finishAgent(agent, args ?? {}))
       },
     })))
 
@@ -4015,6 +4168,7 @@ export function apply(ctx, config = {}) {
     for (const dispose of toolDisposers.splice(0)) {
       try { dispose() } catch { /* contained */ }
     }
+    finishGuards.clear()
     byAgent.clear()
     bySession.clear()
   }

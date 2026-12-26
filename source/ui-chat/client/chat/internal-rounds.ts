@@ -66,6 +66,9 @@ const INJECTED_CONTEXT_KINDS = new Set([
   // v0.1.0: natural-language end instruction notice from the Host; it is a
   // hidden runtime instruction, never a user-visible trigger/context row.
   'turn-resident/user-end',
+  // v0.1.2: one-time Host decision prompt (finish/wait) is a hidden runtime
+  // notice; the model's decision and final report remain user-visible.
+  'turn-resident/decision',
   'system-prompt', 'developer', 'context',
 ])
 

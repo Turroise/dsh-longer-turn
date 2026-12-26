@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rebuild @deepseek-ai/dsh-client-ui-chat (client.js + host index.js) from
-// source/ui-chat for DSH 0.3.0-rc.4.
+// source/ui-chat for DSH 0.3.0-rc.5.
 // Requires esbuild (`npm install`) or ESBUILD_MOD pointing at an esbuild module.
 // Writes only into payload/ui/ui-chat; never modifies the installed DSH tree.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync } from 'node:fs'

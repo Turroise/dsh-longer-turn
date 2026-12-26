@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Long-turn interface (process folding & internal rounds)",
+    "description": "Rebuilt Web chat layer for long-turn two-level process folding, per-event internal rounds and dsh-claude-style alignment. Always on with the plugin; no separate switch."
+  }
+}

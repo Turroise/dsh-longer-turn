@@ -1,0 +1,37 @@
+/*
+ * Targeted UI guard for the rebuilt ui-chat client (DSH 0.3.0-rc.5 pinned).
+ *
+ * Why: `turn-resident-timeline` is the vendored cost-guard Timeline and must stay
+ * loaded. DSH 0.3.0-rc.5 has no row-level lock API, so its generic plugin-row
+ * switch is hidden here instead of changing any DSH installation file.
+ *
+ * Selector basis (pinned DSH 0.3.0-rc.5):
+ * - @deepseek-ai/dsh-client-ui-plugin-manager/src/client/PluginManagerPage.tsx:345
+ *   renders `<li className={css.row} data-plugin-row={row.entryId ?? row.rowId}>`.
+ *   `entryId` is the Cordis Loader entry id, not the bare row id: a bundle
+ *   insert applied by the profile's include group is rendered as
+ *   `include:turn-resident-timeline` (verified in the shadow runtime; the same
+ *   `include:` parent prefix is present for every bundle row). Both that
+ *   prefixed form and a future unprefixed `turn-resident-timeline` are matched
+ *   with an exact suffix selector, never a loose substring.
+ * - PluginManagerPage.tsx:367 renders the row toggle via RowSwitch (lines 254-272),
+ *   whose Switch primitive renders the row's only `button[role="switch"]`.
+ * - The manager page is rendered in the main document (no shadow root in the
+ *   0.3.0-rc.5 client shell); DSH's DocumentStyles installs this stylesheet in
+ *   that same document, so the rule takes effect without shadow-root traversal.
+ *
+ * Hiding with `display: none` removes the switch from the accessibility tree,
+ * pointer hit-testing and the tab order (not focusable). The row title,
+ * description and running state remain visible; every other row's switch is
+ * unaffected.
+ */
+[data-plugin-row="include:turn-resident-timeline"] button[role="switch"],
+[data-plugin-row="include:turn-resident-timeline"] [role="switch"],
+[data-plugin-row$=":turn-resident-timeline"] button[role="switch"],
+[data-plugin-row$=":turn-resident-timeline"] [role="switch"],
+[data-plugin-row="turn-resident-timeline"] button[role="switch"],
+[data-plugin-row="turn-resident-timeline"] [role="switch"] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
