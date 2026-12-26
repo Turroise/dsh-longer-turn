@@ -1,6 +1,6 @@
 # dsh-longer-turn
 
-Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.3.0-rc.5).
+Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.4.0-rc.1).
 
 This bundle installs three cooperating pieces as one manageable Plugins entry:
 
@@ -15,7 +15,15 @@ After installation, `dsh-longer-turn` appears under **Plugins** in the sidebar (
 In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native pass-through); it promotes to resident only on `/long-turn`, a turn-owned async hold or human injection. Resident turns are finish-only: call `turn_resident_finish` (`outcome: complete` or `gate`) and write the final pure-text, tool-free summary synthesizing all internal rounds (v0.1.3 final: no reminder injections; owned holds silent-park, no-hold implicit-complete, invalid final `finish-summary-rejected` fail-open; `registerFinishGuard` single-call pre-checks). `subagentDecisionProtocol` defaults OFF; the old manual tools (`turn_resident_enable`/`disable`/`report_submit`) are removed in v0.0.8. The pure-text final report stays outside the collapsed process on dsh-Go mobile clients (behavioral compatibility only; no dsh-Go code copied or modified); a host drain fallback cannot fabricate an assistant message. **Do not add a `config:` override on the `turn-resident` row** in `cordis.patch.yml`: it causes the settings page save to be rejected by configEditor; defaults come from the Host Config schema. Residual profile overrides are detected, backed up and safely cleaned by `scripts/install.sh` (`scripts/profile-migrate.py --check` reports read-only; home-patch overrides warn only).
 
 
-## v0.1.3 final: DSH 0.3.0-rc.5, no-reminder stops, waitIntent fix, registerFinishGuard, dsh-agent-factory 0.0.8 (final candidate 2026-12-26; includes unreleased v0.1.2)
+## v0.1.4: DSH 0.4.0-rc.1 adaptation (candidate 2026-12-27; no contract change)
+
+- **Baseline move:** DSH 0.4.0-rc.1; `agent-loop`/`timeline` kernel overlays rebased (patch replayed on 0.4 sources; Timeline 0.4 client + `dsh-auxiliary-model` peer); `ui-chat` rebased to the 0.4 upstream + plugin changes; `engines.dsh >=0.4.0-rc.1 <0.4.0`; rc.5 kernel and ui-chat patch removed.
+- **Host 0.4 API:** `attached` foreground jobs are excluded from async holds; no `agentLoop.create`/agent-carrier references remain.
+- **Timeline auxiliary-model:** uses `AuxiliaryModel` and `config.reasoningEffort`; legacy `reportReasoningEffort` is rejected with a migration hint.
+- **Unchanged contracts:** `registerFinishGuard`, state/stop/finish, Timeline tools and the no-reminder stop architecture; dsh-agent-factory 0.0.10 (0.0.8+ compatible) integration.
+- **Verification:** Host 220/220 + 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8 PASS; joint smoke 22/22 + 22/22 PASS (isolated 0.4.0-rc.1). Real profile live v0.1.4: NOT_RUN.
+
+## v0.1.3 final (released 2026-12-26): DSH 0.3.0-rc.5, no-reminder stops, waitIntent fix, registerFinishGuard, dsh-agent-factory 0.0.8 (final candidate 2026-12-26; includes unreleased v0.1.2)
 
 - **DSH 0.3.0-rc.5 adaptation:** agent-loop/timeline/ui-chat payloads all 0.3.0-rc.5; `engines.dsh: >=0.3.0-rc.5 <0.3.0`; fixes the rc.5 compatibility gate that disabled the rc.4 Timeline row (Timeline loaded again: parked pause, 3-attempt backoff, diagnostics).
 - **No-reminder stop architecture:** removed `turn-resident/reminder` and `turn-resident/decision`; owned live holds + no finish/wait → silent auto-park (`autoFinishWhenUndecided=true` + visible pure text → `undecided-auto-finish`; cost-gate probe exception keeps auto-parking); no-hold pure text → `implicit-complete`; tool-only/empty → fail-open `no-visible-completion`; invalid final → rejected record + `finish-summary-rejected` fail-open; no Review Packet prerequisite.
@@ -138,4 +146,4 @@ In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native
 
 ## Compatibility and rollback
 
-Pinned to DSH 0.3.0-rc.4 and the rebuilt `@deepseek-ai/dsh-client-ui-chat` 0.3.0-rc.4. The installer takes a backup of the profile manifest and patch before installing; its rollback restores them and removes the staged package. Real-profile changes take effect through DSH's profile reload/hot-reload, or after a restart when hot reload is off.
+Pinned to DSH 0.4.0-rc.1 and the rebuilt `@deepseek-ai/dsh-client-ui-chat` 0.4.0-rc.1. The installer takes a backup of the profile manifest and patch before installing; its rollback restores them and removes the staged package. Real-profile changes take effect through DSH's profile reload/hot-reload, or after a restart when hot reload is off.

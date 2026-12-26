@@ -1,11 +1,11 @@
 /*
- * Targeted UI guard for the rebuilt ui-chat client (DSH 0.3.0-rc.5 pinned).
+ * Targeted UI guard for the rebuilt ui-chat client (DSH 0.4.0-rc.1 pinned).
  *
  * Why: `turn-resident-timeline` is the vendored cost-guard Timeline and must stay
- * loaded. DSH 0.3.0-rc.5 has no row-level lock API, so its generic plugin-row
+ * loaded. DSH 0.4.0-rc.1 has no row-level lock API, so its generic plugin-row
  * switch is hidden here instead of changing any DSH installation file.
  *
- * Selector basis (pinned DSH 0.3.0-rc.5):
+ * Selector basis (pinned DSH 0.4.0-rc.1):
  * - @deepseek-ai/dsh-client-ui-plugin-manager/src/client/PluginManagerPage.tsx:345
  *   renders `<li className={css.row} data-plugin-row={row.entryId ?? row.rowId}>`.
  *   `entryId` is the Cordis Loader entry id, not the bare row id: a bundle
@@ -17,7 +17,7 @@
  * - PluginManagerPage.tsx:367 renders the row toggle via RowSwitch (lines 254-272),
  *   whose Switch primitive renders the row's only `button[role="switch"]`.
  * - The manager page is rendered in the main document (no shadow root in the
- *   0.3.0-rc.5 client shell); DSH's DocumentStyles installs this stylesheet in
+ *   0.4.0-rc.1 client shell); DSH's DocumentStyles installs this stylesheet in
  *   that same document, so the rule takes effect without shadow-root traversal.
  *
  * Hiding with `display: none` removes the switch from the accessibility tree,

@@ -1,6 +1,6 @@
 # dsh-longer-turn
 
-事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.3.0-rc.5）。
+事件驱动的常驻单轮执行与可折叠过程收纳（DSH 0.4.0-rc.1）。
 
 这个 bundle 把三部分作为一个可在 Plugins 页面管理的条目一起安装：
 
@@ -15,7 +15,15 @@
 v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 启动（原生直通）；仅 `/long-turn`、本轮拥有的异步 hold 或人工注入时升级 resident。resident 为 finish-only：调用 `turn_resident_finish`（`outcome: complete` 或 `gate`）后写出综合全部内部轮次的纯文本、无工具调用最终总结（v0.1.3 最终：无提醒注入；有 hold 静默 park、无 hold 隐式完成、不合规 final 按 `finish-summary-rejected` fail-open；`registerFinishGuard` 单次调用内结束前检查）。`subagentDecisionProtocol` 默认 OFF；旧 manual 工具（`turn_resident_enable`/`disable`/`report_submit`）已在 v0.0.8 移除。纯文本最终报告在 dsh-Go 移动端保持在折叠过程之外（仅行为兼容，不拷贝、不修改 dsh-Go 代码）；宿主 drain 兜底无法伪造 assistant 消息。**不要给 `cordis.patch.yml` 的 `turn-resident` 行添加 `config:` 覆盖**，否则设置页保存会被 configEditor 拒绝；默认值由 Host Config schema 提供。
 
 
-## v0.1.3 final：DSH 0.3.0-rc.5、无提醒停点、waitIntent 修复、registerFinishGuard、dsh-agent-factory 0.0.8（最终候选 2026-12-26；含未发布的 v0.1.2）
+## v0.1.4：DSH 0.4.0-rc.1 适配（候选 2026-12-27；契约不变）
+
+- **基线迁移**：DSH 0.4.0-rc.1；`agent-loop`/`timeline` 内核重新基线（补丁重放到 0.4 源码；Timeline 0.4 client + `dsh-auxiliary-model` peer）；`ui-chat` 重基线到 0.4 上游 + 本插件改动；`engines.dsh >=0.4.0-rc.1 <0.4.0`；旧 rc.5 kernel/patch 移除。
+- **Host 0.4 API**：`attached` 前景 job 不计入异步 hold；不再依赖 `agentLoop.create`/agent-carrier。
+- **Timeline auxiliary-model**：使用 `AuxiliaryModel` 与 `config.reasoningEffort`；旧 `reportReasoningEffort` 会被带迁移提示拒绝。
+- **契约不变**：`registerFinishGuard`、state/stop/finish、Timeline 工具与无提醒停点行为；`dsh-agent-factory` 0.0.10（兼容 0.0.8+）集成不变。
+- **验证**：Host 220/220 + 24/24；UI 234/234；verify 22/22；watcher 143/143；配置/打包 26/26；plugin-list 8/8 PASS；joint smoke 22/22 + 22/22 PASS（隔离 0.4.0-rc.1）。真实 profile live v0.1.4：NOT_RUN。
+
+## v0.1.3 final（2026-12-26 已发布）：DSH 0.3.0-rc.5、无提醒停点、waitIntent 修复、registerFinishGuard、dsh-agent-factory 0.0.8（最终候选 2026-12-26；含未发布的 v0.1.2）
 
 - **DSH 0.3.0-rc.5 适配**：agent-loop/timeline/ui-chat payload 全部 0.3.0-rc.5；`engines.dsh: >=0.3.0-rc.5 <0.3.0`；修复 rc.5 兼容门禁把 rc.4 Timeline 行禁用的问题（Timeline 恢复：parked 暂停、3 次退避、诊断）。
 - **无提醒停点架构**：移除 `turn-resident/reminder` 与 `turn-resident/decision`；有 owned live holds 且未 finish/wait → 静默 auto-park（`autoFinishWhenUndecided=true` + 可见纯文本 → `undecided-auto-finish`；`probe:cost-gate*` 例外仍 auto-park）；无 hold 可见纯文本 → `implicit-complete`；tool-only/空停点 → fail-open `no-visible-completion`；不合规 final → rejected 记录 + `finish-summary-rejected` fail-open；无 Review Packet 前置。
@@ -138,4 +146,4 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 
 ## 兼容与回滚
 
-钉住 DSH 0.3.0-rc.4 与重建的 `@deepseek-ai/dsh-client-ui-chat` 0.3.0-rc.4。安装脚本会备份 profile 清单与补丁，回滚时恢复备份并移除暂存包。真实 profile 的变更通过 DSH 的 profile reload/HMR 生效；未开启 HMR 时重启生效。
+钉住 DSH 0.4.0-rc.1 与重建的 `@deepseek-ai/dsh-client-ui-chat` 0.4.0-rc.1。安装脚本会备份 profile 清单与补丁，回滚时恢复备份并移除暂存包。真实 profile 的变更通过 DSH 的 profile reload/HMR 生效；未开启 HMR 时重启生效。

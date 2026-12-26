@@ -1,0 +1,149 @@
+--- a/node_modules/@deepseek-ai/dsh-timeline/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-timeline/lib/index.js
+@@ -1,3 +1,8 @@
++// ---------------------------------------------------------------------------
++// LOCAL PATCH - dsh-plugin-patcher:dsh-timeline-retry-guard
++// Timeline 区间报告：parked 会话暂停调度；失败重试有界（最多 3 次退避）并记录 finish/usage 诊断
++// Re-apply after any reinstall: ~/.dsh/plugin-patcher/post-upgrade.sh
++// ---------------------------------------------------------------------------
+ import { HarnessError } from "@deepseek-ai/dsh-error";
+ import Schema from "@deepseek-ai/schemastery";
+ import { ZodError, z } from "zod";
+@@ -2043,7 +2048,20 @@
+ 			const { code, message } = assembler.finish.failure;
+ 			throw new Error(`Timeline summary failed with ${code}: ${message}`);
+ 		}
+-		if (!finished || assembler.finish.kind !== "stop") throw new Error("Timeline summary did not finish normally");
++		if (!finished || assembler.finish.kind !== "stop") {
++			let detail = "";
++			try {
++				detail = JSON.stringify({
++					finishKind: assembler.finish && assembler.finish.kind || "missing",
++					usage: assembler.usage ?? null,
++					maxTokens: resolved.maxTokens ?? settings.reportMaxTokens,
++					bytes
++				});
++			} catch {
++				detail = "finishKind=" + (assembler.finish && assembler.finish.kind || "missing");
++			}
++			throw new Error("Timeline summary did not finish normally (" + detail + ")");
++		}
+ 		return assembler.blocks().filter((block) => block.type === "text").map((block) => block.text).join("");
+ 	};
+ 	const text = await query(request);
+@@ -2109,12 +2127,20 @@
+ 	let stopped = false;
+ 	let active = 0;
+ 	const stateOf = (entry) => storage.stateOf(entry.agent.session);
++	const isParked = (agent) => {
++		try {
++			const residency = typeof agent.getTurnResidency === "function" ? agent.getTurnResidency() : void 0;
++			return !!(residency && residency.parked);
++		} catch {
++			return false;
++		}
++	};
+ 	const pause = (entry) => {
+ 		if (entry.timer !== void 0) clearTimeout(entry.timer);
+ 		entry.timer = void 0;
+ 	};
+ 	const arm = (entry) => {
+-		if (stopped || !enabled || work.get(entry.agent.session.id) !== entry || entry.agent.status !== "running" || !owns(entry.agent) || !storage.available(entry.agent.session) || entry.timer !== void 0 || entry.operation !== void 0) return;
++		if (stopped || !enabled || work.get(entry.agent.session.id) !== entry || isParked(entry.agent) || entry.agent.status !== "running" || !owns(entry.agent) || !storage.available(entry.agent.session) || entry.timer !== void 0 || entry.operation !== void 0) return;
+ 		entry.timer = setTimeout(() => {
+ 			entry.timer = void 0;
+ 			pump();
+@@ -2128,6 +2154,7 @@
+ 			agent,
+ 			timer: void 0,
+ 			retryAt: /* @__PURE__ */ new Map(),
++			retryFails: /* @__PURE__ */ new Map(),
+ 			snapshot: void 0,
+ 			snapshotCurrent: false,
+ 			rollupSnapshot: void 0,
+@@ -2223,9 +2250,12 @@
+ 			try {
+ 				await run(AbortSignal.any([signal, controller.signal]));
+ 				entry.retryAt.delete(level);
++				entry.retryFails.delete(level);
+ 			} catch (error) {
+ 				signal.throwIfAborted();
+-				entry.retryAt.set(level, Date.now() + MINUTE_MS);
++				const fails = (entry.retryFails.get(level) || 0) + 1;
++				entry.retryFails.set(level, fails);
++				entry.retryAt.set(level, fails >= 3 ? Infinity : Date.now() + MINUTE_MS * Math.pow(2, fails - 1));
+ 				failure = {
+ 					id,
+ 					error
+@@ -2317,9 +2347,12 @@
+ 				}, route, children, requestSignal, settings));
+ 			}
+ 			entry.retryAt.delete(-1);
++			entry.retryFails.delete(-1);
+ 		} catch (error) {
+ 			if (signal.reason === disabled) return { ok: true };
+-			entry.retryAt.set(-1, Date.now() + MINUTE_MS);
++			const fails = (entry.retryFails.get(-1) || 0) + 1;
++			entry.retryFails.set(-1, fails);
++			entry.retryAt.set(-1, fails >= 3 ? Infinity : Date.now() + MINUTE_MS * Math.pow(2, fails - 1));
+ 			failure = {
+ 				id,
+ 				error
+@@ -2357,7 +2390,7 @@
+ 		const policy = JSON.stringify([cadence.intervalMs, ...cadence.rollupFactors]);
+ 		const periods = reportPeriods(cadence);
+ 		for (const entry of work.values()) {
+-			if (entry.operation !== void 0 || entry.agent.status !== "running" || !owns(entry.agent) || !storage.available(entry.agent.session)) continue;
++			if (entry.operation !== void 0 || isParked(entry.agent) || entry.agent.status !== "running" || !owns(entry.agent) || !storage.available(entry.agent.session)) continue;
+ 			const now = Date.now();
+ 			if (!ready(entry, -1, now) || !(ready(entry, 0, now) && baseDue(entry, now, cadence.intervalMs) && baseEnd(entry, now) !== void 0) && !periods.some((period, level) => {
+ 				if (level === 0 || !ready(entry, level, now)) return false;
+@@ -2400,6 +2433,7 @@
+ 			entry.snapshot = void 0;
+ 			entry.rollupSnapshot = void 0;
+ 			entry.retryAt.clear();
++			entry.retryFails.clear();
+ 			entry.controller?.abort(disabled);
+ 		}
+ 	});
+@@ -2410,12 +2444,25 @@
+ 		attach(agent);
+ 		const entry = work.get(agent.session.id);
+ 		if (entry === void 0) return;
+-		if (status === "idle") pause(entry);
+-		else {
++		if (status === "idle") {
++			pause(entry);
++			entry.retryAt.clear();
++			entry.retryFails.clear();
++		} else {
+ 			arm(entry);
+ 			pump();
+ 		}
+ 	}, { global: true });
++	ctx.on("agent/parked", (payload) => {
++		const entry = payload && payload.sessionId ? work.get(payload.sessionId) : void 0;
++		if (entry !== void 0) pause(entry);
++	}, { global: true });
++	ctx.on("agent/unparked", (payload) => {
++		const entry = payload && payload.sessionId ? work.get(payload.sessionId) : void 0;
++		if (entry === void 0) return;
++		arm(entry);
++		pump();
++	}, { global: true });
+ 	ctx.on("agent/disposed", ({ agent }) => {
+ 		const entry = work.get(agent.session.id);
+ 		if (entry === void 0) return;
+@@ -2428,7 +2475,11 @@
+ 		if (entry === void 0) return;
+ 		if ("surfaceOp" in event) entry.snapshotCurrent = false;
+ 		if (event.type === "turn/end") entry.snapshot = void 0;
+-		if (event.type === "turn/start") pump();
++		if (event.type === "turn/start") {
++			entry.retryAt.clear();
++			entry.retryFails.clear();
++			pump();
++		}
+ 	}, { global: true });
+ 	ctx.on("agent/request", ({ agent, signal }, next) => {
+ 		const entry = work.get(agent.session.id);

@@ -1,6 +1,6 @@
 # dsh-longer-turn 工具指南
 
-> 适用版本：当前树 0.1.3（v0.1.3 首次发布本页；发布版本号以首页与 Release 为准）；运行环境：DeepSeek Harness（DSH）0.3.0-rc.5。  
+> 适用版本：当前树 0.1.4（DSH 0.4.0-rc.1 适配；v0.1.4 尚未发布，发布版本号以首页与 Release 为准）；运行环境：DeepSeek Harness（DSH）0.4.0-rc.1。
 > 一句话说明：这份文档帮使用 **DSH Longer Turn（长任务常驻，`dsh-longer-turn`）** 的主代理、子代理和用户，看懂它提供的工具、内置监视、自动行为和会用到的其他工具，知道**什么时候用、用完会发生什么、什么时候不该用**。写作遵循 [`docs/templates/TOOLS_TEMPLATE.md`](templates/TOOLS_TEMPLATE.md)。
 
 ## 适用范围
@@ -84,7 +84,7 @@
   - 不是“调用完就结束”：下一段纯文本最终总结必须写完并校验通过，才算真正完成。
   - 不是在待命状态用：待命时普通纯文本回复就会结束，调用它反而会被拒绝。
   - 最终总结的详略和措辞靠模型遵守约定，没有固定标题或模板；“必须覆盖所有内部轮次”由校验和台账摘要共同约束。
-  - v0.1.3 最终版不再注入结束提醒/决策提示：停点静默按配置处理，不产生额外小轮次。
+  - v0.1.3 起不再注入结束提醒/决策提示：停点静默按配置处理，不产生额外小轮次。
 - **谁可以用、是否自动触发**：只有处于长轮次的主代理会话手动调用。插件不会替你调用；唯一例外是开启“未决自动结束”设置时，带等待源的纯文本停点会以最后一段可见纯文本自动完成（`undecided-auto-finish`，见“自动发生的事”）。
 - **相关链接**：README「核心能力与边界」；完整实验与限制见 [发布说明](releases/)。
 
@@ -394,7 +394,7 @@
 ## 相关链接
 
 - 插件首页：[`README.md`](../README.md)（简体中文）/ [`README.en.md`](../README.en.md)（English）
-- 发布说明：[`docs/releases/`](releases/)（v0.1.3 及更早）与 GitHub Releases
+- 发布说明：[`docs/releases/`](releases/)（v0.1.4 及更早）与 GitHub Releases
 - 通用工具文档模板：[`docs/templates/TOOLS_TEMPLATE.md`](templates/TOOLS_TEMPLATE.md)
 - 安装、升级与回滚：见 README 对应章节
 - 界面与主题限制、架构细节：见 README「工作原理与兼容矩阵」
@@ -403,5 +403,6 @@
 
 | 版本 | 工具文档变化 |
 | --- | --- |
-| 当前树（0.1.3） | 首次发布工具指南：4 个长轮次工具、4 个内置监视工具、`/long-turn`、配合工具与自动行为说明 |
+| 当前树（0.1.4） | DSH 0.4.0-rc.1 适配（kernel/Timeline/ui-chat 重基线、attached job 过滤、auxiliary-model 兼容）；工具/开关/停点契约不变 |
+| v0.1.3（0.1.3） | 首次发布工具指南：4 个长轮次工具、4 个内置监视工具、`/long-turn`、配合工具与自动行为说明 |
 | 更早版本 | 已移除 `turn_resident_enable`、`turn_resident_disable`、`turn_resident_report_submit`；以当前版本为准 |

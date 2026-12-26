@@ -1,5 +1,5 @@
 /**
- * Turn-resident two-level process projection (DSH 0.3.0-rc.5 contract v1).
+ * Turn-resident two-level process projection (DSH 0.4.0-rc.1 contract v1).
  * Reads only durable session events: standard interaction events plus
  * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
  */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rebuild @deepseek-ai/dsh-client-ui-chat (client.js + host index.js) from
-// source/ui-chat for DSH 0.3.0-rc.5.
+// source/ui-chat for DSH 0.4.0-rc.1.
 // Requires esbuild (`npm install`) or ESBUILD_MOD pointing at an esbuild module.
 // Writes only into payload/ui/ui-chat; never modifies the installed DSH tree.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync } from 'node:fs'
@@ -34,7 +34,13 @@ const esbuild = await import(process.env.ESBUILD_MOD || 'esbuild')
 const stylesheets = new Map()
 const assetTokens = new Map()
 let assetSeq = 0
-const UPSTREAM_PKG = join(DSH, 'node_modules', '@deepseek-ai', 'dsh-client-ui-chat')
+// 0.4.0-rc.1 installs may be flat (deps beside @deepseek-ai/dsh) or nested.
+const DSH_NODE_MODULES = existsSync(join(DSH, 'node_modules'))
+  ? join(DSH, 'node_modules')
+  : resolve(DSH, '..', '..')
+const UPSTREAM_PKG = existsSync(join(DSH_NODE_MODULES, '@deepseek-ai', 'dsh-client-ui-chat'))
+  ? join(DSH_NODE_MODULES, '@deepseek-ai', 'dsh-client-ui-chat')
+  : join(DSH, 'node_modules', '@deepseek-ai', 'dsh-client-ui-chat')
 const UPSTREAM_ASSETS = join(UPSTREAM_PKG, 'lib', 'assets')
 function assetUrlFor(sourceName) {
   const existing = [...assetTokens.entries()].find(([, info]) => info.sourceName === sourceName)
@@ -127,7 +133,7 @@ const result = await esbuild.build({
   sourcemap: false,
   outfile: join(DIST_ROOT, 'lib', 'client.js'),
   plugins: [cssPlugin, externalPlugin],
-  nodePaths: [join(DSH, 'node_modules')],
+  nodePaths: [DSH_NODE_MODULES],
   logLevel: 'warning',
 })
 const outFile = result.outputFiles.find(f => f.path.endsWith('client.js'))

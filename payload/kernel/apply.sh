@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce the patched agent-loop bundle from the installed 0.3.0-rc.5 original
+# Reproduce the patched agent-loop bundle from the installed 0.4.0-rc.1 original
 # plus the packaged unified diff. Writes only to the requested output path;
 # never modifies the installed package.
 # Usage: apply.sh <output-index.js>
@@ -27,7 +27,8 @@ PY
 fi
 [ -n "$DSH_INSTALL_DIR" ] || { echo "DSH installation not found; set DSH_INSTALL_DIR=<dir>" >&2; exit 2; }
 SRC="$DSH_INSTALL_DIR/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js"
-PATCH="$HERE/agent-loop-0.3.0-rc.5.patch"
+if [ ! -f "$SRC" ]; then SRC="$DSH_INSTALL_DIR/../dsh-agent-loop/lib/index.js"; fi
+PATCH="$HERE/agent-loop-0.4.0-rc.1.patch"
 OUT=$1
 
 if [ ! -f "$SRC" ]; then

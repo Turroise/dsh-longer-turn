@@ -38,8 +38,9 @@ if (!arg('--out', null)) {
 }
 if (!existsSync(join(DSH, 'package.json'))) throw new Error('DSH install not found: ' + DSH)
 if (!existsSync(join(UI_CHAT, 'lib', 'client.js'))) throw new Error('ui-chat build not found: ' + UI_CHAT)
+const DSH_NODE_MODULES = existsSync(join(DSH, 'node_modules', '@deepseek-ai')) ? join(DSH, 'node_modules') : resolve(DSH, '..', '..')
 const version = JSON.parse(readFileSync(join(DSH, 'package.json'), 'utf8')).version
-if (version !== '0.3.0-rc.5') throw new Error(`DSH version pinned to 0.3.0-rc.5, found ${version}`)
+if (version !== '0.4.0-rc.1') throw new Error(`DSH version pinned to 0.4.0-rc.1, found ${version}`)
 const stamp = version + ':' + createHash('sha1').update(readFileSync(join(UI_CHAT, 'lib', 'client.js'))).digest('hex')
 const marker = join(SHADOW, '.turn-resident-shadow')
 if (existsSync(marker) && readFileSync(marker, 'utf8').trim() === stamp) {
@@ -50,17 +51,17 @@ rmSync(SHADOW, { recursive: true, force: true })
 mkdirSync(join(SHADOW, 'node_modules', '@deepseek-ai'), { recursive: true })
 cpSync(join(DSH, 'lib'), join(SHADOW, 'lib'), { recursive: true })
 cpSync(join(DSH, 'package.json'), join(SHADOW, 'package.json'))
-for (const entry of readdirSync(join(DSH, 'node_modules'))) {
+for (const entry of readdirSync(DSH_NODE_MODULES)) {
   if (entry === '@deepseek-ai') continue
-  symlinkSync(join(DSH, 'node_modules', entry), join(SHADOW, 'node_modules', entry), 'dir')
+  symlinkSync(join(DSH_NODE_MODULES, entry), join(SHADOW, 'node_modules', entry), 'dir')
 }
-for (const entry of readdirSync(join(DSH, 'node_modules', '@deepseek-ai'))) {
+for (const entry of readdirSync(join(DSH_NODE_MODULES, '@deepseek-ai'))) {
   if (entry === 'dsh-client-ui-chat') continue
   if (entry === 'dsh-web-app') {
-    cpSync(join(DSH, 'node_modules', '@deepseek-ai', entry), join(SHADOW, 'node_modules', '@deepseek-ai', entry), { recursive: true })
+    cpSync(join(DSH_NODE_MODULES, '@deepseek-ai', entry), join(SHADOW, 'node_modules', '@deepseek-ai', entry), { recursive: true })
     continue
   }
-  symlinkSync(join(DSH, 'node_modules', '@deepseek-ai', entry), join(SHADOW, 'node_modules', '@deepseek-ai', entry), 'dir')
+  symlinkSync(join(DSH_NODE_MODULES, '@deepseek-ai', entry), join(SHADOW, 'node_modules', '@deepseek-ai', entry), 'dir')
 }
 cpSync(UI_CHAT, join(SHADOW, 'node_modules', '@deepseek-ai', 'dsh-client-ui-chat'), { recursive: true, filter: src => !src.includes('/node_modules') })
 writeFileSync(marker, stamp + '\n')

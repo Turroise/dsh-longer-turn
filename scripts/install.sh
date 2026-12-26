@@ -34,7 +34,7 @@
 #                              log, agent-default-model = scripted/scripted-model
 #   --scripted-adapter <path>  insert a scripted LLM adapter Host plugin
 #   --extra-insert <id>=<path> insert an extra Host plugin (repeatable)
-#   --dsh-install <dir>        DSH 0.3.0-rc.5 install (default env DSH_INSTALL_DIR)
+#   --dsh-install <dir>        DSH 0.4.0-rc.1 install (default env DSH_INSTALL_DIR)
 #   --real-profile-modules <d> read-only source of real profile plugins
 #   --theme-dir <dir>          override path of dsh-claude-style
 #   --genui-dir <dir>          override path of @changfenhuang/dsh-genui
@@ -123,6 +123,7 @@ PY
 
 DSH_HOME=$(abs_of "$DSH_HOME_ARG")
 DSH_INSTALL=$(abs_of "$DSH_INSTALL_DIR")
+if [ -d "$DSH_INSTALL/node_modules/@deepseek-ai" ]; then DSH_NODE_MODULES="$DSH_INSTALL/node_modules"; else DSH_NODE_MODULES=$(cd "$DSH_INSTALL/../.." && pwd); fi
 case "$DSH_HOME" in
   "$REAL_DSH"|"$REAL_DSH"/*)
     if [ "$ALLOW_REAL" != 1 ]; then
@@ -200,10 +201,13 @@ for entry in manifest['files']:
     if digest != entry['sha256']:
         raise SystemExit(f"manifest hash mismatch: {entry['path']}")
 if manifest.get('upstream', {}).get('agentLoopSha256'):
-    src = os.path.join(dsh, 'node_modules', '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
+    nm = os.path.join(dsh, 'node_modules')
+    if not os.path.isdir(os.path.join(nm, '@deepseek-ai')):
+        nm = os.path.dirname(os.path.dirname(dsh))
+    src = os.path.join(nm, '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
     digest = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     if digest != manifest['upstream']['agentLoopSha256']:
-        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.3.0-rc.5 baseline')
+        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.4.0-rc.1 baseline')
 print(f"pins ok: dsh={actual}; manifest files={len(manifest['files'])}")
 PY
 
@@ -211,7 +215,7 @@ PY
 TMPK=$(mktemp)
 trap 'rm -f "$TMPK"' EXIT
 DSH_INSTALL_DIR="$DSH_INSTALL" bash "$PKG_ROOT/payload/kernel/apply.sh" "$TMPK" >/dev/null
-if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.3.0-rc.5/lib/index.js"; then
+if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.4.0-rc.1/lib/index.js"; then
   echo "kernel overlay does not match installed original + packaged patch" >&2; exit 6
 fi
 
@@ -230,7 +234,7 @@ fi
 if [ -n "$SHADOW" ]; then
   LINK_NM="$SHADOW/node_modules"
 else
-  LINK_NM="$DSH_INSTALL/node_modules"
+  LINK_NM="$DSH_NODE_MODULES"
 fi
 rm -rf "$STAGED_BUNDLE"
 cp -a "$BUNDLE_SRC" "$STAGED_BUNDLE"
@@ -310,7 +314,7 @@ if [ "$WITH_GENUI" = 1 ]; then
   [ -f "$GENUI_SRC/package.json" ] || { echo "genui package not found: $GENUI_SRC" >&2; exit 8; }
 fi
 if [ "$WITH_WS" = 1 ]; then
-  WS_SRC="$DSH_INSTALL/node_modules/@deepseek-ai/dsh-workspace-changes"
+  WS_SRC="$DSH_NODE_MODULES/@deepseek-ai/dsh-workspace-changes"
   [ -f "$WS_SRC/package.json" ] || { echo "workspace-changes package not found: $WS_SRC" >&2; exit 8; }
 fi
 if [ -n "$SCRIPTED_ADAPTER" ]; then
@@ -373,7 +377,7 @@ if theme:
     except Exception:
         deps['dsh-claude-style'] = '0.23.2'
 if genui: deps['@changfenhuang/dsh-genui'] = '0.0.0-readonly-link'
-if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.3.0-rc.5'
+if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.4.0-rc.1'
 deps[bundle_name] = 'link:' + bundle_dir
 json.dump(pkg, open(path, 'w'), indent=2)
 open(path, 'a').write('\n')

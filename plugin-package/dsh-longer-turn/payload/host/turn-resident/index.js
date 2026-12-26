@@ -1,5 +1,5 @@
 /**
- * dsh-longer-turn Host core (DSH 0.3.0-rc.5; v0.0.7 main-agent finish-only lifecycle).
+ * dsh-longer-turn Host core (DSH 0.4.0-rc.1; v0.0.7 main-agent finish-only lifecycle).
  *
  * Pairs with the minimal agent-loop park patch (packaged agent-loop patch). Keeps one
  * turn open across event-driven waits, records durable plugin:turn-resident/*
@@ -152,7 +152,9 @@ export function collectPendingHolds(ctx, state, holdProbes = new Map()) {
       const listed = jobs.list(sid)
       const list = Array.isArray(listed) ? listed : (listed?.jobs ?? [])
       for (const job of list) {
-        if (job && (job.status === 'running' || job.status === 'stopping')) holds.push(`job:${job.id ?? 'unknown'}:${job.status}`)
+        // 0.4: attached jobs are foreground calls waiting inside a tool step;
+        // only detached/background jobs are async holds for a resident turn.
+        if (job && job.attached !== true && (job.status === 'running' || job.status === 'stopping')) holds.push(`job:${job.id ?? 'unknown'}:${job.status}`)
       }
     }
   } catch { /* probe failure must not block turn end */ }

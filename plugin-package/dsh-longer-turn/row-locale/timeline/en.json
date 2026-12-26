@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Cost-guard Timeline (built-in guard, always on)",
-    "description": "Vendored official Timeline 0.3.0-rc.5 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks. Always on with the plugin; no separate switch."
+    "description": "Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks. Always on with the plugin; no separate switch."
   }
 }
