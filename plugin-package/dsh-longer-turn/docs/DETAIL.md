@@ -1,6 +1,6 @@
 # dsh-longer-turn
 
-Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.4.0-rc.1).
+Event-driven resident single-turn execution and collapsible process presentation for DeepSeek Harness (DSH 0.4.0-rc.2).
 
 This bundle installs three cooperating pieces as one manageable Plugins entry:
 
@@ -15,13 +15,21 @@ After installation, `dsh-longer-turn` appears under **Plugins** in the sidebar (
 In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native pass-through); it promotes to resident only on `/long-turn`, a turn-owned async hold or human injection. Resident turns are finish-only: call `turn_resident_finish` (`outcome: complete` or `gate`) and write the final pure-text, tool-free summary synthesizing all internal rounds (v0.1.3 final: no reminder injections; owned holds silent-park, no-hold implicit-complete, invalid final `finish-summary-rejected` fail-open; `registerFinishGuard` single-call pre-checks). `subagentDecisionProtocol` defaults OFF; the old manual tools (`turn_resident_enable`/`disable`/`report_submit`) are removed in v0.0.8. The pure-text final report stays outside the collapsed process on dsh-Go mobile clients (behavioral compatibility only; no dsh-Go code copied or modified); a host drain fallback cannot fabricate an assistant message. **Do not add a `config:` override on the `turn-resident` row** in `cordis.patch.yml`: it causes the settings page save to be rejected by configEditor; defaults come from the Host Config schema. Residual profile overrides are detected, backed up and safely cleaned by `scripts/install.sh` (`scripts/profile-migrate.py --check` reports read-only; home-patch overrides warn only).
 
 
-## v0.1.4: DSH 0.4.0-rc.1 adaptation (candidate 2026-12-27; no contract change)
+## v0.1.5: standby explicit wait promotes the same turn (candidate 2026-12-28; no contract change)
 
-- **Baseline move:** DSH 0.4.0-rc.1; `agent-loop`/`timeline` kernel overlays rebased (patch replayed on 0.4 sources; Timeline 0.4 client + `dsh-auxiliary-model` peer); `ui-chat` rebased to the 0.4 upstream + plugin changes; `engines.dsh >=0.4.0-rc.1 <0.4.0`; rc.5 kernel and ui-chat patch removed.
+- **Root cause:** in a main-session turn started in native standby (auto mode ON, no turn-owned host hold), `declareWaitIntent` hit the early `!isResidentTurn(state)` guard and rejected `turn_resident_wait` with `reason:'standby'`; the turn then completed natively, so a later reply opened a new turn instead of continuing the long turn.
+- **Fix:** the wait request is validated first (preserved guards: unknown-agent/not-main-session/global-disabled/draining/no-open-turn/session-disabled/not-auto-mode/finish-detached; unknown-source/no-wake-path). A valid wait in native standby with session/global enabled calls `promoteTurn(state,'explicit-wait',{force:false})` before recording the wait, then parks and wakes in the same turn. Invalid waits and disabled sessions never promote.
+- **Tool description:** one concise sentence added to `turn_resident_wait`; `MAIN_POLICY_PROMPT` and other promotion triggers (lazy auto-hold, human steer, dsh-bridge inbound, `/long-turn`) are unchanged; prompt/tools stay static per turn.
+- **Contracts unchanged:** `turn_resident_finish`, `turn_resident_status`, `/long-turn`, settings, Timeline and UI.
+- **Verification (isolated on DSH 0.4.0-rc.2):** Host core **237/237** (new `standby-explicit-wait` 10 checks, `standby-wait-negatives` 7 checks) + final-exposure **24/24**. Real profile live v0.1.5: **NOT_RUN** (pending install + restart); v0.1.4 real live 22/22 is historical. v0.1.4 was never released and is superseded by v0.1.5.
+
+## v0.1.4: DSH 0.4.0-rc.2 adaptation (candidate 2026-12-27; never released, superseded by v0.1.5; no contract change)
+
+- **Baseline move:** DSH 0.4.0-rc.2; `agent-loop`/`timeline` kernel overlays rebased (patch replayed on 0.4 sources; Timeline 0.4 client + `dsh-auxiliary-model` peer); `ui-chat` rebased to the 0.4 upstream + plugin changes; `engines.dsh >=0.4.0-rc.2 <0.4.0`; rc.5 kernel and ui-chat patch removed.
 - **Host 0.4 API:** `attached` foreground jobs are excluded from async holds; no `agentLoop.create`/agent-carrier references remain.
 - **Timeline auxiliary-model:** uses `AuxiliaryModel` and `config.reasoningEffort`; legacy `reportReasoningEffort` is rejected with a migration hint.
 - **Unchanged contracts:** `registerFinishGuard`, state/stop/finish, Timeline tools and the no-reminder stop architecture; dsh-agent-factory 0.0.10 (0.0.8+ compatible) integration.
-- **Verification:** Host 220/220 + 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8 PASS; joint smoke 22/22 + 22/22 PASS (isolated 0.4.0-rc.1). Real profile live v0.1.4: NOT_RUN.
+- **Verification:** Host 220/220 + 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8 PASS; joint smoke 22/22 + 22/22 PASS (isolated 0.4.0-rc.2). Real profile live v0.1.4: NOT_RUN at candidate time; later live-installed on DSH 0.4.0-rc.2 with **PASS 22/22** (2026-12-27; historical, never released).
 
 ## v0.1.3 final (released 2026-12-26): DSH 0.3.0-rc.5, no-reminder stops, waitIntent fix, registerFinishGuard, dsh-agent-factory 0.0.8 (final candidate 2026-12-26; includes unreleased v0.1.2)
 
@@ -146,4 +154,4 @@ In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native
 
 ## Compatibility and rollback
 
-Pinned to DSH 0.4.0-rc.1 and the rebuilt `@deepseek-ai/dsh-client-ui-chat` 0.4.0-rc.1. The installer takes a backup of the profile manifest and patch before installing; its rollback restores them and removes the staged package. Real-profile changes take effect through DSH's profile reload/hot-reload, or after a restart when hot reload is off.
+Pinned to DSH 0.4.0-rc.2 and the rebuilt `@deepseek-ai/dsh-client-ui-chat` 0.4.0-rc.2. The installer takes a backup of the profile manifest and patch before installing; its rollback restores them and removes the staged package. Real-profile changes take effect through DSH's profile reload/hot-reload, or after a restart when hot reload is off.

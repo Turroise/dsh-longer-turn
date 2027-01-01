@@ -2,15 +2,15 @@
 
 # DSH Longer Turn
 
-Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.4.0-rc.1).
+Event-driven long-turn residency and collapsible task-container presentation for DeepSeek Harness (DSH 0.4.0-rc.2).
 
-> **Current tree: v0.1.4 candidate (DSH 0.4.0-rc.1 adaptation)**. Latest release is still **v0.1.3**; v0.1.4 is not released yet. Notes live in [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases) and [`docs/releases/v0.1.4.md`](docs/releases/v0.1.4.md) ([v0.1.3 archive](docs/releases/v0.1.3.md)).
+> **Current tree: v0.1.5 candidate (DSH 0.4.0-rc.2)**. Latest release is still **v0.1.3**; v0.1.4 was never released and is superseded by v0.1.5 (which includes its DSH 0.4 adaptation); v0.1.5 is not released yet; the real profile is installed and restarted with all 5 rows active, while full 102/103 live feature acceptance is **NOT_RUN** (pending). Notes live in [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases) and [`docs/releases/v0.1.5.md`](docs/releases/v0.1.5.md) ([v0.1.4 archive](docs/releases/v0.1.4.md)).
 
 ## At a Glance
 
 | Item | Value |
 | --- | --- |
-| DSH baseline | **0.4.0-rc.1**; patched official packages: `dsh-agent-loop`, `dsh-client-ui-chat`, `dsh-timeline` (all 0.4.0-rc.1); `engines.dsh >=0.4.0-rc.1 <0.4.0` |
+| DSH baseline | **0.4.0-rc.2**; patched official packages: `dsh-agent-loop`, `dsh-client-ui-chat`, `dsh-timeline` (all 0.4.0-rc.2); `engines.dsh >=0.4.0-rc.2 <0.4.0` |
 | Intrusion level | Minimal kernel patch + Host plugins + rebuilt `ui-chat` + vendored patched Timeline; writes only profile deps/bundles/links and a small patch block |
 | Isolated trial | `bash scripts/install.sh --dsh-home /tmp/dsh-longer-turn-home --profile web --fresh-profile --shadow /tmp/dsh-longer-turn-shadow --with-theme` |
 | Reversibility | Backs up profile files before install; `rollback.sh` rolls back |
@@ -25,9 +25,9 @@ Event-driven long-turn residency and collapsible task-container presentation for
 
 ## Capabilities & Boundaries
 
-**Capabilities (v0.1.4)**
-- **DSH 0.4.0-rc.1 adaptation:** `agent-loop`/Timeline/`ui-chat` rebased; Host excludes `attached` foreground jobs from async holds; Timeline is compatible with 0.4 `auxiliary-model`; contracts unchanged: `registerFinishGuard`, state/stop/finish, Timeline tools and no-reminder stops.
-- **Lazy standby and `/long-turn`:** a main-agent ON new turn starts in standby; an ordinary reply ends natively in one step; only `/long-turn`, a turn-owned async hold, or human injection promotes to resident.
+**Capabilities (v0.1.5)**
+- **DSH 0.4.0-rc.2 adaptation:** `agent-loop`/Timeline/`ui-chat` rebased; Host excludes `attached` foreground jobs from async holds; Timeline is compatible with 0.4 `auxiliary-model`; contracts unchanged: `registerFinishGuard`, state/stop/finish, Timeline tools and no-reminder stops.
+- **Lazy standby and `/long-turn`:** a main-agent ON new turn starts in standby; an ordinary reply ends natively in one step; only `/long-turn`, a turn-owned async hold, human injection, or a valid explicit `turn_resident_wait` from native standby (which promotes the same turn before waiting; invalid requests never promote) promotes to resident.
 - **Concise stage notes + current-long-turn-only final:** intermediate replies are 2–4 short bullets / 1–3 sentences; the final report synthesizes only this long turn; `ledgerDigest` is filtered to the current turn.
 - **Explicit finish / clause-level natural end:** `finish` (`complete`/`gate`) + pure-text final report; clause-level natural end (human only) → `user-natural-end`; hidden `user-end`; same turn; finish keeps holds alive.
 - **No-reminder stops:** owned live holds without finish/wait → silent auto-park (no injected prompt, no extra model call; `autoFinishWhenUndecided=true` + visible pure-text last step → `undecided-auto-finish`; cost-gate probe exception still auto-parks). No holds: visible pure-text last step with 0 tools → `implicit-complete`; tool-only/empty stop → fail-open `no-visible-completion`; invalid finalizing response → fail-open `finish-summary-rejected`. `waitIntent` survives synthetic context snapshots.
@@ -44,7 +44,7 @@ Event-driven long-turn residency and collapsible task-container presentation for
 
 ## Quick Start
 
-Requirements: DSH **0.4.0-rc.1**, Node ≥ 20, Python 3, `patch`; optional `dsh-claude-style` 0.23.2–0.23.5.
+Requirements: DSH **0.4.0-rc.2**, Node ≥ 20, Python 3, `patch`; optional `dsh-claude-style` 0.23.2–0.23.5.
 
 ### 1. Isolated trial
 
@@ -69,7 +69,7 @@ bash scripts/install.sh --dsh-home "$HOME/.dsh" --profile web --allow-real-profi
 
 Dispatch tasks normally (standby has zero overhead); force a long turn with `/long-turn <task>`; on a resident turn call `turn_resident_finish` and write a pure-text final report. Settings: Plugins → **Longer Turn**.
 
-| Component / entry | Default (v0.1.4) | Scope | OFF / exception behavior |
+| Component / entry | Default (v0.1.5) | Scope | OFF / exception behavior |
 | --- | --- | --- | --- |
 | Global long-turn `globalLongTurnEnabled` | ON | All main agents | Master gate: all disabled/fail open; `/long-turn` rejected; ON restores (per-session opt-out kept) |
 | Session switch | ON | One session | Immediate native fallback; persisted; other sessions unaffected |
@@ -96,16 +96,16 @@ bash scripts/rollback.sh --dsh-home "$HOME/.dsh" --allow-real-profile
 
 ### Architecture
 
-DSH 0.4.0-rc.1 has no public extension point to park a turn or fold a whole turn. The bundle contains a **minimal kernel patch** (0.4.0-rc.1 `agent-loop`: parked, graceful stop, wake gate), **Host plugins** (`turn-resident` + `subagent-protocol.js` + `turn-watcher`), a **rebuilt `ui-chat`** (0.4.0-rc.1 upstream + plugin changes) and a **vendored patched `dsh-timeline`** (0.4.0-rc.1, `turn-resident-timeline` replacing `timeline-experimental`: parked pause, bounded 3-retry backoff, `finishKind`/`usage`, `AuxiliaryModel`). Host-only component rows use `dsh-longer-turn/*` subpaths + `row-locale`; Timeline/interface rows use relative paths (otherwise DSH client-modules does not register their browser clients). The installer stages the bundle, creates links and adds it to `dsh.profile.bundles`. **Do not add `config:` to the `turn-resident` row** (installer cleans profile residual; home patch read-only warning). Parked state does not survive restarts (checkpoint read-only recovery).
+DSH 0.4.0-rc.2 has no public extension point to park a turn or fold a whole turn. The bundle contains a **minimal kernel patch** (0.4.0-rc.2 `agent-loop`: parked, graceful stop, wake gate), **Host plugins** (`turn-resident` + `subagent-protocol.js` + `turn-watcher`), a **rebuilt `ui-chat`** (0.4.0-rc.2 upstream + plugin changes) and a **vendored patched `dsh-timeline`** (0.4.0-rc.2, `turn-resident-timeline` replacing `timeline-experimental`: parked pause, bounded 3-retry backoff, `finishKind`/`usage`, `AuxiliaryModel`). Host-only component rows use `dsh-longer-turn/*` subpaths + `row-locale`; Timeline/interface rows use relative paths (otherwise DSH client-modules does not register their browser clients). The installer stages the bundle, creates links and adds it to `dsh.profile.bundles`. **Do not add `config:` to the `turn-resident` row** (installer cleans profile residual; home patch read-only warning). Parked state does not survive restarts (checkpoint read-only recovery).
 
 ### Compatibility matrix
 
 | Item | Support / verification status |
 | --- | --- |
-| DSH | **0.4.0-rc.1** (`agent-loop`, `ui-chat`, `timeline` all 0.4.0-rc.1; `engines.dsh >=0.4.0-rc.1 <0.4.0`); other versions unverified (the current live rc.5 keeps using released v0.1.3) |
+| DSH | **0.4.0-rc.2** (`agent-loop`, `ui-chat`, `timeline` all 0.4.0-rc.2; `engines.dsh >=0.4.0-rc.2 <0.4.0`); other versions unverified (released v0.1.3 targets DSH 0.3.0-rc.5) |
 | Optional theme/integrations | `dsh-claude-style` 0.23.2–0.23.5; `@changfenhuang/dsh-genui` 0.18.2; `dsh-agent-factory` 0.0.10 (0.0.8+ compatible); dsh-Go final-report exposure (behavioral only) |
 | Runtime/install | Node.js ≥ 20; Python 3; `--shadow`/`--fresh-profile` isolated; real profile requires `--allow-real-profile` |
-| Unsupported | DSH other than 0.4.0-rc.1; `dsh-sentinel` outside 0.16/0.17; no theme means no theme styling |
+| Unsupported | DSH other than 0.4.0-rc.2; `dsh-sentinel` outside 0.16/0.17; no theme means no theme styling |
 
 </details>
 
@@ -113,23 +113,24 @@ DSH 0.4.0-rc.1 has no public extension point to park a turn or fold a whole turn
 
 ### Known limits
 
-- Pinned to DSH 0.4.0-rc.1. Standby does not use finish/reminders; natural end is an auxiliary heuristic; stops inject no reminder/decision prompt: owned holds silently park (or `autoFinishWhenUndecided`), no holds go implicit-complete / fail-open.
-- **Cost-guard Timeline is always on:** DSH 0.4.0-rc.1 has no row-level lock API; the settings page has no switch for it, and the rebuilt client hides that row's switch, but programmatic/old-client toggling remains possible — do not disable `turn-resident-timeline`, or parked pause/retry protection is lost.
+- Pinned to DSH 0.4.0-rc.2. Standby does not use finish/reminders; natural end is an auxiliary heuristic; stops inject no reminder/decision prompt: owned holds silently park (or `autoFinishWhenUndecided`), no holds go implicit-complete / fail-open.
+- **Cost-guard Timeline is always on:** DSH 0.4.0-rc.2 has no row-level lock API; the settings page has no switch for it, and the rebuilt client hides that row's switch, but programmatic/old-client toggling remains possible — do not disable `turn-resident-timeline`, or parked pause/retry protection is lost.
 - Grouped settings cards and Chinese names come from the rebuilt client; older clients show raw rows/switches. In the Plugins list only host-only rows are localized; Timeline/Long-turn interface rows keep relative paths so their browser clients load (package-subpath rows are ignored by DSH client-modules) and show raw paths.
 - Compaction does not inject a digest; restart recovery starts a new turn; `subagentDecisionProtocol` defaults OFF and applies to DSH subagents only. UI: marquee/column shadow/roll/Sodium pageerror.
 - The auto-popping sidebar is **third-party** (`dsh-better-sidebar` 0.36.0; turn off in Settings → Side card).
-- **0.4.0-rc.1 is not live-installed yet:** the current live profile is still DSH 0.3.0-rc.5 + released v0.1.3; v0.1.4's 0.4 behavior is verified only in isolated environments; installing/restarting needs separate user approval. dsh-later 1.21.0 pending-reminder issue has upstream PR #18 (OPEN, not merged, not verified in the installed version; no Host change needed).
+- **v0.1.5 is installed but full live feature acceptance is still incomplete:** the real profile runs DSH 0.4.0-rc.2 + v0.1.5, and after restart timeline/agent-loop/host/watcher/ui-chat are all active with no incompatible entries in the log; 102/103 live feature acceptance (including cross-session standby explicit wait) is NOT_RUN (paused by the user). v0.1.4 historical baseline live PASS 22/22 (never released). dsh-later 1.21.0 pending-reminder issue has upstream PR #18 (OPEN, not merged, not verified in the installed version; no Host change needed).
 - Residual `turn-resident` `config:` in old profile/home patches makes settings saves fail; the installer cleans profile residual and reports the home patch read-only.
 
 ### Real profile live acceptance
 
-- **v0.1.3 (released; DSH rc.5):** real profile live **PASS 22/22** (installed and restarted 2026-12-26); offline Host 220/220+24/24, UI 234/234, verify 22/22, watcher 143/143, migrate 26/26.
-- **v0.1.4 (candidate; DSH 0.4.0-rc.1):** real profile live **NOT_RUN** (0.4 installation/restart not authorized yet); isolated 0.4 shadow smoke **22/22 PASS**; other offline suites in release notes.
+- **v0.1.3 (released; DSH 0.3.0-rc.5):** real profile live **PASS 22/22** (installed and restarted 2026-12-26); offline Host 220/220+24/24, UI 234/234, verify 22/22, watcher 143/143, migrate 26/26.
+- **v0.1.4 (historical candidate; DSH 0.4.0-rc.1; never released):** real profile live **PASS 22/22** (installed and restarted 2026-12-27; historical baseline superseded by v0.1.5); isolated 0.4 shadow smoke **22/22 PASS**; other offline suites in release notes.
+- **v0.1.5 (current candidate; DSH 0.4.0-rc.2):** real profile live **PARTIAL** (installed and restarted 2027-01-01; 5 rows active, no incompatible log lines; full 102/103 live feature acceptance NOT_RUN); isolated offline Host core **237/237** + final-exposure **24/24** (adds standby explicit-wait cases); other suites follow the v0.1.4 baseline (this release only rebaselines kernel/Timeline metadata and paths; logic and UI unchanged).
 - Historical versions: see their `docs/releases/` archives.
 
 ### Unverified items (marked honestly; not claimed live-verified)
 
-- **v0.1.4 / DSH 0.4.0-rc.1 real profile live: NOT_RUN** (live is still rc.5 + v0.1.3; isolated shadow is not the same as live). v0.1.3 real profile PASS 22/22 is the previous baseline.
+- **v0.1.5 / DSH 0.4.0-rc.2 live feature acceptance (102/103): NOT_RUN** (installed + restarted, 5 rows active; isolated verification is not full live feature verification). v0.1.4 real profile PASS 22/22 is the historical baseline (never released); v0.1.3 real profile PASS 22/22 is the previous release baseline.
 - **dsh-Go runtime / upstream sentinel vitest / paid-model long tasks: NOT_RUN**.
 - `/long-turn` rejection under global OFF, protocol-OFF subagent prompt, `ask_user_question`, checkpoint restart, real compaction: offline coverage, not separately live-tested.
 

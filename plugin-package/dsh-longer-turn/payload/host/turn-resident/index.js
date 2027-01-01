@@ -7,8 +7,7 @@
  * for main sessions (manual resident keeps the two-step report protocol).
  * Volatile Host Config: globalLongTurnEnabled + subagentDecisionProtocol.
  *
- * Contracts: work/shared/CONTRACT.md (v1),
- * work/shared/V0.0.7-LIFECYCLE-ADDENDUM.md.
+ * Lifecycle contracts: see the bundled plugin documentation.
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
@@ -3022,10 +3021,12 @@ export function apply(ctx, config = {}) {
     if (state.mainSession !== true) return { accepted: false, reason: 'not-main-session', availableHolds, availableActions }
     if (!globalLongTurnEnabled()) return { accepted: false, reason: 'global-disabled', availableHolds, availableActions }
     if (state.draining === true) return { accepted: false, reason: 'draining', availableHolds, availableActions }
-    if (!isResidentTurn(state)) return { accepted: false, reason: 'standby', availableHolds, availableActions }
     if (!state.turnOpen) return { accepted: false, reason: 'no-open-turn', availableHolds, availableActions }
-    if (state.enabled === false && !isForcedTurn(state)) return { accepted: false, reason: 'session-disabled', availableHolds, availableActions }
-    if (!isAutoLike(state)) return { accepted: false, reason: 'not-auto-mode', availableHolds, availableActions }
+    if (state.enabled === false && !isForcedTurn(state)) {
+      return { accepted: false, reason: 'session-disabled', availableHolds, availableActions }
+    }
+    const wasResident = isResidentTurn(state)
+    if (wasResident && !isAutoLike(state)) return { accepted: false, reason: 'not-auto-mode', availableHolds, availableActions }
     if (state.finishDetach) return { accepted: false, reason: 'finish-detached', availableHolds, availableActions }
     const sources = Array.isArray(args?.sources)
       ? args.sources.filter(item => typeof item === 'string' && item.trim() !== '')
@@ -3054,6 +3055,12 @@ export function apply(ctx, config = {}) {
         availableActions,
         hint: 'A wait needs at least one live bound source, awaitUser:true, or a one-shot timeoutMs; otherwise let the turn finish or start the background work first.',
       }
+    }
+    // A valid explicit wait from native standby promotes this same open turn
+    // to resident before parking; invalid requests above never promote.
+    if (!wasResident) {
+      const promoted = promoteTurn(state, 'explicit-wait', { force: false })
+      if (!promoted) return { accepted: false, reason: 'standby', availableHolds, availableActions }
     }
     const now = Date.now()
     const waitId = makeWaitId(state)
@@ -3867,7 +3874,7 @@ export function apply(ctx, config = {}) {
     toolDisposers.push(ctx.tools.register(defineTool({
       name: 'turn_resident_wait',
       host: 'independent',
-      description: 'Declare an explicit wait at the next stop of this long turn. Default auto mode already waits for turn-owned live holds; use this only when you need to wait for user input (awaitUser:true), a one-shot deadline checkpoint (timeoutMs), or a specific subset of currently live sources (sources). It never parks without a wake path: sources must match live holds now (job:<id>, subagent:<sessionId>, watcher:<id>, sentinel, watcher-events, probe:<id>, or a full pendingHolds entry); unknown/settled sources, speculative future work, and empty waits are rejected with availableHolds/actions. After every wake re-evaluate the task instead of predicting future operations; call again if another wait is needed.',
+      description: 'Declare an explicit wait at the next stop of this long turn. Default auto mode already waits for turn-owned live holds; use this only when you need to wait for user input (awaitUser:true), a one-shot deadline checkpoint (timeoutMs), or a specific subset of currently live sources (sources). It never parks without a wake path: sources must match live holds now (job:<id>, subagent:<sessionId>, watcher:<id>, sentinel, watcher-events, probe:<id>, or a full pendingHolds entry); unknown/settled sources, speculative future work, and empty waits are rejected with availableHolds/actions. A valid explicit wait from a native standby main-session turn promotes that same turn to resident (no extra calls or reminders). After every wake re-evaluate the task instead of predicting future operations; call again if another wait is needed.',
       parameters: {
         sources: {
           type: 'array',

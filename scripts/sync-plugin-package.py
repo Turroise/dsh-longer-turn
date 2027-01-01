@@ -18,8 +18,8 @@ src = os.path.join(root, 'payload')
 SUBTREES = [
     'host/turn-resident',
     'host/turn-watcher',
-    'kernel/agent-loop-0.4.0-rc.1',
-    'kernel/timeline-0.4.0-rc.1',
+    'kernel/agent-loop-0.4.0-rc.2',
+    'kernel/timeline-0.4.0-rc.2',
     'ui/ui-chat',
 ]
 # Only the runtime files travel in the bundle; patches, manifest helpers and
@@ -79,11 +79,11 @@ required = [
     'payload/host/turn-watcher/plugin/resident-gate.js',
     'payload/host/turn-watcher/plugin/watchers.js',
     'payload/host/turn-watcher/sentinel/compat.js',
-    'payload/kernel/agent-loop-0.4.0-rc.1/lib/index.js',
-    'payload/kernel/agent-loop-0.4.0-rc.1/package.json',
-    'payload/kernel/timeline-0.4.0-rc.1/lib/index.js',
-    'payload/kernel/timeline-0.4.0-rc.1/lib/client.js',
-    'payload/kernel/timeline-0.4.0-rc.1/package.json',
+    'payload/kernel/agent-loop-0.4.0-rc.2/lib/index.js',
+    'payload/kernel/agent-loop-0.4.0-rc.2/package.json',
+    'payload/kernel/timeline-0.4.0-rc.2/lib/index.js',
+    'payload/kernel/timeline-0.4.0-rc.2/lib/client.js',
+    'payload/kernel/timeline-0.4.0-rc.2/package.json',
     'payload/ui/ui-chat/lib/index.js',
     'payload/ui/ui-chat/lib/client.js',
     'payload/ui/ui-chat/package.json',

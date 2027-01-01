@@ -34,7 +34,7 @@
 #                              log, agent-default-model = scripted/scripted-model
 #   --scripted-adapter <path>  insert a scripted LLM adapter Host plugin
 #   --extra-insert <id>=<path> insert an extra Host plugin (repeatable)
-#   --dsh-install <dir>        DSH 0.4.0-rc.1 install (default env DSH_INSTALL_DIR)
+#   --dsh-install <dir>        DSH 0.4.0-rc.2 install (default env DSH_INSTALL_DIR)
 #   --real-profile-modules <d> read-only source of real profile plugins
 #   --theme-dir <dir>          override path of dsh-claude-style
 #   --genui-dir <dir>          override path of @changfenhuang/dsh-genui
@@ -207,7 +207,7 @@ if manifest.get('upstream', {}).get('agentLoopSha256'):
     src = os.path.join(nm, '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
     digest = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     if digest != manifest['upstream']['agentLoopSha256']:
-        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.4.0-rc.1 baseline')
+        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.4.0-rc.2 baseline')
 print(f"pins ok: dsh={actual}; manifest files={len(manifest['files'])}")
 PY
 
@@ -215,7 +215,7 @@ PY
 TMPK=$(mktemp)
 trap 'rm -f "$TMPK"' EXIT
 DSH_INSTALL_DIR="$DSH_INSTALL" bash "$PKG_ROOT/payload/kernel/apply.sh" "$TMPK" >/dev/null
-if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.4.0-rc.1/lib/index.js"; then
+if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.4.0-rc.2/lib/index.js"; then
   echo "kernel overlay does not match installed original + packaged patch" >&2; exit 6
 fi
 
@@ -377,7 +377,7 @@ if theme:
     except Exception:
         deps['dsh-claude-style'] = '0.23.2'
 if genui: deps['@changfenhuang/dsh-genui'] = '0.0.0-readonly-link'
-if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.4.0-rc.1'
+if ws: deps['@deepseek-ai/dsh-workspace-changes'] = '0.4.0-rc.2'
 deps[bundle_name] = 'link:' + bundle_dir
 json.dump(pkg, open(path, 'w'), indent=2)
 open(path, 'a').write('\n')

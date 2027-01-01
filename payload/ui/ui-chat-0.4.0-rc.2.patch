@@ -3709,13 +3709,13 @@ diff -ruN a/src/client/chat/plugin-row-guard.module.css b/src/client/chat/plugin
 +++ b/src/client/chat/plugin-row-guard.module.css	2026-12-27 02:08:43.391281311 +0800
 @@ -0,0 +1,37 @@
 +/*
-+ * Targeted UI guard for the rebuilt ui-chat client (DSH 0.4.0-rc.1 pinned).
++ * Targeted UI guard for the rebuilt ui-chat client (DSH 0.4.0-rc.2 pinned).
 + *
 + * Why: `turn-resident-timeline` is the vendored cost-guard Timeline and must stay
-+ * loaded. DSH 0.4.0-rc.1 has no row-level lock API, so its generic plugin-row
++ * loaded. DSH 0.4.0-rc.2 has no row-level lock API, so its generic plugin-row
 + * switch is hidden here instead of changing any DSH installation file.
 + *
-+ * Selector basis (pinned DSH 0.4.0-rc.1):
++ * Selector basis (pinned DSH 0.4.0-rc.2):
 + * - @deepseek-ai/dsh-client-ui-plugin-manager/src/client/PluginManagerPage.tsx:345
 + *   renders `<li className={css.row} data-plugin-row={row.entryId ?? row.rowId}>`.
 + *   `entryId` is the Cordis Loader entry id, not the bare row id: a bundle
@@ -3727,7 +3727,7 @@ diff -ruN a/src/client/chat/plugin-row-guard.module.css b/src/client/chat/plugin
 + * - PluginManagerPage.tsx:367 renders the row toggle via RowSwitch (lines 254-272),
 + *   whose Switch primitive renders the row's only `button[role="switch"]`.
 + * - The manager page is rendered in the main document (no shadow root in the
-+ *   0.4.0-rc.1 client shell); DSH's DocumentStyles installs this stylesheet in
++ *   0.4.0-rc.2 client shell); DSH's DocumentStyles installs this stylesheet in
 + *   that same document, so the rule takes effect without shadow-root traversal.
 + *
 + * Hiding with `display: none` removes the switch from the accessibility tree,
@@ -4009,7 +4009,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': '常驻单轮 Host 核心',
 +  'resident.settings.always.host.desc': 'parked 生命周期、事件入口、输出台账、turn_resident_* 工具与最终报告协议；随插件启用，不可单独关闭。',
 +  'resident.settings.always.timeline.label': '费用防护时间线（内置守卫）',
-+  'resident.settings.always.timeline.desc': '内置补丁的官方 Timeline 0.4.0-rc.1：parked 暂停、重试上限与诊断，防止长轮次空转费用；始终开启，不提供独立开关。',
++  'resident.settings.always.timeline.desc': '内置补丁的官方 Timeline 0.4.0-rc.2：parked 暂停、重试上限与诊断，防止长轮次空转费用；始终开启，不提供独立开关。',
 +  'resident.settings.always.watcher.label': '常驻 Watcher 与 Sentinel 兼容',
 +  'resident.settings.always.watcher.desc': '持久 Host watcher 与 sentinel 0.16/0.17 兼容投递；随插件启用，不可单独关闭。',
 +  'resident.settings.always.uiChat.label': '长轮次界面（过程收纳与内部轮次）',
@@ -4115,7 +4115,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4211,7 +4211,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4306,7 +4306,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4401,7 +4401,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4496,7 +4496,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4591,7 +4591,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4686,7 +4686,7 @@ diff -ruN a/src/client/locale.ts b/src/client/locale.ts
 +  'resident.settings.always.host.label': 'Resident turn host',
 +  'resident.settings.always.host.desc': 'Parked lifecycle, event ingress, output ledger, turn_resident_* tools and final-report protocol; always on with the plugin.',
 +  'resident.settings.always.timeline.label': 'Cost-guard Timeline (built-in guard)',
-+  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.1 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
++  'resident.settings.always.timeline.desc': 'Vendored official Timeline 0.4.0-rc.2 with parked pause, bounded retries and diagnostics that prevent idle-turn cost leaks; always on, no separate switch.',
 +  'resident.settings.always.watcher.label': 'Turn watcher & sentinel compatibility',
 +  'resident.settings.always.watcher.desc': 'Persistent Host watchers and sentinel 0.16/0.17 compatibility delivery; always on with the plugin.',
 +  'resident.settings.always.uiChat.label': 'Long-turn interface (process folding & internal rounds)',
@@ -4821,7 +4821,7 @@ diff -ruN a/src/client/resident/resident-turn.ts b/src/client/resident/resident-
 +++ b/src/client/resident/resident-turn.ts	2026-12-27 02:08:43.392281335 +0800
 @@ -0,0 +1,786 @@
 +/**
-+ * Turn-resident two-level process projection (DSH 0.4.0-rc.1 contract v1).
++ * Turn-resident two-level process projection (DSH 0.4.0-rc.2 contract v1).
 + * Reads only durable session events: standard interaction events plus
 + * `plugin:turn-resident/turn` and `plugin:turn-resident/final-report`.
 + */

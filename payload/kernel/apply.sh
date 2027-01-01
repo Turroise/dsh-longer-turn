@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce the patched agent-loop bundle from the installed 0.4.0-rc.1 original
+# Reproduce the patched agent-loop bundle from the installed 0.4.0-rc.2 original
 # plus the packaged unified diff. Writes only to the requested output path;
 # never modifies the installed package.
 # Usage: apply.sh <output-index.js>
@@ -28,12 +28,24 @@ fi
 [ -n "$DSH_INSTALL_DIR" ] || { echo "DSH installation not found; set DSH_INSTALL_DIR=<dir>" >&2; exit 2; }
 SRC="$DSH_INSTALL_DIR/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js"
 if [ ! -f "$SRC" ]; then SRC="$DSH_INSTALL_DIR/../dsh-agent-loop/lib/index.js"; fi
-PATCH="$HERE/agent-loop-0.4.0-rc.1.patch"
+PATCH="$HERE/agent-loop-0.4.0-rc.2.patch"
 OUT=$1
 
 if [ ! -f "$SRC" ]; then
   echo "installed agent-loop source not found: $SRC" >&2
   exit 3
+fi
+PKG_JSON="$(cd "$(dirname "$SRC")/.." && pwd)/package.json"
+if [ -f "$PKG_JSON" ]; then
+  FOUND_VERSION=$(python3 - "$PKG_JSON" <<'PYV' 2>/dev/null || true
+import json, sys
+print(json.load(open(sys.argv[1])).get("version", ""))
+PYV
+)
+  if [ "$FOUND_VERSION" != "0.4.0-rc.2" ]; then
+    echo "expected official dsh-agent-loop 0.4.0-rc.2 at $SRC, found ${FOUND_VERSION:-unknown}" >&2
+    exit 4
+  fi
 fi
 mkdir -p "$(dirname "$OUT")"
 cp "$SRC" "$OUT"
