@@ -23,13 +23,13 @@ v0.0.8（候选）中，主代理/root 会话 ON 的新 turn 先以 **standby** 
 - **契约不变**：`turn_resident_finish`、`turn_resident_status`、`/long-turn`、设置、Timeline 与 UI。
 - **验证（隔离 DSH 0.4.0-rc.2）**：Host core **237/237**（新增 `standby-explicit-wait` 10 项、`standby-wait-negatives` 7 项）+ final-exposure **24/24**。真实 profile live v0.1.5：**NOT_RUN**（待安装+重启）；v0.1.4 历史真机 22/22；v0.1.4 从未发布，由 v0.1.5 取代。
 
-## v0.1.4：DSH 0.4.0-rc.2 适配（候选 2026-12-27；未发布，由 v0.1.5 取代；契约不变）
+## v0.1.4：DSH 0.4.0-rc.1 适配（候选 2026-12-27；未发布，由 v0.1.5 取代；契约不变）
 
-- **基线迁移**：DSH 0.4.0-rc.2；`agent-loop`/`timeline` 内核重新基线（补丁重放到 0.4 源码；Timeline 0.4 client + `dsh-auxiliary-model` peer）；`ui-chat` 重基线到 0.4 上游 + 本插件改动；`engines.dsh >=0.4.0-rc.2 <0.4.0`；旧 rc.5 kernel/patch 移除。
+- **基线迁移**：DSH 0.4.0-rc.1；`agent-loop`/`timeline` 内核重新基线（补丁重放到 0.4 源码；Timeline 0.4 client + `dsh-auxiliary-model` peer）；`ui-chat` 重基线到 0.4 上游 + 本插件改动；`engines.dsh >=0.4.0-rc.1 <0.4.0`；旧 rc.5 kernel/patch 移除。
 - **Host 0.4 API**：`attached` 前景 job 不计入异步 hold；不再依赖 `agentLoop.create`/agent-carrier。
 - **Timeline auxiliary-model**：使用 `AuxiliaryModel` 与 `config.reasoningEffort`；旧 `reportReasoningEffort` 会被带迁移提示拒绝。
 - **契约不变**：`registerFinishGuard`、state/stop/finish、Timeline 工具与无提醒停点行为；`dsh-agent-factory` 0.0.10（兼容 0.0.8+）集成不变。
-- **验证**：Host 220/220 + 24/24；UI 234/234；verify 22/22；watcher 143/143；配置/打包 26/26；plugin-list 8/8 PASS；joint smoke 22/22 + 22/22 PASS（隔离 0.4.0-rc.2）。真实 profile live v0.1.4：候选时为 NOT_RUN；随后在 DSH 0.4.0-rc.2 真机安装并 **PASS 22/22**（2026-12-27；历史记录，从未发布）。
+- **验证**：Host 220/220 + 24/24；UI 234/234；verify 22/22；watcher 143/143；配置/打包 26/26；plugin-list 8/8 PASS；joint smoke 22/22 + 22/22 PASS（隔离 0.4.0-rc.1）。真实 profile live v0.1.4：候选时为 NOT_RUN；随后在 DSH 0.4.0-rc.1 真机安装并 **PASS 22/22**（2026-12-27；历史记录，从未发布）。
 
 ## v0.1.3 final（2026-12-26 已发布）：DSH 0.3.0-rc.5、无提醒停点、waitIntent 修复、registerFinishGuard、dsh-agent-factory 0.0.8（最终候选 2026-12-26；含未发布的 v0.1.2）
 

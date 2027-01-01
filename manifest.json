@@ -1,7 +1,7 @@
 {
   "package": "dsh-longer-turn",
   "packageVersion": "0.1.5",
-  "generatedAt": "2027-01-01T11:24:00Z",
+  "generatedAt": "2027-01-01T12:05:45Z",
   "pins": {
     "dsh": "0.4.0-rc.2",
     "dsh-longer-turn": "0.1.5",
@@ -1876,7 +1876,7 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "db6563010a7b4ed45dfe36d1dc0c1d5cecfd5ef716303074e5eef56d966e25b5",
+      "sha256": "c2efe6eee95b409daaabd086c28055dae33e6eb9515d087a5d3e89839a3777e7",
       "bytes": 19712,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
@@ -1904,14 +1904,14 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "c43c422ac286b9fba28b48341e1d7fa52adbf2fa836e847a27bca712b62b89b4",
+      "sha256": "fb2ee6d734a2ef3d9e4d12e597a01bbc1186070eb5a151d686a5c90191427b0e",
       "bytes": 39977,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "6729cc7418fc002aefe0ea5b70b90619bf0eccedc6c7fac74da805ded26ba370",
+      "sha256": "27242da25e36a8ca7acec6e95ca86b5c8219245f000020de74dc92932fee39af",
       "bytes": 37566,
       "source": "plugin-package/dsh-longer-turn (bundle package)",
       "role": "bundle"
@@ -3830,13 +3830,13 @@
     },
     {
       "path": "README.en.md",
-      "sha256": "1f829730127126988b28a737434370a3ec941b9f925874a6de281b4e9a7d5179",
-      "bytes": 14170
+      "sha256": "2347a352eec386a31cd07884ed06f8cfb92a40dfca8317d5458c207d90e67945",
+      "bytes": 14520
     },
     {
       "path": "README.md",
-      "sha256": "b69b618c8380bd5d49bf380885127e158fbf1af923dca685e644fffe7fddc644",
-      "bytes": 12723
+      "sha256": "a297895b585aa319daf409fb5ebecf3e4c663ac04caa22e88870c3f4de4b745b",
+      "bytes": 13068
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -5210,7 +5210,7 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/README.md",
-      "sha256": "db6563010a7b4ed45dfe36d1dc0c1d5cecfd5ef716303074e5eef56d966e25b5",
+      "sha256": "c2efe6eee95b409daaabd086c28055dae33e6eb9515d087a5d3e89839a3777e7",
       "bytes": 19712
     },
     {
@@ -5230,12 +5230,12 @@
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.md",
-      "sha256": "c43c422ac286b9fba28b48341e1d7fa52adbf2fa836e847a27bca712b62b89b4",
+      "sha256": "fb2ee6d734a2ef3d9e4d12e597a01bbc1186070eb5a151d686a5c90191427b0e",
       "bytes": 39977
     },
     {
       "path": "plugin-package/dsh-longer-turn/docs/DETAIL.zh.md",
-      "sha256": "6729cc7418fc002aefe0ea5b70b90619bf0eccedc6c7fac74da805ded26ba370",
+      "sha256": "27242da25e36a8ca7acec6e95ca86b5c8219245f000020de74dc92932fee39af",
       "bytes": 37566
     },
     {

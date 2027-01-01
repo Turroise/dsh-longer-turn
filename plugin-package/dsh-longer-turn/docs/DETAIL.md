@@ -23,13 +23,13 @@ In v0.0.8 (candidate), a main/root session ON turn starts in **standby** (native
 - **Contracts unchanged:** `turn_resident_finish`, `turn_resident_status`, `/long-turn`, settings, Timeline and UI.
 - **Verification (isolated on DSH 0.4.0-rc.2):** Host core **237/237** (new `standby-explicit-wait` 10 checks, `standby-wait-negatives` 7 checks) + final-exposure **24/24**. Real profile live v0.1.5: **NOT_RUN** (pending install + restart); v0.1.4 real live 22/22 is historical. v0.1.4 was never released and is superseded by v0.1.5.
 
-## v0.1.4: DSH 0.4.0-rc.2 adaptation (candidate 2026-12-27; never released, superseded by v0.1.5; no contract change)
+## v0.1.4: DSH 0.4.0-rc.1 adaptation (candidate 2026-12-27; never released, superseded by v0.1.5; no contract change)
 
-- **Baseline move:** DSH 0.4.0-rc.2; `agent-loop`/`timeline` kernel overlays rebased (patch replayed on 0.4 sources; Timeline 0.4 client + `dsh-auxiliary-model` peer); `ui-chat` rebased to the 0.4 upstream + plugin changes; `engines.dsh >=0.4.0-rc.2 <0.4.0`; rc.5 kernel and ui-chat patch removed.
+- **Baseline move:** DSH 0.4.0-rc.1; `agent-loop`/`timeline` kernel overlays rebased (patch replayed on 0.4 sources; Timeline 0.4 client + `dsh-auxiliary-model` peer); `ui-chat` rebased to the 0.4 upstream + plugin changes; `engines.dsh >=0.4.0-rc.1 <0.4.0`; rc.5 kernel and ui-chat patch removed.
 - **Host 0.4 API:** `attached` foreground jobs are excluded from async holds; no `agentLoop.create`/agent-carrier references remain.
 - **Timeline auxiliary-model:** uses `AuxiliaryModel` and `config.reasoningEffort`; legacy `reportReasoningEffort` is rejected with a migration hint.
 - **Unchanged contracts:** `registerFinishGuard`, state/stop/finish, Timeline tools and the no-reminder stop architecture; dsh-agent-factory 0.0.10 (0.0.8+ compatible) integration.
-- **Verification:** Host 220/220 + 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8 PASS; joint smoke 22/22 + 22/22 PASS (isolated 0.4.0-rc.2). Real profile live v0.1.4: NOT_RUN at candidate time; later live-installed on DSH 0.4.0-rc.2 with **PASS 22/22** (2026-12-27; historical, never released).
+- **Verification:** Host 220/220 + 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8 PASS; joint smoke 22/22 + 22/22 PASS (isolated 0.4.0-rc.1). Real profile live v0.1.4: NOT_RUN at candidate time; later live-installed on DSH 0.4.0-rc.1 with **PASS 22/22** (2026-12-27; historical, never released).
 
 ## v0.1.3 final (released 2026-12-26): DSH 0.3.0-rc.5, no-reminder stops, waitIntent fix, registerFinishGuard, dsh-agent-factory 0.0.8 (final candidate 2026-12-26; includes unreleased v0.1.2)
 

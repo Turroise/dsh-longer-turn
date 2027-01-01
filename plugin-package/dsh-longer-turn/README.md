@@ -59,13 +59,13 @@ This bundle nests turns triggered by external messages for the same user goal as
 - **Contracts unchanged:** `turn_resident_finish`, `turn_resident_status`, `/long-turn`, settings, lazy auto-hold/human-steer promotion, Timeline and UI are unchanged; tool/API contract stays the same.
 - **Verification (isolated on DSH 0.4.0-rc.2):** Host core **237/237** + final-exposure **24/24**, including `standby-explicit-wait` (10 checks) and `standby-wait-negatives` (7 checks). Real profile live v0.1.5: **NOT_RUN** (pending install + restart); v0.1.4 real profile live 22/22 is historical (never released; superseded by v0.1.5).
 
-## v0.1.4 (candidate 2026-12-27; never released; superseded by v0.1.5): DSH 0.4.0-rc.2 adaptation (no contract change)
+## v0.1.4 (candidate 2026-12-27; never released; superseded by v0.1.5): DSH 0.4.0-rc.1 adaptation (no contract change)
 
-- **DSH 0.4.0-rc.2 baseline:** kernel overlays rebased to `agent-loop-0.4.0-rc.2` and `timeline-0.4.0-rc.2` (patches replayed on the 0.4 sources; Timeline carries the 0.4 client and the new `@deepseek-ai/dsh-auxiliary-model` peer); rebuilt `ui-chat` rebased to the 0.4 upstream sources plus the same plugin changes; `engines.dsh: >=0.4.0-rc.2 <0.4.0`; old rc.5 payloads/patch removed.
+- **DSH 0.4.0-rc.1 baseline:** kernel overlays rebased to `agent-loop-0.4.0-rc.1` and `timeline-0.4.0-rc.1` (patches replayed on the 0.4 sources; Timeline carries the 0.4 client and the new `@deepseek-ai/dsh-auxiliary-model` peer); rebuilt `ui-chat` rebased to the 0.4 upstream sources plus the same plugin changes; `engines.dsh: >=0.4.0-rc.1 <0.4.0`; old rc.5 payloads/patch removed.
 - **Host 0.4 API adaptation:** `job.attached === true` foreground jobs are no longer counted as async holds (only detached/background running/stopping jobs keep a resident turn parked); no `agentLoop.create`/agent-carrier dependence remains.
 - **Auxiliary-model Timeline compatibility:** the patched Timeline uses the 0.4 `AuxiliaryModel` service (`config.reasoningEffort`; the old `reportReasoningEffort` field is rejected with a migration message).
 - **Contracts unchanged:** `turnResident.registerFinishGuard(id, fn)`, state/stop/finish semantics, Timeline tools, and the no-reminder stop architecture (`autoFinishWhenUndecided`, cost-gate exception, `implicit-complete`, `finish-summary-rejected`) behave the same; `dsh-agent-factory` 0.0.10 (0.0.8+ compatible) integration is unchanged.
-- **Verification (isolated on DSH 0.4.0-rc.2):** Host core 220/220 + final-exposure 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8; joint shadow smoke 22/22 + 22/22. Real profile live v0.1.4: NOT_RUN at candidate time; later live-installed on DSH 0.4.0-rc.2 with **PASS 22/22** (2026-12-27; historical, never released).
+- **Verification (isolated on DSH 0.4.0-rc.1):** Host core 220/220 + final-exposure 24/24; UI 234/234; verify 22/22; watcher 143/143; config/packaging 26/26; plugin-list 8/8; joint shadow smoke 22/22 + 22/22. Real profile live v0.1.4: NOT_RUN at candidate time; later live-installed on DSH 0.4.0-rc.1 with **PASS 22/22** (2026-12-27; historical, never released).
 
 ## v0.1.3 final (released 2026-12-26): DSH 0.3.0-rc.5, no-reminder stops, waitIntent fix, registerFinishGuard, dsh-agent-factory 0.0.8
 
