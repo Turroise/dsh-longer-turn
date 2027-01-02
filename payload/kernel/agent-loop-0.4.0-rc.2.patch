@@ -143,7 +143,7 @@
 +			} catch {
 +				decision = "native";
 +			}
-+			if (this.pendingStop !== null || decision === "force") {
++			if (decision === "force" || (this.pendingStop !== null && decision !== "native")) {
 +				this.pendingStop = null;
 +				try {
 +					if (!options.keepInbox) this.inbox.clear();
@@ -281,3 +281,14 @@
  					return result.concluded ? { kind: "completed" } : null;
  				} catch (error) {
  					if (!(error instanceof ToolBatchExecutionError)) throw error;
+@@ -1364,6 +1566,10 @@
+ 				failures.push(error);
+ 			}
+ 			try {
++				if (machine && typeof machine.parkInboxOff === "function") {
++					machine.parkInboxOff();
++					machine.parkInboxOff = null;
++				}
+ 				await machine?.scope.dispose();
+ 			} catch (error) {
+ 				failures.push(error);

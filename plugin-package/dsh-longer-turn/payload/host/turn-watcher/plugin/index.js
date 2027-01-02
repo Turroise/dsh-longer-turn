@@ -1,11 +1,10 @@
 /**
- * dsh-turn-watcher Host plugin (DSH 0.3.0-rc.2).
+ * dsh-turn-watcher Host plugin (DSH 0.4.0-rc.2).
  *
  * Provides:
  * - `ctx.watchers`: persistent Host watcher service (file/directory, process,
  *   port, command, HTTP, time/timeout, webhook). Probes run on the Host and
- *   never call a model; triggered events go through `ctx.turnResident.deliverEvent`
- *   (work/shared/CONTRACT.md §5).
+ *   never call a model; triggered events go through `ctx.turnResident.deliverEvent`.
  * - `ctx.sentinelCompat`: dsh-sentinel 0.16/0.17 sidecar compatibility layer
  *   that routes fired batches of resident sessions into the same turn with the
  *   original `{ kind: 'sentinel', watchIds }` source.
@@ -91,15 +90,26 @@ export function apply(ctx, config = {}) {
   // process when compat already delivered the same fired batch into the
   // resident turn (in-process guard on agent.followup; sentinel then clears
   // pendingWakeups and persists its delivered watermark).
-  const followupRestorers = []
+  const followupRestorers = new Map()
   const stopAgentCreated = ctx.on('agent/created', ({ agent }) => {
     if (!agent) return
     try {
+      const prev = followupRestorers.get(agent)
+      if (typeof prev === 'function') {
+        try { prev() } catch { /* contained */ }
+      }
       const restore = installSentinelFollowupSuppression(agent, compat, logger)
-      if (typeof restore === 'function') followupRestorers.push(restore)
+      if (typeof restore === 'function') followupRestorers.set(agent, restore)
     } catch (error) {
       logger(`followup suppression install failed: ${String(error)}`)
     }
+  })
+  const stopAgentDisposed = ctx.on('agent/disposed', ({ agent }) => {
+    if (!agent) return
+    const restore = followupRestorers.get(agent)
+    if (restore === undefined) return
+    followupRestorers.delete(agent)
+    try { restore() } catch { /* contained */ }
   })
 
   const startPromise = (async () => {
@@ -259,9 +269,11 @@ export function apply(ctx, config = {}) {
 
   ctx.effect(() => async () => {
     try { stopAgentCreated() } catch { /* contained */ }
-    for (const restore of followupRestorers.splice(0)) {
+    try { stopAgentDisposed() } catch { /* contained */ }
+    for (const restore of followupRestorers.values()) {
       try { restore() } catch { /* contained */ }
     }
+    followupRestorers.clear()
     for (const dispose of tools.splice(0)) {
       try { dispose() } catch { /* contained */ }
     }

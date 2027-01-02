@@ -30,7 +30,7 @@ module.exports = __toCommonJS(index_exports);
 // source/ui-chat/client/apply.ts
 var import_dsh_client_store8 = require("@deepseek-ai/dsh-client-store");
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-util-workspace-path/lib/index.js
+// node_modules/@deepseek-ai/dsh-util-workspace-path/lib/index.js
 var FILE_ADDRESS_PREFIX = "dsh-resource://file/";
 function encodeSegment(segment) {
   return encodeURIComponent(segment).replace(/%3A/gi, ":");
@@ -439,7 +439,7 @@ var ChatAside = (0, import_react2.memo)(function ChatAside2({ renderSlot }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: ChatView_default.asideSlot, "data-chat-aside": "", children: renderSlot("conversation.chat.aside", {}) });
 });
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-brand/lib/index.js
+// node_modules/@deepseek-ai/dsh-brand/lib/index.js
 function brandString(value) {
   return value;
 }
@@ -447,7 +447,7 @@ function brandNumber(value) {
   return value;
 }
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-session/lib/types/surface.js
+// node_modules/@deepseek-ai/dsh-session/lib/types/surface.js
 var SURFACE_EVENT_TYPES = /* @__PURE__ */ new Set([
   "system/message",
   "developer/message",
@@ -468,7 +468,7 @@ function isReplacementSurfaceEvent(event) {
   return isSurfaceEvent(event) && event.surfaceOp !== "append";
 }
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-session/lib/types/types.js
+// node_modules/@deepseek-ai/dsh-session/lib/types/types.js
 function SessionSeq(value) {
   if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) {
     throw new TypeError(`SessionSeq must be a non-negative safe integer, got ${String(value)}`);
@@ -4065,7 +4065,7 @@ function FileOpenErrorDialog({
 // source/ui-chat/client/chat/ChatFlow.tsx
 var import_react28 = require("react");
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-util-values/lib/index.js
+// node_modules/@deepseek-ai/dsh-util-values/lib/index.js
 var SIMPLE_ESCAPES = {
   '"': '"',
   "\\": "\\",
@@ -14459,7 +14459,7 @@ function registerTurnProcess(ctx) {
   });
 }
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-llm/lib/types/error.js
+// node_modules/@deepseek-ai/dsh-llm/lib/types/error.js
 var LLM_FAILURE_CODES = {
   ABORTED: {},
   ACCOUNT_QUOTA: {},
@@ -14523,7 +14523,7 @@ var STRUCTURED_CONTEXT_OVERFLOW = new RegExp(String.raw`(?:^|[^a-z0-9])context[\
 var TOO_LARGE_FOR_CONTEXT = new RegExp(String.raw`\b(?:request|prompt|input|messages?)\s+(?:is\s+|are\s+)?` + String.raw`too\s+(?:large|long)\s+for\s+(?:(?:this|the)\s+)?` + String.raw`(?:model(?:'s)?\s+)?context(?:\s+window)?\b`, "i");
 var EXCEEDS_MODEL_CONTEXT = new RegExp(String.raw`\b(?:input|prompt|request|messages?)\b.{0,40}` + String.raw`\b(?:exceed(?:s|ed)?|overflows?|is\s+larger\s+than)\b.{0,40}` + String.raw`\b(?:the\s+)?(?:model(?:'s)?\s+)?context(?:\s+(?:length|window))?\b`, "i");
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-llm/lib/types/assistant-stream.js
+// node_modules/@deepseek-ai/dsh-llm/lib/types/assistant-stream.js
 function lastAssistantStreamChunk(stream, type) {
   for (let index = stream.length - 1; index >= 0; index -= 1) {
     const record3 = stream[index];
@@ -14533,7 +14533,7 @@ function lastAssistantStreamChunk(stream, type) {
   return void 0;
 }
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/dsh-token-meter/lib/types/turn-usage.js
+// node_modules/@deepseek-ai/dsh-token-meter/lib/types/turn-usage.js
 function isCount(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
@@ -15606,7 +15606,7 @@ function ResidentSettings({ residentSettings, t }) {
 // source/ui-chat/client/settings/TranscriptViewRow.tsx
 var import_react48 = require("react");
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/cosmokit/lib/index.js
+// node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
   return value === null || value === void 0;
 }
@@ -15831,7 +15831,7 @@ var Time;
   Time2.template = template;
 })(Time || (Time = {}));
 
-// ../work/adapt-0.4.0-rc.1/node_modules/@deepseek-ai/schemastery/lib/index.mjs
+// node_modules/@deepseek-ai/schemastery/lib/index.mjs
 var kSchema = Symbol.for("schemastery");
 var kValidationError = Symbol.for("ValidationError");
 globalThis.__schemastery_index__ ??= 0;

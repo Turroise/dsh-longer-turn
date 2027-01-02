@@ -1,145 +1,128 @@
 [简体中文](README.md) | [English](README.en.md)
 
-# DSH Longer Turn（长任务常驻）
+# dsh-longer-turn（长任务常驻）
 
-为 DeepSeek Harness（DSH 0.4.0-rc.2）提供事件驱动的长轮次常驻与可折叠任务容器呈现。
+为 DeepSeek Harness（DSH **0.4.0-rc.2**）提供事件驱动的单轮长任务常驻执行与两级可折叠过程呈现。
 
-> **当前树：v0.1.5 候选（DSH 0.4.0-rc.2）**。最新发布仍 **v0.1.3**；v0.1.4 从未发布、由 v0.1.5 取代（已包含其 DSH 0.4 适配）；v0.1.5 尚未发布；真实 profile 已安装并重启，5 行 active，完整 102/103 功能验收 NOT_RUN（待续）。说明见 [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases) 与 [v0.1.5](docs/releases/v0.1.5.md)（[v0.1.4 归档](docs/releases/v0.1.4.md)）。
+> **最新版本：v0.2.0**（2027-01-02） · 兼容 **DSH 0.4.0-rc.2** · 完整版本历史见 [GitHub Releases](https://github.com/Turroise/dsh-longer-turn/releases)
 
-## 速览
+## 缘起
 
-| 项目 | 值 |
-| --- | --- |
-| DSH 基线 | **0.4.0-rc.2**；补丁官方包：`dsh-agent-loop`、`dsh-client-ui-chat`、`dsh-timeline`（全部 0.4.0-rc.2）；`engines.dsh >=0.4.0-rc.2 <0.4.0` |
-| 侵入级别 | 最小内核补丁 + Host 插件 + 重建 `ui-chat` + 内置修补 Timeline；只写 profile 依赖/bundles/软链/patch |
-| 隔离试用 | `bash scripts/install.sh --dsh-home /tmp/dsh-longer-turn-home --profile web --fresh-profile --shadow /tmp/dsh-longer-turn-shadow --with-theme` |
-| 可逆性 | 安装前备份 profile；`rollback.sh` 回滚 |
+在 DSH 中处理持续时间较长的任务时，子代理汇报、后台任务完成、监视器触发或人工补充等外部消息到达时，上一轮对话往往已经结束，整个任务被切分成许多分散的轮次。回看过程需要跨多个轮次拼凑上下文。
 
-## Before / After
+`dsh-longer-turn` 将同一目标下的外部事件收拢为同一个长轮次里的内部轮次：等待期间不轮询、不消耗额外模型请求；任务完成后收起过程、只保留面向用户的最终总结，展开即可查看完整推理、工具输出与卡片记录。
 
-| 维度 | Before（原生 DSH） | After（本插件） |
+## 核心能力与对比
+
+- **按需常驻（standby → resident）**：普通单步对话零额外开销，仅在出现本轮异步等待源、显式等待请求、人工补充或 `/long-turn` 时升级为长轮次。
+- **事件驱动等待与无提醒停点**：后台任务、子代理、监视器与已注册外部探测源存活期间静默停驻（零模型请求）；无等待源且末步为可见纯文本时自动收口。
+- **优雅停止与断点恢复**：首次停止进入 `draining` 并输出纯文本收尾汇报，二次停止或强制停止立即中止；60 秒超时自动兜底；关键节点写入本地检查点。
+- **内置费用防护时间线与两级折叠 UI**：内置修补版 Timeline 在会话停驻时暂停区间报告，失败重试采用有界指数退避（上限 15 分钟）；前端按事件收拢过程，运行与等待中保持展开，完成后自动折叠。
+- **低耦合扩展协议**：通过 `registerHoldProbe(id, fn, options)`、`registerWakeSource(sourceKind)`、`registerFinishGuard(id, fn)` 与 `notifyHoldChanged(sessionId)` 对接协作插件，核心不再硬编码外部插件名。
+
+| 维度 | 原生 DSH | 使用本插件后 |
 | --- | --- | --- |
-| turn 组织 | 外部消息到达时 turn 往往已结束，长任务被切成多个 turn | 同一目标的外部事件收进同一长轮次的内部轮次 |
-| 过程呈现 | 过程分散、各自折叠 | 外层容器统一收纳；内部轮次可展开，完成后收起留报告 |
-| 完成边界 | 模型停下即结束 | resident 由 `finish` + 纯文本总结结束；standby 原生结束 |
-
-## 核心能力与边界
-
-**能力**
-- **DSH 0.4.0-rc.2 适配**：agent-loop/Timeline/ui-chat 重基线；Host 将 `attached` 前景 job 排除出异步 hold；Timeline 兼容 0.4 `auxiliary-model`；契约不变：`registerFinishGuard`、state/stop/finish、Timeline 工具、无提醒停点。
-- **Lazy standby 与 `/long-turn`**：主代理 ON 新 turn 先 standby，普通回复原生 1 步结束；仅 `/long-turn`、本轮异步 hold、人工注入，或 native standby 中合法的显式 `turn_resident_wait`（先升级同一 turn 再等待；无效请求不升级）升级 resident。
-- **中间轮阶段记录 + 最终仅本长轮次**：中间轮 2–4 短点；最终只综合当前长轮次；`ledgerDigest` 按当前 turn 过滤。
-- **显式完成 / 子句级自然结束**：`finish`（`complete`/`gate`）+ 纯文本终报；子句级自然结束（human only）→ `user-natural-end`；隐藏 `user-end`；同 turn；finish 保留 holds。
-- **无提醒停点**：有 owned holds 且未 finish/wait → 静默 auto-park（不注入提示/不额外调模型；`autoFinishWhenUndecided=true` 且末步可见纯文本 → `undecided-auto-finish`；cost-gate probe 例外仍 auto-park）。无 hold：末步纯文本 0 工具 → `implicit-complete`；tool-only/空停点 fail-open `no-visible-completion`；finalizing 不合规 → fail-open `finish-summary-rejected`。`waitIntent` 不被合成上下文快照清空。
-- **`registerFinishGuard`**：`turnResident.registerFinishGuard(id, fn)` 在 `turn_resident_finish` 同调用内按序运行（同步/异步）；拒绝为普通工具结果，抛错 fail-open；`dsh-agent-factory` 0.0.10（兼容 0.0.8+）已接入。
-- **优雅停止 / 持久化 / Timeline**：首停 `draining` + 收尾总结，二次/force 强停，60s fail-open；standby/OFF/child 原生直停；checkpoint/重启恢复；compaction 无自动注入；历史 digest 隐藏；费用防护 Timeline 始终加载。
-- **dsh-bridge 跨会话连续性**：Sub→Lead `dsh-bridge`/`relay`；Lead→Sub 普通 user 气泡；async wake；`probe:dsh-bridge` 参与 wait/30s recheck/holds-gone；`notifyHoldChanged(sessionId)` 仅在无 awaitUser/timeout 时同 turn 唤醒。
-- **UI 与协议**：逐事件折叠；running/waiting 保持展开，仅 completed/interrupted 默认折叠；隐藏 `user-end`；设置页三张可展开组件卡与中文名；保留 `finish`/`wait`/`status`/`/long-turn`。
-
-**边界与范围声明**
-- 聚焦降低阅读/回看成本、改善主代理工作流；开关由用户选择。**不声明**提升完成率/交付质量/省钱。
-- 仅主代理/root 启用主轮次；子代理/子会话（含 AgentTeams 成员）仅普通 turn 与可选指引。
-- OFF/未启用、全局 OFF 保持原生；全局 OFF 为 master gate（fail-open、`/long-turn` 拒绝）。
-- **Breaking（相对 v0.0.7）**：旧 manual 工具/协议移除；`subagentDecisionProtocol` 默认 ON→OFF；旧 patch 残留 `turn-resident` `config:` 需清理（安装器清 profile；home patch 只读警告）。
+| 长任务组织 | 外部消息常拆开多个独立 turn | 同一目标的外部事件收纳进同一长轮次 |
+| 过程呈现 | 工具与回复分散展示 | 外层容器统一收纳，完成后折叠保留终报 |
+| 完成与停止 | 停下即结束，停止直接中止 | 常驻轮次显式收口；首次停止先收尾总结，再次强停 |
+| 关闭 / 卸载 | 原生行为 | 恢复原生 `agent-loop`、Timeline 与 `ui-chat`，无残留 |
 
 ## 快速开始
 
-前置：DSH **0.4.0-rc.2**、Node ≥ 20、Python 3、`patch`；可选 `dsh-claude-style` 0.23.2–0.23.5。
+**环境要求**：DSH **0.4.0-rc.2**、Node.js **≥ 22**、Python 3、`patch`；可选主题 `dsh-claude-style` 0.23.2–0.23.5。
 
-### 1. 隔离试用
+### 1. 隔离试用（可选，不影响现有配置）
 
 ```bash
-git clone https://github.com/Turroise/dsh-longer-turn.git && cd dsh-longer-turn
+git clone https://github.com/Turroise/dsh-longer-turn.git
+cd dsh-longer-turn
 bash scripts/install.sh --dsh-home /tmp/dsh-longer-turn-home --profile web --fresh-profile \
   --shadow /tmp/dsh-longer-turn-shadow --with-theme
 ```
 
-`--shadow` 生成一次性 UI 运行时，`--fresh-profile` 用最小 profile；不碰真实 `~/.dsh`。
-
-### 2. 真实安装
+### 2. 安装与启用
 
 > [!IMPORTANT]
-> 真实安装会写 `~/.dsh/profiles/web` 并可能触发热重载/中断 turn。先备份、确认无活跃长任务，仅用户批准后传 `--allow-real-profile`。安装器不改全局 DSH；重启由用户/宿主执行。
+> 安装会写入目标 DSH profile 并可能触发热重载。建议先备份配置并确认当前没有活跃长任务，再传入 `--allow-real-profile` 确认写入真实 profile。安装完成后重启 `dsh web` 并刷新浏览器生效。
 
 ```bash
-bash scripts/install.sh --dsh-home "$HOME/.dsh" --profile web --allow-real-profile  # 之后由宿主重启 dsh web 并刷新浏览器
+bash scripts/install.sh --dsh-home "$HOME/.dsh" --profile web --allow-real-profile
+# 升级已有安装时附加 --upgrade
+bash scripts/install.sh --dsh-home "$HOME/.dsh" --profile web --upgrade --allow-real-profile
 ```
 
-### 3. 日常使用
+安装器会将 `dsh-longer-turn` 排在 `@deepseek-ai/dsh-timeline` 之后，并自动检查/清理旧 profile 中 `turn-resident` 行的残留 `config:`。重启后，在 Plugins 列表应能看到 `dsh-longer-turn` 处于激活状态。
 
-正常派发任务（standby 零开销）；强制长轮次用 `/long-turn <task>`；resident 完成时调用 `turn_resident_finish` 并输出纯文本终报。设置页：Plugins → **Longer Turn**。
+## 使用方法
 
-| 组件 / 入口 | 默认（v0.1.5） | 作用域 | 关闭 / 例外效果 |
+### 1. 在 DSH 中日常使用
+
+1. **正常对话**：主代理新轮次默认以 `standby` 启动，普通问答直接一步结束。
+2. **自动常驻**：启动后台任务、子代理、监视器、调用合法的 `turn_resident_wait` 或收到补充消息时，当前轮次自动升级为 `resident`。
+3. **显式强制**：需要让某轮次从一开始就常驻时，输入 `/long-turn <任务内容>`。
+4. **结束长轮次**：调用 `turn_resident_finish`（`complete` 或 `gate`）并在下一条回复输出无工具的纯文本最终汇报；也可直接用清晰的自然语言句子提出结束本轮。
+5. **停止长轮次**：第一次点击停止进入 `draining` 生成阶段性收尾汇报，第二次立即强停。
+
+### 2. 常用设置与默认值
+
+设置入口：Plugins → **Longer Turn**（通过 `configForms` 热生效；会话开关持久化在会话记录中）。
+
+| 设置项 / 入口 | 默认值 | 作用域 | 说明 |
 | --- | --- | --- | --- |
-| 全局长轮次 `globalLongTurnEnabled` | ON | 所有主代理 | master gate：禁用/fail-open；`/long-turn` 拒绝；ON 恢复（保留会话 opt-out） |
-| 会话开关 | ON | 单个会话 | 立即回退原生；持久化；不影响其它会话 |
-| 子代理协议 `subagentDecisionProtocol` | **OFF** | 仅 DSH 子代理 | OFF 不注入提示、`lead_decision` disabled；不影响 AgentTeams |
-| 未决自动结束 `autoFinishWhenUndecided` | **OFF** | 主代理 resident | OFF：有 owned holds 时静默 auto-park；ON：可见纯文本停点 → `undecided-auto-finish`（最后纯文本即 final，holds 不取消） |
-| `/long-turn` | 命令 | 单轮强制 | 正常 user 气泡；busy 同 turn steer，idle 起 forced turn；不改持久开关/不跨会话；全局 OFF 拒绝 |
-| `turn_resident_finish` | 工具 | resident 主代理 | `complete`/`gate` + 纯文本最终总结；`detach` 只忽略 holds |
-| 手动 resident（v0.0.7） | — | — | **v0.0.8 已移除** `report_submit`/`enable`/`disable` 与 manual 协议 |
+| 全局长轮次（`globalLongTurnEnabled`） | ON | 所有主代理 | 关闭后所有主代理立即回退原生，并拒绝 `/long-turn`；重新开启保留单会话关闭设置 |
+| 会话开关 | ON | 单个会话 | 关闭后仅该会话回退原生 |
+| 子代理决策协议（`subagentDecisionProtocol`） | **OFF** | DSH 子代理 | 开启后注入低打扰协议并启用 `turn_resident_lead_decision` |
+| 未决自动结束（`autoFinishWhenUndecided`） | **OFF** | 主代理常驻 | 关闭时有活跃等待源则静默停驻；开启时末步为可见纯文本则自动结束（标记 `autoParkOnly` 的等待源除外） |
+| 强制长轮次命令（`/long-turn`） | 命令 | 单轮强制 | 不改变持久开关；运行中同轮投递，空闲时启动强制轮次 |
 
-工具用法见 [工具指南](docs/TOOLS.md)。
+完整工具、参数、内置监视与协作插件联动说明见 [docs/TOOLS.md](docs/TOOLS.md)；技术设计与契约见 [DETAIL.zh.md](plugin-package/dsh-longer-turn/docs/DETAIL.zh.md)。
 
-## 回滚 / 卸载
+### 3. 环境变量（可选）
+
+| 环境变量 | 兼容旧名（已弃用） | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `LT_WAIT_RECHECK_MS` | `TR_WAIT_RECHECK_MS` | `30000` | 停驻等待源的兜底复查间隔（毫秒） |
+| `LT_DRAIN_TIMEOUT_MS` | `TR_DRAIN_TIMEOUT_MS` | `60000` | 优雅停止收尾汇报超时时间（毫秒） |
+| `LT_CHECKPOINT_DIR` | `TR_CHECKPOINT_DIR` | `$DSH_HOME/longer-turn/checkpoints` | 检查点落盘目录 |
+
+## 卸载与回滚
 
 > [!WARNING]
-> 回滚前先停止活跃长任务。不要用 Plugins 卸载按钮替代 `scripts/rollback.sh`（不恢复安装备份）。回滚仅恢复活动安装；客户端资源或 profile 变更需重启/刷新。
+> 卸载或回滚前请先停止活跃长任务。请使用下方脚本操作，避免直接点击 Plugins 页面卸载导致安装器备份与侧车状态无法完整还原。
 
 ```bash
+# 回滚安装器改动（默认保留未清空的 watcher-state/ 持久化数据）
 bash scripts/rollback.sh --dsh-home "$HOME/.dsh" --allow-real-profile
+
+# 完整卸载并清除 watcher-state/
+bash scripts/rollback.sh --dsh-home "$HOME/.dsh" --allow-real-profile --purge
 ```
 
-`rollback.sh` 恢复备份 profile、删除软链/shadow 运行时与 `~/.dsh/longer-turn`；回滚后重启 `dsh web`。
+执行完成后重启 `dsh web` 并刷新浏览器，即可恢复 DSH 原生行为。
 
-## <details><summary>工作原理与兼容矩阵</summary>
+## 已知限制与兼容范围
 
-### 架构
-
-DSH 0.4.0-rc.2 无公开扩展点能停驻 turn 或改变整轮折叠。bundle 含：**最小内核补丁**（0.4.0-rc.2 `agent-loop`：parked、优雅停止、wake gate）、**Host 插件**（`turn-resident` + `subagent-protocol.js` + `turn-watcher`）、**重建 `ui-chat`**（0.4.0-rc.2 上游 + 本插件改动）与**内置修补 `dsh-timeline`**（0.4.0-rc.2，`turn-resident-timeline` 替换 `timeline-experimental`：parked 暂停、3 次退避、`finishKind`/`usage`、`AuxiliaryModel`）。host-only 组件行用 `dsh-longer-turn/*` 子路径与 `row-locale`；Timeline/界面行用相对路径（否则 DSH client-modules 不注册浏览器客户端）。安装器暂存 bundle、建软链并加入 `dsh.profile.bundles`。**不要给 `turn-resident` row 加 `config:`**（安装器清理 profile 残留；home patch 只读告警）。parked 不跨重启（checkpoint 只读恢复）。
-
-### 兼容矩阵
-
-| 项目 | 支持 / 验证状态 |
+| 项目 | 说明 |
 | --- | --- |
-| DSH | **0.4.0-rc.2**（`agent-loop`、`ui-chat`、`timeline` 均 0.4.0-rc.2；`engines.dsh >=0.4.0-rc.2 <0.4.0`）；其它版本未验证（已发布 v0.1.3 面向 DSH 0.3.0-rc.5） |
-| 可选主题/集成 | `dsh-claude-style` 0.23.2–0.23.5；`@changfenhuang/dsh-genui` 0.18.2；`dsh-agent-factory` 0.0.10（兼容 0.0.8+）；dsh-Go 报告外露 |
-| 运行时/安装 | Node.js ≥ 20；Python 3；`--shadow`/`--fresh-profile` 隔离；真实 profile 需 `--allow-real-profile` |
-| 不支持 | 非 0.4.0-rc.2 DSH；`dsh-sentinel` 0.16/0.17 之外；无主题时无主题化外观 |
+| DSH 版本 | 精确锁定 **0.4.0-rc.2**（`engines.dsh: "0.4.0-rc.2"`，覆盖 `dsh-agent-loop`、`dsh-timeline` 与 `dsh-client-ui-chat`） |
+| 协作生态 | 与 `dsh-agent-factory` ≥ **0.2.0** 通过标准探测/唤醒注册 API 联动；可选主题 `dsh-claude-style` 0.23.2–0.23.5、`@changfenhuang/dsh-genui` 0.18.2、`dsh-sentinel` 0.16/0.17 |
+| 范围说明 | 聚焦阅读体验与单轮任务组织，不宣称未经实测的完成率、质量或费用改善 |
+
+- 仅主代理/根会话启用长轮次；子代理与团队成员维持原生普通轮次（可选开启子代理决策协议）。
+- 费用防护 Timeline 始终开启；由于 DSH 0.4.0-rc.2 暂无组件行锁定 API，请勿通过旧客户端或脚本手动禁用 `turn-resident-timeline`。
+- `turn-resident-timeline` 与 `turn-resident-ui-chat` 为确保浏览器客户端可被加载而保留相对路径，在 Plugins 组件列表中显示原始路径属正常现象。
+- **v0.2.0 实机状态**：核心模块化拆分、解耦 API 与缺陷修复均已覆盖自动化单元测试与静态校验，完整真机回归将在重启后执行。
+
+<details>
+<summary>工作原理与目录结构</summary>
+
+- **内核补丁**：最小化修补 `@deepseek-ai/dsh-agent-loop` 0.4.0-rc.2（停驻、优雅停止、唤醒闸门与销毁监听清理）与 `@deepseek-ai/dsh-timeline` 0.4.0-rc.2（停驻暂停、有界指数退避重试与诊断信息）。
+- **Host 插件**：`payload/host/turn-resident/`（模块化拆分为 `lib/{constants,prompts,utils,holds,checkpoint,drain,finish,wait,state,commands}.js` 与 `subagent-protocol.js`）及 `payload/host/turn-watcher/`。
+- **客户端 UI**：`source/ui-chat/` 构建为 `payload/ui/ui-chat/lib/{index,client}.js`，提供两级过程折叠与设置页分组卡片。
+- **运行时状态**：检查点与监视状态保存在 `$DSH_HOME/longer-turn/` 下。不要在 `cordis.patch.yml` 的 `turn-resident` 行写入 `config:`。
 
 </details>
 
-## 已知限制与未真机项
-
-### 已知限制
-
-- 锁定 DSH 0.4.0-rc.2。Standby 不启用 finish/提醒；自然结束为辅助启发式；停点无 reminder/decision 提示：有 owned holds 静默 park（或 `autoFinishWhenUndecided`），无 hold 走 implicit-complete / fail-open。
-- **费用防护 Timeline 始终开启**：DSH 0.4.0-rc.2 无行级锁定 API；设置页无其开关，重建客户端隐藏该行开关，但编程/旧客户端仍可切换——请勿关闭 `turn-resident-timeline`，否则失去 parked 暂停/重试防护。
-- 设置页三张卡/中文名由重建 client 提供；旧客户端仅显示原始组件行与开关。Plugins 列表仅 host-only 行本地化；Timeline/长轮次界面行保持相对路径以加载客户端（包子路径行会被 DSH client-modules 忽略），显示原始路径。
-- 主题 0.4 flow-gap：0.23.5 Sodium 进程流改写未匹配 0.4 选择器；历史分页未实跑。
-- Compaction 不注入 digest；重启恢复注入新 turn；`subagentDecisionProtocol` 默认 OFF、仅 DSH 子代理。UI：跑马灯/column shadow/roll/Sodium pageerror。
-- 侧栏自动弹出**非本插件**（`dsh-better-sidebar` 0.36.0；Settings → Side card 关闭）。
-- **v0.1.5 已安装但完整真机功能验收尚未完成**：真实 profile 已升级到 DSH 0.4.0-rc.2 + v0.1.5，重启后 timeline/agent-loop/host/watcher/ui-chat 5 行 active、日志无 incompatible；102/103 功能验收（含 standby 显式等待跨会话）NOT_RUN（用户暂停）。v0.1.4 历史基线真机 PASS 22/22（未发布）。dsh-later 1.21.0 待办提醒问题已提上游 PR #18（OPEN，未合入/未实装验证；无需改 Host）。
-- 旧 patch 残留 `turn-resident` `config:` 会使设置页保存失败；安装器清 profile 残留并告警 home patch。
-
-### 真机验收
-
-- **v0.1.3（已发布；DSH 0.3.0-rc.5）**：real profile live **PASS 22/22**（2026-12-26 安装+重启）；离线 Host 220/220+24/24、UI 234/234、verify 22/22、watcher 143/143、migrate 26/26。
-- **v0.1.4（历史候选；DSH 0.4.0-rc.1；从未发布）**：real profile live **PASS 22/22**（2026-12-27 安装+重启；历史基线，由 v0.1.5 取代）；隔离 0.4 shadow smoke **22/22 PASS**，离线套件见 release notes。
-- **v0.1.5（当前候选；DSH 0.4.0-rc.2）**：real profile live **PARTIAL**（2027-01-01 安装+重启；5 行 active、无 incompatible 日志；完整 102/103 功能验收 NOT_RUN）；隔离离线 Host core **237/237** + final-exposure **24/24**（新增 standby 显式等待用例）；其余套件沿用 v0.1.4 基线（本版仅重基线 kernel/Timeline 元数据与路径，逻辑与 UI 未改）。
-
-### 未真机项（如实标注，不宣称已验证）
-
-- **v0.1.5 / DSH 0.4.0-rc.2 真机功能验收（102/103）：NOT_RUN**（已安装+重启，5 行 active；隔离验证不等同完整真机功能验证）；v0.1.4 真机 PASS 22/22 为历史基线（未发布），v0.1.3 真机 PASS 22/22 为上一发布基线。
-- **dsh-Go runtime / 上游 sentinel vitest / 付费长任务：NOT_RUN**。
-- 全局 OFF 的 `/long-turn` 拒绝、协议 OFF 子代理提示、`ask_user_question`、checkpoint 重启、真实 compaction：离线覆盖，未单独真机复测。
-
-### 权限与安全边界
-
-- 真实 `~/.dsh` 写入/安装/升级与 `dsh web` 重启须用户批准；脚本默认只操作隔离目标；公共树不含本机路径/凭据/session UUID；历史/tags/releases 不改写。
-
 ## 许可证与致谢
 
-项目代码：[MIT](LICENSE)。第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `LICENSES/`。
-
-WebUI 版式/文案/折叠约定参考 DSH 官方 turn-process 视图及 `dsh-claude-style` 0.23.2–0.23.5（MIT, Copyright (c) 2026 Nwflower），仅用公开 `--dsh-claude-*` CSS 属性；未拷贝源码/样式表，Sodium 与字体未使用。
+本项目采用 [MIT](LICENSE) 许可证。第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `LICENSES/`。WebUI 版式与折叠约定参考 DSH 官方过程视图及 `dsh-claude-style`（MIT，仅使用公开 CSS 变量，未拷贝源码）。

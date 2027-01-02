@@ -187,5 +187,9 @@ const hostResult = await esbuild.build({
 })
 const hostOut = hostResult.outputFiles.find(f => f.path.endsWith('index.js'))
 if (!hostOut) throw new Error('esbuild produced no host index.js')
-writeFileSync(join(DIST_ROOT, 'lib', 'index.js'), hostOut.text)
+const hostJs = hostOut.text.split('\n').filter(line => {
+  const t = line.trimStart()
+  return !(t.startsWith('//') && (/\/source\/ui-chat\//.test(t) || /\/(?:mnt|workspace|Users|home)\//.test(t)))
+}).join('\n')
+writeFileSync(join(DIST_ROOT, 'lib', 'index.js'), hostJs)
 console.log(JSON.stringify({ ok: true, bytes: output.length, hostBytes: hostOut.text.length, stylesheets: stylesheets.size, out: join(DIST_ROOT, 'lib', 'client.js') }))

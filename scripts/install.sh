@@ -200,20 +200,34 @@ for entry in manifest['files']:
     digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
     if digest != entry['sha256']:
         raise SystemExit(f"manifest hash mismatch: {entry['path']}")
+nm = os.path.join(dsh, 'node_modules')
+if not os.path.isdir(os.path.join(nm, '@deepseek-ai')):
+    nm = os.path.dirname(os.path.dirname(dsh))
+for pkg_name in ('dsh-agent-loop', 'dsh-timeline', 'dsh-client-ui-chat'):
+    pkg_json = os.path.join(nm, '@deepseek-ai', pkg_name, 'package.json')
+    if os.path.isfile(pkg_json):
+        found_ver = ver(os.path.join(nm, '@deepseek-ai', pkg_name))
+        if found_ver != pins['dsh']:
+            raise SystemExit(f"upstream {pkg_name} version mismatch: required {pins['dsh']}, found {found_ver}")
 if manifest.get('upstream', {}).get('agentLoopSha256'):
-    nm = os.path.join(dsh, 'node_modules')
-    if not os.path.isdir(os.path.join(nm, '@deepseek-ai')):
-        nm = os.path.dirname(os.path.dirname(dsh))
     src = os.path.join(nm, '@deepseek-ai', 'dsh-agent-loop', 'lib', 'index.js')
     digest = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     if digest != manifest['upstream']['agentLoopSha256']:
-        raise SystemExit('installed dsh-agent-loop upstream hash differs from pinned 0.4.0-rc.2 baseline')
+        raise SystemExit(f"installed dsh-agent-loop upstream hash differs from pinned {pins['dsh']} baseline")
 print(f"pins ok: dsh={actual}; manifest files={len(manifest['files'])}")
 PY
 
 # Verify the packaged patched kernel reproduces from installed original + patch.
 TMPK=$(mktemp)
-trap 'rm -f "$TMPK"' EXIT
+BLOCK=""
+MIGRATED=""
+cleanup_tmp() {
+  rm -f "${TMPK:-}" "${BLOCK:-}" "${MIGRATED:-}"
+  if [ -n "${LEGACY_WATCH_BACKUP:-}" ] && [ -d "$LEGACY_WATCH_BACKUP" ]; then
+    rm -rf "$LEGACY_WATCH_BACKUP"
+  fi
+}
+trap cleanup_tmp EXIT
 DSH_INSTALL_DIR="$DSH_INSTALL" bash "$PKG_ROOT/payload/kernel/apply.sh" "$TMPK" >/dev/null
 if ! cmp -s "$TMPK" "$PKG_ROOT/payload/kernel/agent-loop-0.4.0-rc.2/lib/index.js"; then
   echo "kernel overlay does not match installed original + packaged patch" >&2; exit 6
@@ -298,6 +312,8 @@ if [ -f "$HOME_PATCH" ]; then
     echo "WARNING: home patch $HOME_PATCH has a config: override on the turn-resident row;" >&2
     echo "         DSH settings/configEditor may reject saves for this bundle. Remove that config: block manually." >&2
     echo "         details (keys/line numbers only): $HOME_CFG_JSON" >&2
+  elif [ "$HOME_CFG_RC" != 0 ]; then
+    echo "WARNING: failed to inspect home patch $HOME_PATCH (exit=$HOME_CFG_RC); check it manually." >&2
   fi
 fi
 
@@ -369,6 +385,13 @@ else:
     bundles = cur + [b for b in optional if b not in cur]
 if bundle_name not in bundles:
     bundles.append(bundle_name)
+# Ensure dsh-longer-turn appears AFTER @deepseek-ai/dsh-timeline so the
+# bundle's disable row for timeline-experimental takes effect.
+tl_name = '@deepseek-ai/dsh-timeline'
+if tl_name in bundles and bundle_name in bundles:
+    if bundles.index(bundle_name) < bundles.index(tl_name):
+        bundles.remove(bundle_name)
+        bundles.append(bundle_name)
 pkg['dsh']['profile']['bundles'] = bundles
 deps = pkg.setdefault('dependencies', {})
 if theme:
@@ -390,55 +413,53 @@ PY
 PATCH_FILE="$PROFILE_DIR/cordis.patch.yml"
 BLOCK=$(mktemp)
 MIGRATED=""
-trap 'rm -f "$TMPK" "$BLOCK" "$MIGRATED"' EXIT
 UI_CONFIG_LINES=""
 if [ "$FRESH" != 1 ] && [ "$PROFILE" = web ] && [ -f "$PATCH_FILE" ]; then
   UI_CONFIG_LINES=$(python3 - "$PATCH_FILE" <<'PY'
-import sys
+import re, sys
 lines = open(sys.argv[1]).read().splitlines()
 allowed = {'transcriptView', 'collapseTiming', 'foldedReplies', 'performanceUsage', 'linkOpening', 'residentProcess'}
 found = []
 seen = set()
+id_re = re.compile(r"^-\s+id:\s*(['\"]?)(ui-chat|turn-resident-ui-chat)\1\s*(?:#.*)?$")
 for i, line in enumerate(lines):
-    if line.strip() not in ('- id: ui-chat', '- id: turn-resident-ui-chat'):
+    if not id_re.match(line.strip()):
         continue
     j = i + 1
-    while j < len(lines) and not lines[j].startswith('- '):
+    while j < len(lines) and not lines[j].startswith('- ') and not lines[j].startswith('#'):
         j += 1
     block = lines[i:j]
     in_config = False
+    cfg_indent = None
     for row in block[1:]:
-        if row.strip() == 'config:':
-            in_config = True
-            continue
-        if not in_config:
-            continue
-        if not row.strip() or row.lstrip().startswith('#'):
+        stripped = row.strip()
+        if not stripped or stripped.startswith('#'):
             continue
         indent = len(row) - len(row.lstrip(' '))
-        if indent <= 2:
+        if not in_config:
+            m = re.match(r'^config\s*:\s*(.*)$', stripped)
+            if m:
+                rest = m.group(1).strip()
+                if rest.startswith('{'):
+                    # Extract explicit keys from inline/flow map without synthesizing defaults.
+                    for k, v in re.findall(r'([A-Za-z0-9_]+)\s*:\s*([^,}]+)', rest):
+                        if k in allowed and k not in seen:
+                            seen.add(k)
+                            found.append(f'{k}: {v.strip()}')
+                    break
+                in_config = True
+                cfg_indent = indent
+            continue
+        if indent <= cfg_indent:
             break
-        key = row.strip().split(':', 1)[0]
-        if key in allowed and key not in seen:
-            seen.add(key)
-            found.append(row.strip())
+        if ':' in stripped:
+            key = stripped.split(':', 1)[0].strip()
+            if key in allowed and key not in seen:
+                seen.add(key)
+                found.append(stripped)
 print('\n'.join(found))
 PY
 )
-fi
-# Preserve explicit profile UI settings on the bundled row; fill only missing
-# defaults. Fresh profiles keep the bundle row's own defaults.
-if [ -n "$UI_CONFIG_LINES" ]; then
-  for kv in \
-    "transcriptView: standard" \
-    "collapseTiming: completion" \
-    "performanceUsage: detailed" \
-    "residentProcess: extended"; do
-    key=${kv%%:*}
-    if ! printf '%s\n' "$UI_CONFIG_LINES" | grep -q "^${key}:"; then
-      UI_CONFIG_LINES="${UI_CONFIG_LINES}"$'\n'"${kv}"
-    fi
-  done
 fi
 
 EXTRA_ROWS=0
@@ -555,6 +576,8 @@ else
     else
       cp "$BLOCK" "$MIGRATED"
     fi
+  elif [ ! -s "$MIGRATED" ]; then
+    printf '[]\n' > "$MIGRATED"
   fi
   cp "$MIGRATED" "$PATCH_FILE"
 fi
@@ -565,16 +588,24 @@ import json, os, sys, time
 out, dsh_home, profile, profile_dir, shadow, dsh_install, bk, had_pkg, had_patch, links, bundle_dir, theme, genui, ws, det, bundle_name, upgraded_from, patch_state = sys.argv[1:19]
 backup_dir = bk
 snapshot_dir = None
+merged_links = list(json.loads(links))
 if upgraded_from == 'longer-turn' and patch_state and os.path.isfile(patch_state):
     # Reinstalling over an existing new-layout install: rollback must keep
-    # targeting the original clean base (or the retained legacy state), not the
-    # intermediate install that already contains the bundle dependency.
+    # targeting the original clean base (or the retained legacy state), and
+    # keep all previously created symlinks tracked so rollback removes them.
     old = json.load(open(patch_state))
     snapshot_dir = bk
     backup_dir = old.get('backupDir', bk)
     had_pkg = '1' if old.get('hadPackageJson') else '0'
     had_patch = '1' if old.get('hadCordisPatch') else '0'
     upgraded_from = old.get('upgradedFrom') or ''
+    seen_links = set()
+    dedup = []
+    for lk in list(old.get('createdLinks') or []) + merged_links:
+        if lk and lk not in seen_links:
+            seen_links.add(lk)
+            dedup.append(lk)
+    merged_links = dedup
 state = {
   'version': 2,
   'tool': 'dsh-longer-turn-package',
@@ -587,7 +618,7 @@ state = {
   'backupDir': backup_dir,
   'hadPackageJson': had_pkg == '1',
   'hadCordisPatch': had_patch == '1',
-  'createdLinks': json.loads(links),
+  'createdLinks': merged_links,
   'bundleName': bundle_name,
   'bundlePackageDir': bundle_dir,
   'runtimeDir': bundle_dir,

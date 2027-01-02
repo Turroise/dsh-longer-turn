@@ -27,6 +27,7 @@ FRESH_HEADERS = [
 ]
 CORE_INSERT_IDS = {
     "turn-resident-agent-loop",
+    "turn-resident-timeline",
     "turn-resident",
     "turn-watcher",
     "turn-resident-ui-chat",
@@ -51,13 +52,15 @@ UI_ALLOWED = {
 }
 
 
-def split_items(lines, start):
-    """Group top-level YAML sequence items starting at index start.
+def _next_meaningful_index(lines, idx, limit):
+    j = idx
+    while j < limit and (not lines[j].strip() or lines[j].lstrip().startswith("#")):
+        j += 1
+    return j
 
-    Returns (items, end_index), where each item is (start_idx, end_idx) over
-    lines. Blank/comment lines before an item or trailing are attached to the
-    preceding slice via indexes; callers use slices carefully.
-    """
+
+def split_items(lines, start):
+    """Group top-level YAML sequence items starting at index start."""
     items = []
     i = start
     n = len(lines)
@@ -65,9 +68,16 @@ def split_items(lines, start):
         line = lines[i]
         if line.startswith("- "):
             j = i + 1
-            while j < n and not lines[j].startswith("- ") and not lines[j].startswith("#"):
+            while j < n:
+                if lines[j].startswith("- "):
+                    break
+                if lines[j].startswith("#"):
+                    nxt = _next_meaningful_index(lines, j + 1, n)
+                    if nxt >= n or lines[nxt].startswith("- ") or (len(lines[nxt]) - len(lines[nxt].lstrip(" ")) == 0):
+                        break
+                    j = nxt
+                    continue
                 j += 1
-            # trim trailing blank lines from item
             k = j
             while k > i + 1 and not lines[k - 1].strip():
                 k -= 1
@@ -103,6 +113,33 @@ def item_is_ui_row_override(lines, item):
     return bool(keys) and all(k in UI_ALLOWED for k in keys)
 
 
+def _brace_delta(line):
+    """Count net `{` minus `}` outside quoted strings and trailing comments."""
+    delta = 0
+    in_q = None
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_q:
+            if ch == "\\" and in_q == '"':
+                i += 2
+                continue
+            if ch == in_q:
+                in_q = None
+        else:
+            if ch == "#":
+                break
+            if ch in ("'", '"'):
+                in_q = ch
+            elif ch == "{":
+                delta += 1
+            elif ch == "}":
+                delta -= 1
+        i += 1
+    return delta
+
+
 def _row_id_from_line(line):
     """Parse `- id: <id>` allowing quotes and a trailing comment."""
     m = re.match(r"^\s*-\s+id:\s*(['\"]?)([A-Za-z0-9_.-]+)\1\s*(?:#.*)?$", line)
@@ -130,12 +167,12 @@ def _config_override_near(lines, item_start, item_end, scope, context=""):
         inline = bool(rest) and not rest.startswith("#")
         ce = i + 1
         if inline:
-            depth = rest.count("{") - rest.count("}")
+            depth = _brace_delta(rest)
             j = i + 1
             while j < item_end and depth > 0:
                 lj = lines[j]
                 if lj.strip() and not lj.lstrip().startswith("#"):
-                    depth += lj.count("{") - lj.count("}")
+                    depth += _brace_delta(lj)
                     ce = j + 1
                 j += 1
         else:
@@ -149,9 +186,11 @@ def _config_override_near(lines, item_start, item_end, scope, context=""):
                 j += 1
         keys = []
         if inline:
-            for tok in re.findall(r"([A-Za-z0-9_]+)\s*:", rest):
-                if tok not in keys:
-                    keys.append(tok)
+            flow_text = "\n".join([rest] + [lines[k] for k in range(i + 1, ce) if not lines[k].lstrip().startswith("#")])
+            for tok in re.findall(r"(?:^|[{,\s])(['\"]?)([A-Za-z0-9_.-]+)\1\s*:", flow_text):
+                name = tok[1]
+                if name and name not in keys:
+                    keys.append(name)
         else:
             for k in range(i + 1, ce):
                 lk = lines[k]
@@ -184,45 +223,45 @@ def find_turn_resident_config_overrides(lines):
     is detected too. Values are not returned.
     """
     found = []
-    n = len(lines)
-    i = 0
-    while i < n:
-        if lines[i].startswith("- "):
-            j = i + 1
-            while j < n and not lines[j].startswith("- ") and not lines[j].startswith("#"):
-                j += 1
-            k = j
-            while k > i + 1 and not lines[k - 1].strip():
-                k -= 1
-            rid = _row_id_from_line(lines[i])
-            if rid == "turn-resident":
-                o = _config_override_near(lines, i, k, "top", "top-level")
-                if o:
-                    found.append(o)
-            elif lines[i].strip() == "- insert:":
-                c = i + 1
-                while c < k:
-                    m = re.match(r"^(\s*)-\s+id:\s*(.*)$", lines[c])
-                    if m:
-                        cind = len(m.group(1))
-                        cid = m.group(2).strip().strip("'\"").split("#", 1)[0].strip()
-                        ce = c + 1
-                        while ce < k and (not lines[ce].strip() or
-                                          len(lines[ce]) - len(lines[ce].lstrip(" ")) > cind):
+    for item in split_items(lines, 0):
+        i, k, _j = item
+        rid = _row_id_from_line(lines[i])
+        if rid == "turn-resident":
+            o = _config_override_near(lines, i, k, "top", "top-level")
+            if o:
+                found.append(o)
+        elif lines[i].strip() == "- insert:":
+            c = i + 1
+            while c < k:
+                m = re.match(r"^(\s*)-\s+id:\s*(.*)$", lines[c])
+                if m:
+                    cind = len(m.group(1))
+                    cid = m.group(2).strip().strip("'\"").split("#", 1)[0].strip()
+                    ce = c + 1
+                    while ce < k:
+                        cl = lines[ce]
+                        if not cl.strip():
                             ce += 1
-                        ck = ce
-                        while ck > c + 1 and not lines[ck - 1].strip():
-                            ck -= 1
-                        if cid == "turn-resident":
-                            o = _config_override_near(lines, c, ck, "insert", "insert child")
-                            if o:
-                                found.append(o)
-                        c = ce
-                    else:
-                        c += 1
-            i = j
-        else:
-            i += 1
+                            continue
+                        if cl.lstrip().startswith("#"):
+                            nxt = _next_meaningful_index(lines, ce + 1, k)
+                            if nxt >= k or (len(lines[nxt]) - len(lines[nxt].lstrip(" ")) <= cind):
+                                break
+                            ce = nxt
+                            continue
+                        if len(cl) - len(cl.lstrip(" ")) <= cind:
+                            break
+                        ce += 1
+                    ck = ce
+                    while ck > c + 1 and not lines[ck - 1].strip():
+                        ck -= 1
+                    if cid == "turn-resident":
+                        o = _config_override_near(lines, c, ck, "insert", "insert child")
+                        if o:
+                            found.append(o)
+                    c = ce
+                else:
+                    c += 1
     return found
 
 
@@ -304,7 +343,7 @@ def item_is_insert(lines, item, mode):
 
 def qualifies(lines, item, opts):
     iid = item_id(lines, item)
-    if iid in ("agent-loop", "ui-chat") and item_is_plain_disable(lines, item, iid):
+    if iid in ("agent-loop", "ui-chat", "timeline-experimental") and item_is_plain_disable(lines, item, iid):
         return True
     if iid in DET_IDS and opts.get("deterministic"):
         return True
@@ -384,7 +423,7 @@ def migrate(text, opts, mode):
     while out_lines and not out_lines[-1].strip():
         out_lines.pop()
     if not any(l.strip() for l in out_lines):
-        out_lines = ["[]"] if fresh else []
+        out_lines = ["[]"]
     # Detect and safely clean residual `config:` on Host `turn-resident` rows
     # (top-level or nested in `- insert:`), including flow-style maps. The
     # removed raw block is kept only for the backup file, never printed.
@@ -409,7 +448,7 @@ def migrate(text, opts, mode):
             summary["legacyRemaining"].append(f"marker:{l.strip()}")
         if "turn-resident/runtime" in l:
             summary["legacyRemaining"].append(f"legacy-path:{l.strip()[:120]}")
-        if re.match(r"^\s*- id:\s*(turn-resident-agent-loop|turn-watcher|turn-resident-ui-chat)\b", l):
+        if re.match(r"^\s*- id:\s*(turn-resident-agent-loop|turn-resident-timeline|turn-watcher|turn-resident-ui-chat)\b", l):
             summary["legacyRemaining"].append(f"legacy-row:{l.strip()[:120]}")
         elif _row_id_from_line(l) == "turn-resident":
             # A cleaned row without config is preserved for non-config custom

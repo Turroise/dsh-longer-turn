@@ -1,52 +1,32 @@
 # Contributing and release conventions
 
-This file records the repository conventions that future sessions must follow. Read the root `AGENTS.md` first; templates live in `docs/templates/`.
+Read the root `AGENTS.md` first. Authoritative document templates live in the workspace root's `docs/plugin-templates/` (`README_TEMPLATE.md`, `RELEASE_TEMPLATE.md`, `TOOLS_TEMPLATE.md`); do not re-create a local `docs/templates/` copy inside this repository.
 
-## Homepage and language
+## Homepage and documentation
 
-- `README.md` is the **Simplified Chinese** primary homepage; `README.en.md` is the English version. Both cross-link at the top, Chinese first, and must stay **section-aligned** (same h2 count/order, same tables and command blocks).
-- The homepage READMEs **do not embed a changelog or per-version release history**. Version notes live only in GitHub Releases, one release per version, and are archived at `docs/releases/v<version>.md`.
-- Bundle README (`plugin-package/dsh-longer-turn/README.md`) is a description/usage document, not a changelog; technical details live in `docs/DETAIL*.md`.
-- **On every release or feature change**, audit `README.md` and `README.en.md` against `docs/templates/README_TEMPLATE.md` and update both. Required structure: one-line positioning + zh/en links + 4-row top summary table (DSH baseline / intrusion level / isolated trial / reversibility) → Before/After table → capabilities & boundaries/scope disclaimer → quick start (isolated trial → real install with `[!IMPORTANT]` → daily use & key default table) → rollback/uninstall with `[!WARNING]` → `<details>` architecture & compatibility matrix → known limits & unverified items → license. No changelog, no evidence paths, no exaggerated claims.
+- `README.md` (Simplified Chinese) is the primary homepage; `README.en.md` (English) mirrors it section-by-section.
+- Keep READMEs focused on the current version (single top release line, no embedded changelogs or multi-version history). Target ≤ 10 KB (`README.md`) and ≤ 12 KB (`README.en.md`).
+- Bundle `plugin-package/dsh-longer-turn/README.md` is a concise overview only; technical architecture and extension contracts live in `plugin-package/dsh-longer-turn/docs/DETAIL*.md`.
+- User-facing tool documentation lives in `docs/TOOLS.md` and follows `TOOLS_TEMPLATE.md`.
 
-## Release notes (bilingual, Chinese first)
+## Release notes
 
-**Every new release must read and follow `docs/templates/RELEASE_TEMPLATE.md`.** Write bilingual release notes (Simplified Chinese first, then English) and keep the exact template structure for each language:
+- Every new release follows `RELEASE_TEMPLATE.md`: Simplified Chinese first, then English, concise (≤ 6–8 KB total), with an explicit `[!CAUTION]` Breaking Changes & Migration block when breaking changes apply.
+- Archive each release at `docs/releases/v<version>.md` matching the GitHub Release body.
+- Keep verification status honest and brief (1–2 lines separating automated tests from live runtime status); avoid test-count logs, sha256 dumps, or internal development jargon.
 
-1. Title + **TL;DR**
-2. **At a Glance** table (4 rows: DSH baseline / Breaking Changes / whether UI rebuild or installer rerun is required / manifest SHA-256)
-3. `> [!CAUTION]` **Breaking Changes & migration** (state "none" and compatibility when there are none)
-4. **Added**
-5. **Changed & Simplified**
-6. **Fixed**
-7. **Verification & Known Limits** — strictly separate Offline / shadow / automated from Real-machine / live; list unverified items separately with their offline coverage; never overclaim
-8. Copyable **upgrade / rollback commands**
-9. **Full Changelog** link + `docs/releases/v<version>.md`
+## Extension & packaging boundaries
 
-**Rule supersession:** the old "only Highlights / Where / when it applies / Baseline three sections" rule is **superseded** by `RELEASE_TEMPLATE.md` and applies only to v0.0.7 and earlier. **Do not rewrite previously published releases.**
-
-**Template reuse:** `docs/templates/README_TEMPLATE.md` and `docs/templates/RELEASE_TEMPLATE.md` are reusable for sibling plugin repos; copy them, replace the `<...>` placeholders, and keep the structure. When a template changes, update the root `AGENTS.md` and this file in the same change.
-
-## Naming and sensitive content
-
-- The project/package name is **`dsh-longer-turn`** everywhere in the current tree (including `export const name`, UI source-map comments and docs). Published git history/tags/releases are not rewritten without explicit user approval; occurrences of the former legacy name in history are audit-only.
-- Public-tree content must not contain local absolute paths, local usernames/group names, hostnames, email addresses, tokens/API keys, session IDs/UUIDs, internal evidence or step-numbered workspace paths, or internal environment details.
-- Run a sensitive-content scan (current tree and read-only git-history audit) before every release. Report findings without printing secret values; never rewrite history for a finding without explicit user approval.
-
-## Packaging boundaries
-
-- `docs/templates/`, `docs/releases/`, and root `AGENTS.md` live at the **repository root** and must **not** enter the runtime `plugin-package/dsh-longer-turn/` or the npm tarball. Do not add them to the bundle `files` list; bundle `docs/` contains only `DETAIL*.md` and existing bundle docs.
-- Before release, run `npm pack --dry-run --json` in `plugin-package/dsh-longer-turn` and assert the file list contains no `AGENTS.md`, `docs/templates/`, or `docs/releases/`.
-- Assert the bundle `cordis.patch.yml` `turn-resident` row has **no `config:`** (defaults come from the Host Config schema; a `config:` override makes the settings page fail to save). `scripts/install.sh` / `scripts/profile-migrate.py` detect, back up and safely clean residual profile config; home-patch overrides are reported read-only.
+- Keep `dsh-longer-turn` core free of hardcoded collaborator plugin names; external integrations use `registerHoldProbe(id, fn, { alwaysOwned?, autoParkOnly? })`, `registerWakeSource(sourceKind)`, `registerFinishGuard(id, fn)`, and `notifyHoldChanged(sessionId)`.
+- Never add `config:` to the `turn-resident` row in `cordis.patch.yml`.
+- Keep `payload/host/turn-resident/` as the canonical Host source; run `python3 scripts/sync-plugin-package.py .` to sync the runtime-only subset into `plugin-package/dsh-longer-turn/payload/` and `python3 scripts/make-manifest.py .` to update `manifest.json`.
+- Before release, verify `npm pack --dry-run --json` inside `plugin-package/dsh-longer-turn` excludes `AGENTS.md`, `docs/releases/`, `docs/TOOLS.md`, and `tests/`.
 
 ## Release checklist
 
-- [ ] `docs/templates/RELEASE_TEMPLATE.md` followed for release notes; Chinese first, both languages, all required sections.
-- [ ] `README.md` / `README.en.md` audited against `docs/templates/README_TEMPLATE.md`; sections aligned; no changelog; no old upgrade section; no old name.
-- [ ] Versions consistent in root/bundle package.json, manifest; manifest 0 mismatch; public sanitize grep 0; current-tree old name 0.
-- [ ] Sensitive scan current tree + read-only history clean or findings reported without secrets.
-- [ ] Verification section separates offline/shadow/automated vs real-machine; unverified items disclosed honestly.
-- [ ] `npm pack --dry-run --json` excludes `AGENTS.md`, `docs/templates/`, `docs/releases/`.
-- [ ] Bundle `cordis.patch.yml` `turn-resident` row has no `config:`.
-- [ ] Earlier tags/releases remain intact; no history rewrite.
-- [ ] Real profile installs/upgrades/restarts follow the user's explicit approval and active-session guard.
+- [ ] Versions match across root `package.json`, `plugin-package/dsh-longer-turn/package.json`, `manifest.json`, and docs.
+- [ ] `engines.dsh` matches the verified DSH baseline (`0.4.0-rc.2`) and `engines.node` is `>=22`.
+- [ ] `python3 scripts/sync-plugin-package.py .` and `python3 scripts/make-manifest.py .` ran cleanly.
+- [ ] Public-tree sanitization scan is clean (no local paths, usernames, UUIDs, secrets, or internal jargon).
+- [ ] `cordis.patch.yml` `turn-resident` row has no `config:`.
+- [ ] `npm pack --dry-run --json` contains runtime files and bundle docs only.

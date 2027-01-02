@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Sync the dsh-longer-turn bundle package payload from payload/.
+"""Sync the runtime-only dsh-longer-turn bundle payload from payload/.
 
-The repository keeps one canonical copy of the runtime artifacts under
-payload/. The managed DSH bundle package at plugin-package/dsh-longer-turn is
-self-contained so it can be linked into a profile's node_modules and shipped
-as a real bundle; this script copies the runtime subset and reports the
-resulting hashes.
+The repository keeps one canonical copy of all artifacts under payload/.
+The managed DSH bundle package at plugin-package/dsh-longer-turn ships only
+runtime files (omitting upstream src/, source maps, preview SVGs, and upstream
+README/changelog docs) to keep the tarball lean and clean.
 
 Usage: sync-plugin-package.py [<package-root>]
 """
-import hashlib, json, os, shutil, sys
+import hashlib
+import json
+import os
+import shutil
+import sys
 
 root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..'))
 pkg = os.path.join(root, 'plugin-package', 'dsh-longer-turn')
@@ -22,10 +25,11 @@ SUBTREES = [
     'kernel/timeline-0.4.0-rc.2',
     'ui/ui-chat',
 ]
-# Only the runtime files travel in the bundle; patches, manifest helpers and
-# optional upstream diffs stay in the delivery package.
-SKIP_NAMES = {'node_modules'}
-SKIP_SUFFIXES = ('.patch',)
+
+# Skip non-runtime directories and files inside vendored upstream overlays.
+SKIP_DIRS = {'node_modules', 'src', 'docs'}
+SKIP_SUFFIXES = ('.patch', '.map')
+SKIP_FILENAMES = {'README.md', 'README.zh.md', 'README.i18n.yaml', 'preview.svg', 'preview.zh.svg'}
 
 
 def sha(path):
@@ -34,6 +38,24 @@ def sha(path):
         for chunk in iter(lambda: f.read(1 << 20), b''):
             h.update(chunk)
     return h.hexdigest()
+
+
+def should_skip_dir(rel_subtree, dirname):
+    if dirname in ('node_modules', '__pycache__'):
+        return True
+    if rel_subtree.startswith('kernel/') and dirname in SKIP_DIRS:
+        return True
+    if rel_subtree.startswith('kernel/') and dirname == 'types':
+        return True
+    return False
+
+
+def should_skip_file(rel_subtree, filename):
+    if filename.endswith(SKIP_SUFFIXES):
+        return True
+    if rel_subtree.startswith('kernel/') and filename in SKIP_FILENAMES:
+        return True
+    return False
 
 
 if not os.path.isdir(src):
@@ -51,9 +73,9 @@ for rel in SUBTREES:
     if not os.path.isdir(s):
         raise SystemExit(f'source subtree missing: {s}')
     for dirpath, dirnames, filenames in os.walk(s):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_NAMES)
+        dirnames[:] = sorted(d for d in dirnames if not should_skip_dir(rel, d))
         for name in sorted(filenames):
-            if name.endswith(SKIP_SUFFIXES):
+            if should_skip_file(rel, name):
                 continue
             full = os.path.join(dirpath, name)
             relpath = os.path.relpath(full, src)
@@ -75,6 +97,17 @@ if manifest.get('dsh', {}).get('bundle', {}).get('patch') != './cordis.patch.yml
     raise SystemExit('bundle package.json must declare dsh.bundle.patch = ./cordis.patch.yml')
 required = [
     'payload/host/turn-resident/index.js',
+    'payload/host/turn-resident/subagent-protocol.js',
+    'payload/host/turn-resident/lib/constants.js',
+    'payload/host/turn-resident/lib/prompts.js',
+    'payload/host/turn-resident/lib/utils.js',
+    'payload/host/turn-resident/lib/holds.js',
+    'payload/host/turn-resident/lib/checkpoint.js',
+    'payload/host/turn-resident/lib/drain.js',
+    'payload/host/turn-resident/lib/finish.js',
+    'payload/host/turn-resident/lib/wait.js',
+    'payload/host/turn-resident/lib/state.js',
+    'payload/host/turn-resident/lib/commands.js',
     'payload/host/turn-watcher/plugin/index.js',
     'payload/host/turn-watcher/plugin/resident-gate.js',
     'payload/host/turn-watcher/plugin/watchers.js',

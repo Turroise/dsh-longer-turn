@@ -741,7 +741,7 @@ var ReactLoopAgent = class {
 			} catch {
 				decision = "native";
 			}
-			if (this.pendingStop !== null || decision === "force") {
+			if (decision === "force" || (this.pendingStop !== null && decision !== "native")) {
 				this.pendingStop = null;
 				try {
 					if (!options.keepInbox) this.inbox.clear();
@@ -1566,6 +1566,10 @@ var AgentLoop = class extends Service {
 				failures.push(error);
 			}
 			try {
+				if (machine && typeof machine.parkInboxOff === "function") {
+					machine.parkInboxOff();
+					machine.parkInboxOff = null;
+				}
 				await machine?.scope.dispose();
 			} catch (error) {
 				failures.push(error);

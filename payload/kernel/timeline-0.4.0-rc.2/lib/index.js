@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
-// LOCAL PATCH - dsh-plugin-patcher:dsh-timeline-retry-guard
-// Timeline 区间报告：parked 会话暂停调度；失败重试有界（最多 3 次退避）并记录 finish/usage 诊断
-// Re-apply after any reinstall: ~/.dsh/plugin-patcher/post-upgrade.sh
+// Bundled dsh-longer-turn guard for @deepseek-ai/dsh-timeline:
+// Pause interval summaries while a session is parked; bound retries with
+// exponential backoff (capped at 15 min) and record finish/usage diagnostics.
 // ---------------------------------------------------------------------------
 import { HarnessError } from "@deepseek-ai/dsh-error";
 import Schema from "@deepseek-ai/schemastery";
@@ -2255,7 +2255,8 @@ function installReports(ctx, config, storage, owns) {
 				signal.throwIfAborted();
 				const fails = (entry.retryFails.get(level) || 0) + 1;
 				entry.retryFails.set(level, fails);
-				entry.retryAt.set(level, fails >= 3 ? Infinity : Date.now() + MINUTE_MS * Math.pow(2, fails - 1));
+				const delayMs = Math.min(MINUTE_MS * Math.pow(2, Math.min(fails - 1, 4)), 15 * MINUTE_MS);
+				entry.retryAt.set(level, Date.now() + delayMs);
 				failure = {
 					id,
 					error
@@ -2352,7 +2353,8 @@ function installReports(ctx, config, storage, owns) {
 			if (signal.reason === disabled) return { ok: true };
 			const fails = (entry.retryFails.get(-1) || 0) + 1;
 			entry.retryFails.set(-1, fails);
-			entry.retryAt.set(-1, fails >= 3 ? Infinity : Date.now() + MINUTE_MS * Math.pow(2, fails - 1));
+			const delayMs = Math.min(MINUTE_MS * Math.pow(2, Math.min(fails - 1, 4)), 15 * MINUTE_MS);
+			entry.retryAt.set(-1, Date.now() + delayMs);
 			failure = {
 				id,
 				error
@@ -2460,6 +2462,8 @@ function installReports(ctx, config, storage, owns) {
 	ctx.on("agent/unparked", (payload) => {
 		const entry = payload && payload.sessionId ? work.get(payload.sessionId) : void 0;
 		if (entry === void 0) return;
+		entry.retryAt.clear();
+		entry.retryFails.clear();
 		arm(entry);
 		pump();
 	}, { global: true });
